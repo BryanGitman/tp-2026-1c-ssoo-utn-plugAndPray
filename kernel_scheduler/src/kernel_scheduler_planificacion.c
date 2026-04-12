@@ -1,0 +1,127 @@
+#include <kernel_scheduler_planificacion.h>
+#include <commons/collections/list.h>
+#include <commons/log.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <utils/protocolo.h>
+#include <utils/hello.h>
+
+t_list* colaReadyFIFO; // Cola FIFO de procesos
+t_list* listaCPUsConectados = NULL;  // Lista de cpus conectados
+
+// Mutex para proteger estructuras
+pthread_mutex_t mutexColaReady;
+//pthread_mutex_t mutexWorkersLibres;
+pthread_mutex_t mutexCPUsConectados;
+
+t_list *listaIOs;
+pthread_mutex_t mutexListaIOs;
+
+t_io* buscar_io_por_socket(int socket) {
+    t_io* resultadoIO = NULL; //almacena el resultado de la busqueda
+    pthread_mutex_lock(&mutexListaIOs); //bloqueo para que no se agreguen ios mientras buscamos
+    for (int i = 0; i < list_size(listaIOs); ++i) { //recorro todos los ios conectados
+        t_io* io = list_get(listaIOs, i); 
+        if (io->socket == socket) { resultadoIO = io; break; } //si el io tiene el socket que busco sigo
+    }
+    pthread_mutex_unlock(&mutexListaIOs);
+    return resultadoIO;
+}
+
+t_cpu* buscar_cpu_por_socket(int socket) {
+    t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
+    pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
+    for (int i = 0; i < list_size(listaCPUsConectados); ++i) { //recorro todos los cpus conectados
+        t_cpu* c = list_get(listaCPUsConectados, i); 
+        if (c->socket == socket) { resultadoC = c; break; } //si el cpu tiene el socket que busco sigo
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+    return resultadoC;
+}
+
+void manejar_desconexion_io(int socket)
+{
+    log_info(logger,
+             "## Se detecta desconexión del IO (socket=%d)",
+             socket);
+
+    t_io* io = buscar_io_por_socket(socket);
+
+    if (!io) {
+        log_warning(logger,
+                    "## No hay IO asociada al socket %d",
+                    socket);
+        return;
+    }
+
+    char *nombreTipo = NULL;
+
+    switch(io->tipo) {
+        case OP_TIPO_SLEEP:
+            nombreTipo = "SLEEP";
+            break;
+        case OP_TIPO_STDIN:
+            nombreTipo = "STDIN";
+            break;
+        case OP_TIPO_STDOUT:
+            nombreTipo = "STDOUT";
+            break;
+        default:
+            nombreTipo = "DESCONOCIDO";
+            break;
+    }
+
+    log_info(logger, "## Se desconecta la IO %s", nombreTipo);
+
+    // Remover de la lista
+    list_remove_element(listaIOs, io);
+    
+    pthread_mutex_unlock(&mutexListaIOs);
+    
+    // Liberar memoria
+    free(io);
+}
+
+void manejar_desconexion_cpu(int socket) {
+    t_cpu* cpu = buscar_cpu_por_socket(socket);
+    
+    if (!cpu) {
+        log_warning(logger, "CPU con socket %d no encontrado", socket);
+        return;
+    }
+
+    pthread_mutex_lock(&mutexCPUsConectados);
+    
+    /* Si estaba ejecutando una query PENSAR PARA PROCESOS
+    if (worker->ejecutando != NULL) {
+        t_query* q = worker->ejecutando;
+        
+        log_info(logger, 
+                 "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+                 worker->id, q->qid, list_size(listaCPUsConectados) - 1);
+        
+        // Mover query a EXIT
+        q->estadoActual = EXIT;
+        q->workerAsignado = NULL;
+        
+        // Notificar al Query Control (opcional)
+        // send(q->socket, &error_msg, ...);
+        enviar_fin_query(q, "Cancelada por desconexion del Worker");
+        
+    } else {*/
+        log_info(logger, 
+                 "## Se desconecta el CPU %d",
+                 cpu->id);
+    //}
+    
+    // Remover de la lista
+    list_remove_element(listaCPUsConectados, cpu);
+    
+    pthread_mutex_unlock(&mutexCPUsConectados);
+    
+    // Liberar memoria
+    free(cpu);
+}
+
