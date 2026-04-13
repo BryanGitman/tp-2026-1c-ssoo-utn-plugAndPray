@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <utils/hello.h>  // iniciar_servidor, esperar_cliente, recibir_mensaje, crear_conexion, enviar_mensaje, liberar_conexion
 #include <utils/protocolo.h>
+#include <stdint.h>
 
 #include <kernel_scheduler_estructuras.h>
 #include <kernel_scheduler_planificacion.h>
