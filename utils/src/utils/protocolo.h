@@ -22,6 +22,7 @@ enum op_code {
     OP_HELLO_SCHEDULER      = 10,  // cliente avisa que es Kernel Scheduler
     OP_HELLO_IO     = 11,  // cliente avisa que es IO
     OP_HELLO_CPU    =12, //cliente avisa que es CPU
+    OP_BYE_IO = 13, // cliente avisa al kernel que IO termino
 
     // CPU <-> Scheduler (envío de ID de CPU)
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
