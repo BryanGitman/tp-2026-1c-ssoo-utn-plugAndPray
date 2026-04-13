@@ -12,7 +12,7 @@
 
 
 static void uso(const char* prog){
-    fprintf(stderr, "Uso: %s <io.config> <path_tipo>", prog);
+    fprintf(stderr, "Uso: %s <io.config> <tipo>", prog);
 }
 
 
@@ -22,7 +22,7 @@ int main(int argc, char** argv){
 
     // argv[0] = nombre del programa
     const char* ruta_cfg   = argv[1]; // archivo de configuración
-    const char* path_tipo = argv[2]; // archivo de query a ejecutar
+    const char* tipo = argv[2]; // archivo de io a ejecutar
 
     //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
@@ -43,21 +43,18 @@ int main(int argc, char** argv){
         log_destroy(logger);
         return 1;
     }
-    log_info(logger, "Conexión a Kernel Schedule exitosa. IP: %s, Puerto: %s", ip_kernel_schedule, puerto_kernel_schedule);
+    log_info(logger, "## Conectado a Kernel Scheduler");
 
     // Handshake
-    int op_io = OP_HELLO_IO;
-    send(socket_kernel_schedule, &op_io, sizeof(op_io), 0);
+    int op_hello;
+    if (strcmp(tipo, "STDIN") == 0)       op_hello = OP_TIPO_STDIN;
+    else if (strcmp(tipo, "STDOUT") == 0) op_hello = OP_TIPO_STDOUT;
+    else if (strcmp(tipo, "SLEEP") == 0)  op_hello = OP_TIPO_SLEEP;
+    else { log_error(logger, "Tipo inválido"); return 1; }
 
+    send(socket_kernel_schedule, &op_hello, sizeof(op_hello), 0);
 
-    // Path y Prioridad
-    t_paquete* solicitud = crear_paquete();
-    solicitud->codigo_operacion = OP_HELLO_IO;
-    agregar_a_paquete(solicitud, (void*)path_tipo, strlen(path_tipo)+1); // strlen(path_query) devuelve la cantidad de caracteres sin contar el '\0' (por eso el +1)
-    enviar_paquete(solicitud, socket_kernel_schedule); //serializo el paquete y lo envio a master
-    eliminar_paquete(solicitud); //libera la memoria usada por el paquete
-    
-     // Esperar mensajes/respuestas del Master
+     // Esperar mensajes/respuestas del kernel scheduler
     while (1) {
         int cod_op = recibir_operacion(socket_kernel_schedule);
         if (cod_op <= 0) {
