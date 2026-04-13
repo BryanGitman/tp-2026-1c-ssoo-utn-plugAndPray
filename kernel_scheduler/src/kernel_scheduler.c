@@ -1,0 +1,292 @@
+#include <signal.h>
+#include <commons/config.h>
+#include <commons/log.h>
+#include <pthread.h>
+#include <utils/hello.h>  // iniciar_servidor, esperar_cliente, recibir_mensaje, crear_conexion, enviar_mensaje, liberar_conexion
+#include <utils/protocolo.h>
+#include <stdint.h>
+
+#include <kernel_scheduler_estructuras.h>
+#include <kernel_scheduler_planificacion.h>
+
+
+t_list *cpus;
+t_list *ios;
+
+int fd_servidor;
+
+static void uso(const char* prog){
+    fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
+}
+
+static int correr = 1;
+void sigint(int signum) {
+    log_info(logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
+
+    correr = 0;
+
+    // --- Cerrar socket del servidor ---
+
+    if (fd_servidor > 0) {
+        shutdown(fd_servidor, SHUT_RDWR);
+        close(fd_servidor);
+        fd_servidor = -1;
+    }
+
+    if (cpus) {
+        //list_destroy_and_destroy_elements(cpus, destruir_cpu);
+        cpus = NULL;
+    }
+
+    if (ios) {
+        //list_destroy_and_destroy_elements(ios, destruir_io);
+        ios = NULL;
+    }
+
+    log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
+
+    // --- Destruir logs ---
+    if (logger)
+        log_destroy(logger);
+
+    exit(EXIT_SUCCESS);
+}
+
+void *atender_servidor(void *arg)
+{
+    int sock = (intptr_t) arg;
+     // Esperar mensajes/respuestas del Master
+    while(1) {
+        int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
+        if(op <= 0) {
+            log_error(logger, "Conexión cerrada por el Kernel Memory");
+            break;
+        }
+
+        switch(op) {
+            case OP_MENSAJE: {
+                t_list* campos = recibir_paquete(sock);
+                if (!campos || list_size(campos) < 1) {
+                    log_error(logger, "OP_MENSAJE mal formado desde Kernel Memory");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                char* mensaje = list_get(campos, 0);  // string que mandó el Memory
+
+                log_info(logger, "## Lectura realizada: %s", mensaje);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+
+            default:
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                break;
+        }
+    }
+
+    // Liberar recursos si salimos del loop
+    liberar_conexion(sock);
+    return 0;
+}
+
+void *atender_cliente(void *arg)
+{
+    int sock = (intptr_t) arg;
+    bool esIO = false;
+    bool esCPU = false;
+
+    int op = recibir_operacion(sock);
+    if (op <= 0) {
+        log_info(logger, "Cliente se desconecta antes (sock=%d)", sock);
+        shutdown(sock, SHUT_RDWR);
+        close(sock);
+        return NULL;
+    }
+
+    // ------------- HANDSHAKE INICIAL -------------
+    switch (op) {
+        case OP_HELLO_IO: {
+            esIO = true;
+
+            int op2 = recibir_operacion(sock);
+            switch (op2) {
+                case OP_TIPO_SLEEP: {
+                    log_info(logger, "Me llego un IO de tipo SLEEP");
+                    break;
+                }
+
+                case OP_TIPO_STDIN: {
+                    log_info(logger, "Me llego un IO de tipo STDIN");
+                    break;
+                }
+
+                case OP_TIPO_STDOUT: {
+                    log_info(logger, "Me llego un IO de tipo STDOUT");
+                    break;
+                }
+
+                default:
+                    log_error(logger, "Error: tipo de IO inválido (sock=%d)", sock);
+                    shutdown(sock, SHUT_RDWR);
+                    close(sock);
+                    return NULL;
+            }
+
+            t_io *io = malloc(sizeof(t_io));
+            io->socket = sock;
+            io->tipo = op2;
+            list_add(ios, io);
+            break;
+        }
+
+        case OP_HELLO_CPU: {
+            esCPU = true;
+
+            uint32_t op2 = recibir_operacion(sock);
+            if (op2 != OP_CPU_ID) {
+                log_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+
+            uint32_t id_cpu;
+            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+
+            t_cpu *cpu = malloc(sizeof(t_cpu));
+            cpu->socket = sock;
+            cpu->id = id_cpu;
+
+            list_add(cpus, cpu);
+
+            log_info(logger,"## CPU %d Conectada", id_cpu);
+
+            // Aviso que hay un cpu disponible
+            //sem_post(&semCPUsDisponibles);
+
+            break;
+        }
+
+        default:
+            log_warning(logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            return NULL;
+    }
+
+    // ------------- LOOP PRINCIPAL -------------
+    while (1) {
+        op = recibir_operacion(sock);
+
+        if (op <= 0) {
+            log_info(logger, "Cliente desconectado (sock=%d)", sock);
+
+            if (esIO) {
+                manejar_desconexion_io(sock);
+            } else if (esCPU) {
+                manejar_desconexion_cpu(sock);
+            }
+
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+    }
+
+    return NULL;
+}
+
+int main(int argc, char** argv){
+    if(argc < 3){ uso(argv[0]); return 1; }
+
+
+    // argv[0] = nombre del programa
+    const char* ruta_cfg   = argv[1]; // archivo de configuración
+    const char* path_proceso0 = argv[2]; // archivo de proceso inicial
+
+    //creamos el config
+    t_config* cfg = config_create((char*)ruta_cfg);
+    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return 1; }
+
+
+    char* ip_memory = config_get_string_value(cfg, "IP_MEMORY");
+    char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
+
+
+    logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
+
+    //conexion con Memory
+    int socket_memory = crear_conexion(ip_memory, puerto_memory);
+    if(socket_memory < 0){
+        log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
+        config_destroy(cfg);
+        log_destroy(logger);
+        return 1;
+    }
+    log_info(logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+
+    // Handshake
+    int op_query = OP_HELLO_SCHEDULER;
+    send(socket_memory, &op_query, sizeof(op_query), 0);
+
+    pthread_t hilo_cliente;
+    pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
+    pthread_detach(hilo_cliente);
+
+    cpus = list_create();
+    ios = list_create();
+
+    //inicializar_planificacion(ruta_cfg, path_proceso0);
+
+    log_info(logger, "Iniciando servidor Kernel Scheduler...");
+    
+    char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
+    fd_servidor = iniciar_servidor(puerto);
+    if (fd_servidor < 0) {
+        log_error(logger, "Error al crear servidor");
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    log_info(logger, "Servidor escuchando en puerto %s", puerto);
+    signal(SIGINT, sigint);
+
+    while (correr) {
+        int socket_cliente = esperar_cliente(fd_servidor);
+        if (socket_cliente < 0) {
+            if (!correr) break;
+            continue;
+        }
+
+        pthread_t hilo;
+        pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
+        pthread_detach(hilo);
+    }
+
+    if (fd_servidor > 0) {
+        shutdown(fd_servidor, SHUT_RDWR);
+        close(fd_servidor);
+        fd_servidor = -1;
+    }
+
+    if (cpus) {
+        //list_destroy_and_destroy_elements(cpus, destruir_cpu);
+        cpus = NULL;
+    }
+
+    if (ios) {
+        //list_destroy_and_destroy_elements(ios, destruir_io);
+        ios = NULL;
+    }
+
+    log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
+
+    // --- Destruir logs ---
+    config_destroy(cfg);
+    if (logger)
+        log_destroy(logger);
+    
+    return EXIT_SUCCESS;
+}
