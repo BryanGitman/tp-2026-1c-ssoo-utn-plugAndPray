@@ -46,13 +46,16 @@ int main(int argc, char** argv){
     log_info(logger, "## Conectado a Kernel Scheduler");
 
     // Handshake
-    int op_hello;
-    if (strcmp(tipo, "STDIN") == 0)       op_hello = OP_TIPO_STDIN;
-    else if (strcmp(tipo, "STDOUT") == 0) op_hello = OP_TIPO_STDOUT;
-    else if (strcmp(tipo, "SLEEP") == 0)  op_hello = OP_TIPO_SLEEP;
+    int op_hello_io = OP_HELLO_IO;
+    send(socket_kernel_schedule, &op_hello_io, sizeof(op_hello_io), 0);
+
+    int op_tipo;
+    if (strcmp(tipo, "STDIN") == 0)       op_tipo = OP_TIPO_STDIN;
+    else if (strcmp(tipo, "STDOUT") == 0) op_tipo = OP_TIPO_STDOUT;
+    else if (strcmp(tipo, "SLEEP") == 0)  op_tipo = OP_TIPO_SLEEP;
     else { log_error(logger, "Tipo inválido"); return 1; }
 
-    send(socket_kernel_schedule, &op_hello, sizeof(op_hello), 0);
+    send(socket_kernel_schedule, &op_tipo, sizeof(op_tipo), 0);
 
      // Esperar mensajes/respuestas del kernel scheduler
     while (1) {
