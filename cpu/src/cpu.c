@@ -12,11 +12,22 @@ static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <cpu.config> <identificador>\n", prog);
 }
 
+// Funcion para enviar handshake + id
+void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
+    int op_hello_cpu = OP_HELLO_CPU;
+    int op_id_cpu = OP_CPU_ID;
+
+    send(socket, &op_hello_cpu, sizeof(op_hello_cpu), 0);
+    send(socket, &op_id_cpu, sizeof(op_id_cpu), 0);
+    send(socket, &id_cpu, sizeof(id_cpu), 0);
+}
+
+//
 int main(int argc, char** argv) {
     if(argc < 3){ uso(argv[0]); return 1; }
 
     const char* ruta_cfg   = argv[1]; // archivo de configuración
-    const char* path_proceso0 = argv[2]; // identificador
+    const char* identificador = argv[2]; // identificador
 
 //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
@@ -27,7 +38,7 @@ int main(int argc, char** argv) {
     char* ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     char* puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
     char* ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK");
-    char* puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEORY_STICK");
+    char* puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK");
 
     logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG);
 
@@ -43,16 +54,11 @@ int main(int argc, char** argv) {
     log_info(logger, "Conectado a Kernel Scheduler");
 
 // Handshake Kernel Schedule: identificarse como cpu y enviar identificador
-    int op_hello_cpu = OP_HELLO_CPU;
-    send(socket_scheduler, &op_hello_cpu, sizeof(op_hello_cpu), 0);
- 
-    int op_id_cpu = OP_CPU_ID;
-    send(socket_scheduler, &op_id_cpu, sizeof(op_id_cpu), 0);
-
     uint32_t id_cpu = (uint32_t) atoi(identificador);
-    send(socket_scheduler, &id_cpu, sizeof(id_cpu), 0);
 
-    log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID=%s)", identificador);
+    enviar_handshake_id_cpu(socket_scheduler, id_cpu);
+
+    log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID= %u)", id_cpu);
 
 // Conexion con Kernel Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
@@ -65,9 +71,10 @@ int main(int argc, char** argv) {
     }
     log_info(logger, "Conectado a Kernel Memory");
 
-// Handshake Kernel Memory
-    int op_hello_memory = OP_HELLO_CPU;
-    send(socket_memory, &op_hello_memory, sizeof(op_hello_memory), 0);
+// Handshake Kernel Memory: tambien le envia su identificador
+    enviar_handshake_id_cpu(socket_memory, id_cpu);
+
+    log_info(logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
 
 // Conexion con Memory Stick
     int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
@@ -81,8 +88,8 @@ int main(int argc, char** argv) {
     log_info(logger, "Conectado a Memory Stick");
 
 // Handshake Memory Stick
-    int op_hello_memorystick = OP_HELLO_CPU;
-    send(socket_memorystick, &op_hello_memorystick, sizeof(op_hello_memorystick), 0);
+    int op_hello_cpu= OP_HELLO_CPU;
+    send(socket_memorystick, &op_hello_cpu, sizeof(op_hello_cpu), 0);
 
 
 // Loop principal
