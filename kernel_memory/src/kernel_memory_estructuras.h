@@ -2,11 +2,11 @@
 #define KERNEL_MEMORY_ESTRUCTURAS_H_
 
 #include "utils/estructuras.h"
-t_list *listaCPUsConectados;
-pthread_mutex_t mutexCPUsConectados;
+extern t_list *listaCPUsConectados;
+extern pthread_mutex_t mutexCPUsConectados;
 
-t_list *listaSticks;
-pthread_mutex_t mutexListaSticks;
+extern t_list *listaSticks;
+extern pthread_mutex_t mutexListaSticks;
 
 t_stick* buscar_stick_por_socket(int socket);
 t_cpu* buscar_cpu_por_socket(int socket);
