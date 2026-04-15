@@ -18,8 +18,8 @@ typedef struct{
 
 typedef struct {
     int socket;
-    //uint32_t size; 
-    //uint32_t size_block; 
+    uint32_t size; 
+    uint32_t size_block; 
 }t_swap;
 
 #endif //KERNEL_MEMORY_ESTRUCTURAS_H_

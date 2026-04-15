@@ -70,7 +70,7 @@ void *atender_cliente(void *arg)
 
             scheduler = malloc(sizeof(t_scheduler));
             scheduler->socket = sock;
-            //scheduler es global como swap, si se conecta otra scheduler se pisaría la anterior.. (buscar cómo arreglar)
+            //agregar? scheduler es global como swap, si se conecta otra scheduler se pisaría el anterior..
  
             log_info(logger,"## Kernel Scheduler - FD del socket: %d", sock);
             break;}
@@ -94,7 +94,7 @@ void *atender_cliente(void *arg)
             cpu->id = id_cpu;
 
             list_add(cpus, cpu);
-            //hay problemas si dos cpus se conectan "al mismo tiempo"?
+            //agregar? hay problemas si dos cpus se conectan "al mismo tiempo"?
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
@@ -103,7 +103,7 @@ void *atender_cliente(void *arg)
 
             break;}
         
-        case OP_HELLO_STICKS:{
+        case OP_HELLO_STICK:{
             esStick = true;
 
             uint32_t op2 = recibir_operacion(sock);
@@ -116,7 +116,7 @@ void *atender_cliente(void *arg)
 
             uint32_t size_stick;
             recv(sock, &size_stick, sizeof(uint32_t), MSG_WAITALL);
-            //falta: verificar que el memory stick tiene tamaño > 0 (?)
+            //agregar? verificar que el memory stick tiene tamaño > 0 o lo hace directamente stick al inicializarse
             t_stick *stick = malloc(sizeof(t_stick));
             stick->socket = sock;
             stick->size = size_stick;
@@ -129,13 +129,15 @@ void *atender_cliente(void *arg)
 
         case OP_HELLO_SWAP:{
             esSwap = true;
-
             swap = malloc(sizeof(t_swap));
             swap->socket = sock;
-            //swap->size_block = ;
-            //swap->size = ;
-            //debe recibir de swap tamaño de bloque y tamaño total de swap
-            log_info(logger,"Swap Conectada");
+
+            t_list* valores = recibir_paquete(sock);
+            swap->size_block = *(uint32_t*) list_get(valores, 0);
+            swap->size = *(uint32_t*) list_get(valores, 1);
+            list_destroy_and_destroy_elements(valores, free);
+
+            log_info(logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", swap->size,swap->size_block);
             break;}
 
         default:
@@ -162,6 +164,7 @@ void *atender_cliente(void *arg)
             close(sock);
             break;
         }
+        //a continuación van los if(es..) y los switch de las operaciones
     }
 
     return NULL;
@@ -180,7 +183,7 @@ int main(int argc, char* argv[]) {
 
     logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_DEBUG);
 
-    //creación servidor multihilo (clientes: scheduler, cpus, memory sticks y swap)
+    //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
     cpus = list_create();
     sticks = list_create();
 

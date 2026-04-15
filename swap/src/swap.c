@@ -22,6 +22,8 @@ int main(int argc, char* argv[]) {
 
     char* ip_memory = config_get_string_value(cfg, "IP_MEMORY");
     char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
+    uint32_t size_block = config_get_int_value(cfg, "BLOCK_SIZE");
+    uint32_t size_total = config_get_int_value(cfg, "SWAP_FILE_SIZE");
 
     logger = log_create("swap.log", "SWAP", true, LOG_LEVEL_DEBUG);
 
@@ -35,8 +37,12 @@ int main(int argc, char* argv[]) {
 
     log_info(logger, "## Conectado a Kernel Memory. ");
 
-    int op_swap = OP_HELLO_SWAP;
-    send(socket_memory, &op_swap, sizeof(op_swap), 0);
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_HELLO_SWAP;
+    agregar_a_paquete(p, &size_block, sizeof(uint32_t));
+    agregar_a_paquete(p, &size_total, sizeof(uint32_t));
+    enviar_paquete(p, socket_memory);
+    eliminar_paquete(p);
 
     while(1) {
         int cod_op=recibir_operacion(socket_memory); 
