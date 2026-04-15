@@ -55,7 +55,7 @@ void sigint(int signum) {
 void *atender_servidor(void *arg)
 {
     int sock = (intptr_t) arg;
-     // Esperar mensajes/respuestas del Master
+     // Esperar mensajes/respuestas del Memory
     while(1) {
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
@@ -228,8 +228,8 @@ int main(int argc, char** argv){
     log_info(logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     // Handshake
-    int op_query = OP_HELLO_SCHEDULER;
-    send(socket_memory, &op_query, sizeof(op_query), 0);
+    int op = OP_HELLO_SCHEDULER;
+    send(socket_memory, &op, sizeof(op), 0);
 
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
