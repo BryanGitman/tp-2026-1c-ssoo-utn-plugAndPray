@@ -7,8 +7,8 @@
 
 t_list *cpus, *sticks;
 int fd_servidor;
-uint32_t *size = NULL; 
-uint32_t *size_block = NULL;
+uint32_t size_swap = NULL; 
+uint32_t size_block_swap = NULL;
 int socket_scheduler = 0;
 int socket_swap = 0;
 
@@ -28,12 +28,11 @@ void cerrar_servidor(){
         list_destroy_and_destroy_elements(sticks, destruir_stick);
         sticks = NULL;
     }
-    if (size) { free(size); size = NULL; }
-    if (size_block)      { free(size_block);      size_block = NULL; }
+    //if (size_swap) { free(size_swap); size_swap = NULL; }
+    //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
     log_info(logger, "KERNEL MEMORY cerrado correctamente.");
 
-    // --- Destruir logs ---
     if (logger)
         log_destroy(logger);
 }
@@ -83,7 +82,7 @@ void *atender_cliente(void *arg)
                 socket_scheduler = sock;
             }
  
-            log_info(logger,"## Kernel Scheduler - FD del socket: %d", sock);
+            log_info(logger,"## Kernel Scheduler Conectado - FD del socket: %d", sock);
             break;}
 
         case OP_HELLO_CPU:{
@@ -149,15 +148,23 @@ void *atender_cliente(void *arg)
             }
             else 
             {
+                uint32_t op2 = recibir_operacion(sock);
+                if (op2 != OP_SWAP_SIZES) { 
+                    log_error(logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
+                    shutdown(sock, SHUT_RDWR);
+                    close(sock);
+                    return NULL;
+                }
                 socket_swap = sock;
+                t_list* valores = recibir_paquete(sock);
+                size_block_swap = *(uint32_t*) list_get(valores, 0);
+                size_swap = *(uint32_t*) list_get(valores, 1);
+                list_destroy_and_destroy_elements(valores, free);
             }
 
-            t_list* valores = recibir_paquete(sock);
-            swap->size_block = *(uint32_t*) list_get(valores, 0);
-            swap->size = *(uint32_t*) list_get(valores, 1);
-            list_destroy_and_destroy_elements(valores, free);
+            
 
-            log_info(logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", swap->size,swap->size_block);
+            log_info(logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", size_swap, size_block_swap);
             break;}
 
         default:

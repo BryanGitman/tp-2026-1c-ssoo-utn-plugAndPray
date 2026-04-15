@@ -30,7 +30,10 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
 
     //Memory Stick
-    OP_STICK_SIZE = 3001 //Stick -> Memory: envía uint32_t size
+    OP_STICK_SIZE = 3001, //Stick -> Memory: envía uint32_t size
+
+    //Swap
+    OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque
 };
 
 // Códigos de operación para los mensajes entre procesos

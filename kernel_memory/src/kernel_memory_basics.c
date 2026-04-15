@@ -8,6 +8,12 @@
 #include <utils/protocolo.h>
 #include <utils/hello.h>
 
+t_list *listaCPUsConectados;
+pthread_mutex_t mutexCPUsConectados;
+
+t_list *listaSticks;
+pthread_mutex_t mutexListaSticks;
+
 t_cpu* buscar_cpu_por_socket(int socket) {
     t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
@@ -19,7 +25,7 @@ t_cpu* buscar_cpu_por_socket(int socket) {
     return resultadoC;
 }
 
-t_cpu* buscar_stick_por_socket(int socket) {
+t_stick* buscar_stick_por_socket(int socket) {
     t_stick* resultadoS = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexListaSticks); //bloqueo para que no se agreguen sticks mientras buscamos
     for (int i = 0; i < list_size(listaSticks); ++i) { //recorro todos los sticks conectados
@@ -40,9 +46,7 @@ void manejar_desconexion_cpu(int socket) {
 
     pthread_mutex_lock(&mutexCPUsConectados);
     
-    log_info(logger, 
-                 "## Se desconecta el CPU %d",
-                 cpu->id);
+    log_info(logger, "Se desconecta el CPU %d",cpu->id);
     
     // Remover de la lista
     list_remove_element(listaCPUsConectados, cpu);
@@ -63,9 +67,7 @@ void manejar_desconexion_stick(int socket) {
 
     pthread_mutex_lock(&mutexListaSticks);
     
-    log_info(logger, 
-                 "## Se desconecta el stick %d",
-                 stick->id);
+    log_info(logger, "Se desconecta la Memory Stick de %d bytes", stick->size);
     
     // Remover de la lista
     list_remove_element(listaSticks, stick);

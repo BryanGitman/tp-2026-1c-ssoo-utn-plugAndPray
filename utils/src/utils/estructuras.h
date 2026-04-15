@@ -30,7 +30,7 @@ typedef struct cpu t_cpu;
 struct stick {
     int socket;       
     uint32_t size;       
-}
+};
 typedef struct stick t_stick;
 
 #endif
