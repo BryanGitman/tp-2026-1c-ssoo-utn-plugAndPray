@@ -1,0 +1,218 @@
+#include <utils/hello.h> //tiene iniciar_servidor, esperar_cliente, recibir_operacion
+#include <pthread.h>
+#include <signal.h>
+#include <kernel_memory_estructuras.h>
+
+t_list *cpus, *sticks;
+int fd_servidor;
+t_swap * swap = NULL;
+t_scheduler *scheduler = NULL;
+
+void cerrar_servidor(){
+       if (fd_servidor > 0) {
+        shutdown(fd_servidor, SHUT_RDWR);
+        close(fd_servidor);
+        fd_servidor = -1;
+    }
+
+    if (cpus) {
+        //list_destroy_and_destroy_elements(cpus, destruir_cpu);
+        cpus = NULL;
+    }
+
+    if (sticks) {
+        //list_destroy_and_destroy_elements(sticks, destruir_stick);
+        sticks = NULL;
+    }
+    if (scheduler) { free(scheduler); scheduler = NULL; }
+    if (swap)      { free(swap);      swap = NULL; }
+
+    log_info(logger, "KERNEL MEMORY cerrado correctamente.");
+
+    // --- Destruir logs ---
+    if (logger)
+        log_destroy(logger);
+}
+
+static void uso(const char* prog){
+    fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
+}
+static int correr = 1;
+
+void sigint(int signum) {
+    log_info(logger, "Cerrando KERNEL MEMORY por SIGINT...");
+    correr = 0;
+    cerrar_servidor();
+    exit(EXIT_SUCCESS);
+}
+
+void *atender_cliente(void *arg)
+{
+    int sock = (intptr_t) arg;
+    bool esScheduler = false;
+    bool esCPU = false;
+    bool esStick = false;
+    bool esSwap = false;
+
+    int op = recibir_operacion(sock);
+    if (op <= 0) {
+        log_info(logger, "Cliente se desconecta antes (sock=%d)", sock);
+        shutdown(sock, SHUT_RDWR);
+        close(sock);
+        return NULL;
+    }
+
+    // ------------- HANDSHAKE INICIAL -------------
+    //identifica quien es el cliente y agrega a una lista (si pueden ser varios: cpus y sticks)
+    switch (op) {
+        case OP_HELLO_SCHEDULER:{
+            esScheduler = true;
+
+            scheduler = malloc(sizeof(t_scheduler));
+            scheduler->socket = sock;
+            //agregar? scheduler es global como swap, si se conecta otra scheduler se pisaría el anterior..
+ 
+            log_info(logger,"## Kernel Scheduler - FD del socket: %d", sock);
+            break;}
+
+        case OP_HELLO_CPU:{
+            esCPU = true;
+
+            uint32_t op2 = recibir_operacion(sock);
+            if (op2 != OP_CPU_ID) {
+                log_error(logger, "ERR0R: CPU no envió OP_CPU_ID (sock=%d)", sock);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+
+            uint32_t id_cpu;
+            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+
+            t_cpu *cpu = malloc(sizeof(t_cpu));
+            cpu->socket = sock;
+            cpu->id = id_cpu;
+
+            list_add(cpus, cpu);
+            //agregar? hay problemas si dos cpus se conectan "al mismo tiempo"?
+
+            log_info(logger,"## CPU %d Conectada", id_cpu);
+
+            // Aviso que hay un cpu disponible
+            //sem_post(&semCPUsDisponibles);
+
+            break;}
+        
+        case OP_HELLO_STICK:{
+            esStick = true;
+
+            uint32_t op2 = recibir_operacion(sock);
+            if (op2 != OP_STICK_SIZE) { 
+                log_error(logger, "ERR0R: Memory Stick no envió tamaño (sock=%d)", sock);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+
+            uint32_t size_stick;
+            recv(sock, &size_stick, sizeof(uint32_t), MSG_WAITALL);
+            //agregar? verificar que el memory stick tiene tamaño > 0 o lo hace directamente stick al inicializarse
+            t_stick *stick = malloc(sizeof(t_stick));
+            stick->socket = sock;
+            stick->size = size_stick;
+
+            list_add(sticks, stick);
+
+            log_info(logger,"## Memory Stick de %d bytes Conectada", size_stick);
+            //falta: aumentar tamaño máximo de la memoria total y notificar al Scheduler
+            break;}
+
+        case OP_HELLO_SWAP:{
+            esSwap = true;
+            swap = malloc(sizeof(t_swap));
+            swap->socket = sock;
+
+            t_list* valores = recibir_paquete(sock);
+            swap->size_block = *(uint32_t*) list_get(valores, 0);
+            swap->size = *(uint32_t*) list_get(valores, 1);
+            list_destroy_and_destroy_elements(valores, free);
+
+            log_info(logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", swap->size,swap->size_block);
+            break;}
+
+        default:
+            {log_warning(logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            return NULL;}
+    }
+            
+    // ------------- LOOP PRINCIPAL -------------
+    while (1) {
+        op = recibir_operacion(sock);
+
+        if (op <= 0) {
+            log_info(logger, "Cliente desconectado (sock=%d)", sock);
+
+            if (esStick) {
+                //manejar_desconexion_stick(sock);
+            } else if (esCPU) {
+                //manejar_desconexion_cpu(sock);
+            }
+
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+        //a continuación van los if(es..) y los switch de las operaciones
+    }
+
+    return NULL;
+}
+
+
+int main(int argc, char* argv[]) {
+    if(argc < 2){ uso(argv[0]); return EXIT_FAILURE; }
+
+    // argv[0] = ./bin/kernel_memory
+    const char* ruta_cfg   = argv[1]; // archivo de configuración
+
+    //creamos el config
+    t_config* cfg = config_create((char*)ruta_cfg);
+    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
+
+    logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_DEBUG);
+
+    //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
+    cpus = list_create();
+    sticks = list_create();
+
+    log_info(logger, "Iniciando servidor KERNEL MEMORY...");
+    char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
+    fd_servidor = iniciar_servidor(puerto);
+    if (fd_servidor < 0) {
+        log_error(logger, "Error al crear servidor");
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    log_info(logger, "Servidor escuchando en puerto %s", puerto);
+    signal(SIGINT, sigint);
+
+    while (correr) {
+        int socket_cliente = esperar_cliente(fd_servidor);
+        if (socket_cliente < 0) {
+            if (!correr) break;
+            continue;
+        }
+
+        pthread_t hilo;
+        pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
+        pthread_detach(hilo);
+    }
+
+    //cerramos servidor y liberamos memoria
+    cerrar_servidor();
+    config_destroy(cfg);
+    return EXIT_SUCCESS;
+}

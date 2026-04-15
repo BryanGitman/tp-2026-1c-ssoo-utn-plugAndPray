@@ -24,9 +24,13 @@ enum op_code {
     OP_HELLO_CPU    =12, //cliente avisa que es CPU
     OP_BYE_IO = 13, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
+    OP_HELLO_STICK, //cliente avisa que es Memory Stick
 
     // CPU <-> Scheduler (envío de ID de CPU)
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
+
+    //Memory Stick
+    OP_STICK_SIZE = 3001 //Stick -> Memory: envía uint32_t size
 };
 
 // Códigos de operación para los mensajes entre procesos
