@@ -6,7 +6,6 @@
 #include <utils/protocolo.h>
 #include <stdint.h>
 
-#include <kernel_scheduler_estructuras.h>
 #include <kernel_scheduler_planificacion.h>
 
 

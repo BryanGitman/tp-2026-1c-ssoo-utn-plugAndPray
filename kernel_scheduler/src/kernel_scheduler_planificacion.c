@@ -148,7 +148,7 @@ void destruir_io(void *elem) {
     t_io *i = (t_io *)elem;
 
     // Cerrar socket si está abierto
-    if (id_t->socket > 0) {
+    if (i->socket > 0) {
         shutdown(i->socket, SHUT_RDWR);
         close(i->socket);
         i->socket = -1;
