@@ -12,13 +12,13 @@ static void uso(const char* prog){
 
 
 int main(int argc, char* argv[]) {
-    if (argc < 2) { uso(argv[0]); return 1; }
+    if (argc < 2) { uso(argv[0]); return EXIT_FAILURE; }
 
     const char* ruta_cfg = argv[1];
 
     //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
-    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return 1; }
+    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
     char* ip_memory = config_get_string_value(cfg, "IP_MEMORY");
     char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
@@ -32,7 +32,7 @@ int main(int argc, char* argv[]) {
         log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
         log_destroy(logger);
-        return 1;
+        return EXIT_FAILURE;
     }
 
     log_info(logger, "## Conectado a Kernel Memory. ");
@@ -63,6 +63,6 @@ int main(int argc, char* argv[]) {
     liberar_conexion(socket_memory); 
     config_destroy(cfg);
     log_destroy(logger);
-    return 0;
+    return EXIT_SUCCESS;
 
 }

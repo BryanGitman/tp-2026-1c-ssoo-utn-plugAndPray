@@ -75,6 +75,8 @@ void manejar_desconexion_io(int socket)
 
     log_info(logger, "## Se desconecta la IO %s", nombreTipo);
 
+    pthread_mutex_lock(&mutexListaIOs);
+
     // Remover de la lista
     list_remove_element(listaIOs, io);
     
@@ -123,5 +125,35 @@ void manejar_desconexion_cpu(int socket) {
     
     // Liberar memoria
     free(cpu);
+}
+
+void destruir_cpu(void *elem) {
+    if (!elem) return;
+
+    t_cpu *c = (t_cpu *)elem;
+
+    // Cerrar socket si está abierto
+    if (c->socket > 0) {
+        shutdown(c->socket, SHUT_RDWR);
+        close(c->socket);
+        c->socket = -1;
+    }
+
+    free(c);
+}
+
+void destruir_io(void *elem) {
+    if (!elem) return;
+
+    t_io *i = (t_io *)elem;
+
+    // Cerrar socket si está abierto
+    if (id_t->socket > 0) {
+        shutdown(i->socket, SHUT_RDWR);
+        close(i->socket);
+        i->socket = -1;
+    }
+
+    free(i);
 }
 

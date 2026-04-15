@@ -17,7 +17,7 @@ static void uso(const char* prog){
 
 
 int main(int argc, char** argv){
-    if(argc < 3){ uso(argv[0]); return 1; }
+    if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
 
 
     // argv[0] = nombre del programa
@@ -26,7 +26,7 @@ int main(int argc, char** argv){
 
     //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
-    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return 1; }
+    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
 
     char* ip_kernel_schedule = config_get_string_value(cfg, "IP_SCHEDULE");
@@ -41,7 +41,7 @@ int main(int argc, char** argv){
         log_error(logger, "No pude conectar a Kernel Schedule  %s:%s", ip_kernel_schedule, puerto_kernel_schedule);
         config_destroy(cfg);
         log_destroy(logger);
-        return 1;
+        return EXIT_FAILURE;
     }
     log_info(logger, "## Conectado a Kernel Scheduler");
 
@@ -53,7 +53,7 @@ int main(int argc, char** argv){
     if (strcmp(tipo, "STDIN") == 0)       op_tipo = OP_TIPO_STDIN;
     else if (strcmp(tipo, "STDOUT") == 0) op_tipo = OP_TIPO_STDOUT;
     else if (strcmp(tipo, "SLEEP") == 0)  op_tipo = OP_TIPO_SLEEP;
-    else { log_error(logger, "Tipo inválido"); return 1; }
+    else { log_error(logger, "Tipo inválido"); return EXIT_FAILURE; }
 
     send(socket_kernel_schedule, &op_tipo, sizeof(op_tipo), 0);
 
@@ -142,5 +142,5 @@ int main(int argc, char** argv){
     liberar_conexion(socket_kernel_schedule);
     config_destroy(cfg);
     log_destroy(logger);
-    return 0;
+    return EXIT_SUCCESS;
 }

@@ -24,14 +24,14 @@ void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
 
 //
 int main(int argc, char** argv) {
-    if(argc < 3){ uso(argv[0]); return 1; }
+    if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
 
     const char* ruta_cfg   = argv[1]; // archivo de configuración
     const char* identificador = argv[2]; // identificador
 
 //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
-    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return 1; }
+    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
     char* ip_scheduler       = config_get_string_value(cfg, "IP_SCHEDULE");
     char* puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
         log_error(logger, "No pude conectar a Kernel Scheduler %s:%s", ip_scheduler, puerto_scheduler);
         config_destroy(cfg); 
         log_destroy(logger); 
-        return 1;
+        return EXIT_FAILURE;
     }
     log_info(logger, "Conectado a Kernel Scheduler");
 
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
         log_error(logger, "No pude conectar a Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg); 
         log_destroy(logger); 
-        return 1;
+        return EXIT_FAILURE;
     }
     log_info(logger, "Conectado a Kernel Memory");
 
@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
         log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
         config_destroy(cfg); 
         log_destroy(logger); 
-        return 1;
+        return EXIT_FAILURE;
     }
     log_info(logger, "Conectado a Memory Stick");
 
@@ -103,5 +103,5 @@ int main(int argc, char** argv) {
     liberar_conexion(socket_memorystick);
     config_destroy(cfg);
     log_destroy(logger);
-    return 0;
+    return EXIT_SUCCESS;
 }

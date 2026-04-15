@@ -42,6 +42,7 @@ void sigint(int signum) {
 void *atender_servidor(void *arg)
 {
     int sock = (intptr_t) arg;
+
      // Esperar mensajes/respuestas del Memory
     while(1) {
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
@@ -75,7 +76,7 @@ void *atender_servidor(void *arg)
 
     // Liberar recursos si salimos del loop
     liberar_conexion(sock);
-    return 0;
+    return EXIT_SUCCESS;
 }
 
 void *atender_cliente(void *arg)
@@ -137,7 +138,7 @@ void *atender_cliente(void *arg)
 }
 
 int main(int argc, char** argv){
-    if(argc < 3){ uso(argv[0]); return 1; }
+    if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
 
 
     // argv[0] = nombre del programa
@@ -149,7 +150,7 @@ int main(int argc, char** argv){
 
     //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
-    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return 1; }
+    if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
 
     char* ip_memory = config_get_string_value(cfg, "IP_MEMORY");
@@ -164,13 +165,17 @@ int main(int argc, char** argv){
         log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
         log_destroy(logger);
-        return 1;
+        return EXIT_FAILURE;
     }
     log_info(logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     // Handshake
     int op = OP_HELLO_STICK;
     send(socket_memory, &op, sizeof(op), 0);
+
+    int op2 = OP_STICK_SIZE;
+    send(socket_memory, &op2, sizeof(op2), 0);
+    send(socket_memory, &tamanio, sizeof(tamanio), 0);
 
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);

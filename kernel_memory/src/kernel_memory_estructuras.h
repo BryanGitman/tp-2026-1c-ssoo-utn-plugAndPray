@@ -1,25 +1,20 @@
 #ifndef KERNEL_MEMORY_ESTRUCTURAS_H_
 #define KERNEL_MEMORY_ESTRUCTURAS_H_
 
-//estructuras
-typedef struct {
-    int socket;
-}t_scheduler;
+#include "utils/estructuras.h"
+t_list *listaCPUsConectados;
+pthread_mutex_t mutexCPUsConectados;
 
-typedef struct{
-    int socket;       
-    uint32_t id;       
-}t_cpu;
+t_list *listaSticks;
+pthread_mutex_t mutexListaSticks;
 
-typedef struct{
-    int socket;       
-    uint32_t size;       
-}t_stick;
+t_stick* buscar_stick_por_socket(int socket);
+t_cpu* buscar_cpu_por_socket(int socket);
 
-typedef struct {
-    int socket;
-    uint32_t size; 
-    uint32_t size_block; 
-}t_swap;
+void manejar_desconexion_stick(int socket);
+void manejar_desconexion_cpu(int socket);
+
+void destruir_cpu(void *elem);
+void destruir_stick(void *elem);
 
 #endif //KERNEL_MEMORY_ESTRUCTURAS_H_

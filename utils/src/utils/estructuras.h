@@ -1,6 +1,6 @@
-// Biblioteca para guardar las estructuras y variables globales del scheduler
-#ifndef KERNEL_SCHEDULER_ESTRUCTURAS_H_
-#define KERNEL_SCHEDULER_ESTRUCTURAS_H_
+// Biblioteca para guardar las estructuras y variables globales
+#ifndef ESTRUCTURAS_H_
+#define ESTRUCTURAS_H_
 
 // Bibliotecas estandar
 #include <pthread.h>
@@ -26,5 +26,11 @@ struct cpu {
     uint32_t id;       
 };
 typedef struct cpu t_cpu;
+
+struct stick {
+    int socket;       
+    uint32_t size;       
+}
+typedef struct stick t_stick;
 
 #endif

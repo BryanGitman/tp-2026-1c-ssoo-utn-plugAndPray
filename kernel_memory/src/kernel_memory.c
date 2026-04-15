@@ -1,12 +1,16 @@
 #include <utils/hello.h> //tiene iniciar_servidor, esperar_cliente, recibir_operacion
 #include <pthread.h>
 #include <signal.h>
+
+#include <utils/estructuras.h>
 #include <kernel_memory_estructuras.h>
 
 t_list *cpus, *sticks;
 int fd_servidor;
-t_swap * swap = NULL;
-t_scheduler *scheduler = NULL;
+uint32_t *size = NULL; 
+uint32_t *size_block = NULL;
+int socket_scheduler = 0;
+int socket_swap = 0;
 
 void cerrar_servidor(){
        if (fd_servidor > 0) {
@@ -16,16 +20,16 @@ void cerrar_servidor(){
     }
 
     if (cpus) {
-        //list_destroy_and_destroy_elements(cpus, destruir_cpu);
+        list_destroy_and_destroy_elements(cpus, destruir_cpu);
         cpus = NULL;
     }
 
     if (sticks) {
-        //list_destroy_and_destroy_elements(sticks, destruir_stick);
+        list_destroy_and_destroy_elements(sticks, destruir_stick);
         sticks = NULL;
     }
-    if (scheduler) { free(scheduler); scheduler = NULL; }
-    if (swap)      { free(swap);      swap = NULL; }
+    if (size) { free(size); size = NULL; }
+    if (size_block)      { free(size_block);      size_block = NULL; }
 
     log_info(logger, "KERNEL MEMORY cerrado correctamente.");
 
@@ -68,9 +72,16 @@ void *atender_cliente(void *arg)
         case OP_HELLO_SCHEDULER:{
             esScheduler = true;
 
-            scheduler = malloc(sizeof(t_scheduler));
-            scheduler->socket = sock;
-            //agregar? scheduler es global como swap, si se conecta otra scheduler se pisaría el anterior..
+            if (socket_scheduler > 0) {
+                log_error(logger, "ERR0R: Ya existe una instancia activa de KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+            else 
+            {
+                socket_scheduler = sock;
+            }
  
             log_info(logger,"## Kernel Scheduler - FD del socket: %d", sock);
             break;}
@@ -129,8 +140,17 @@ void *atender_cliente(void *arg)
 
         case OP_HELLO_SWAP:{
             esSwap = true;
-            swap = malloc(sizeof(t_swap));
-            swap->socket = sock;
+
+            if (socket_swap > 0) {
+                log_error(logger, "ERR0R: Ya existe una instancia activa de SWAP (sock=%d, sock original=%d)", sock, socket_swap);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+            else 
+            {
+                socket_swap = sock;
+            }
 
             t_list* valores = recibir_paquete(sock);
             swap->size_block = *(uint32_t*) list_get(valores, 0);
@@ -155,9 +175,9 @@ void *atender_cliente(void *arg)
             log_info(logger, "Cliente desconectado (sock=%d)", sock);
 
             if (esStick) {
-                //manejar_desconexion_stick(sock);
+                manejar_desconexion_stick(sock);
             } else if (esCPU) {
-                //manejar_desconexion_cpu(sock);
+                manejar_desconexion_cpu(sock);
             }
 
             shutdown(sock, SHUT_RDWR);

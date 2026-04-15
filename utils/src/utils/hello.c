@@ -228,5 +228,5 @@ int enviar_paquete_simple(int socket_fd, int opcode, char* instr) {
     agregar_a_paquete(p, (void*)instr, strlen(instr) + 1);
     enviar_paquete(p, socket_fd);
     eliminar_paquete(p);
-    return 0;
+    return EXIT_SUCCESS;
 }
