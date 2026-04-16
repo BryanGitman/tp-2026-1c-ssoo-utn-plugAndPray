@@ -50,9 +50,22 @@ void *atender_scheduler(void *arg)
 
     log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID= %u)", id_cpu);
  
-    /* espera recibir un PID del scheduler
+    // espera recibir un PID del scheduler
     while(1){
-    }*/
+        int cod_op=recibir_operacion(socket_scheduler); 
+        if (cod_op <= 0) {
+            log_error(logger, "Conexión cerrada por Kernel Scheduler");
+            break;
+        }
+
+        switch (cod_op) {
+            //cases para operaciones del swap
+            
+            default:
+                log_warning(logger, "Operación desconocida: %d", cod_op);
+                break;
+        }
+    }
  
     liberar_conexion(socket_scheduler);
     return EXIT_SUCCESS;
@@ -74,9 +87,22 @@ void *atender_memory(void *arg)
 
     log_info(logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
  
-    /* solicitarle contexto de ejecucion al Kernel Memory
+    // solicitarle contexto de ejecucion al Kernel Memory
     while(1){
-    }*/
+        int cod_op=recibir_operacion(socket_memory); 
+        if (cod_op <= 0) {
+            log_error(logger, "Conexión cerrada por Kernel Memory");
+            break;
+        }
+
+        switch (cod_op) {
+            //cases para operaciones del swap
+            
+            default:
+                log_warning(logger, "Operación desconocida: %d", cod_op);
+                break;
+        }
+    }
  
     liberar_conexion(socket_memory);
     return EXIT_SUCCESS;
@@ -94,12 +120,26 @@ void *atender_memorystick(void *arg)
     log_info(logger, "Conectado a Memory Stick");
 
 // Handshake Memory Stick
-    int op_hello_cpu= OP_HELLO_CPU;
-    send(socket_memorystick, &op_hello_cpu, sizeof(op_hello_cpu), 0);
+    //int op_hello_cpu= OP_HELLO_CPU;
+    //send(socket_memorystick, &op_hello_cpu, sizeof(op_hello_cpu), 0);
+    enviar_handshake_id_cpu(socket_memorystick, id_cpu);
  
-    /* atender mensajes del Memory Stick
+    // atender mensajes del Memory Stick
     while(1){
-    }*/
+        int cod_op=recibir_operacion(socket_memorystick); 
+        if (cod_op <= 0) {
+            log_error(logger, "Conexión cerrada por Memory Stick");
+            break;
+        }
+
+        switch (cod_op) {
+            //cases para operaciones del swap
+            
+            default:
+                log_warning(logger, "Operación desconocida: %d", cod_op);
+                break;
+        }
+    }
  
     liberar_conexion(socket_memorystick);
     return EXIT_SUCCESS;

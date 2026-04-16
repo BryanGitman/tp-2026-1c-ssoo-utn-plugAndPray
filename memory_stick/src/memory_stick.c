@@ -91,6 +91,7 @@ void *atender_cliente(void *arg)
         return NULL;
     }
 
+    uint32_t id_cpu;
     // ------------- HANDSHAKE INICIAL -------------
     switch (op) {
         case OP_HELLO_CPU: {
@@ -102,7 +103,6 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t id_cpu;
             recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
@@ -126,7 +126,7 @@ void *atender_cliente(void *arg)
 
             log_info(logger, 
                  "## Se desconecta el CPU %d",
-                 cpu->id);
+                 id_cpu);
 
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -143,9 +143,10 @@ int main(int argc, char** argv){
 
     // argv[0] = nombre del programa
     const char* ruta_cfg   = argv[1]; // archivo de configuración
-    const int* tamanio = argv[2]; // tamaño de memoria
+    //const int* tamanio = argv[2]; // tamaño de memoria
 
     //reservamos memoria
+    uint32_t tamanio = (uint32_t) atoi(argv[2]);  //convierte string a entero
     memoria = malloc(tamanio);
 
     //creamos el config
