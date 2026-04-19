@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 int fd_servidor;
+t_config* cfg = NULL;
 void* memoria = NULL;
 
 static void uso(const char* prog){
@@ -14,13 +15,7 @@ static void uso(const char* prog){
 }
 
 static int correr = 1;
-void sigint(int signum) {
-    log_info(logger, "Cerrando MEMORY_STICK por SIGINT...");
-
-    correr = 0;
-
-    // --- Cerrar socket del servidor ---
-
+void cerrar_servidor() {
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
@@ -33,8 +28,19 @@ void sigint(int signum) {
     free(memoria);
 
     // --- Destruir logs ---
+    config_destroy(cfg);
     if (logger)
         log_destroy(logger);
+}
+
+void sigint(int signum) {
+    log_info(logger, "Cerrando MEMORY_STICK por SIGINT...");
+
+    correr = 0;
+
+    // --- Cerrar socket del servidor ---
+
+    cerrar_servidor();
 
     exit(EXIT_SUCCESS);
 }
@@ -48,6 +54,8 @@ void *atender_servidor(void *arg)
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
             log_error(logger, "Conexión cerrada por el Kernel Memory");
+            cerrar_servidor();
+            exit(EXIT_FAILURE);
             break;
         }
 
@@ -150,7 +158,7 @@ int main(int argc, char** argv){
     memoria = malloc(tamanio);
 
     //creamos el config
-    t_config* cfg = config_create((char*)ruta_cfg);
+    cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
 
@@ -206,21 +214,8 @@ int main(int argc, char** argv){
         pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
         pthread_detach(hilo);
     }
-    if (fd_servidor > 0) {
-        shutdown(fd_servidor, SHUT_RDWR);
-        close(fd_servidor);
-        fd_servidor = -1;
-    }
 
-    log_info(logger, "MEMORY_STICK cerrado correctamente.");
-
-    // --- Liberar memoria --
-    free(memoria);
-
-    // --- Destruir logs ---
-    config_destroy(cfg);
-    if (logger)
-        log_destroy(logger);
+    cerrar_servidor();
     
     return EXIT_SUCCESS;
 }

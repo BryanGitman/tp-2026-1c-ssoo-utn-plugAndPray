@@ -55,6 +55,8 @@ void *atender_scheduler(void *arg)
         int cod_op=recibir_operacion(socket_scheduler); 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Scheduler");
+            liberar_conexion(socket_scheduler);
+            exit(EXIT_FAILURE);
             break;
         }
 
@@ -92,6 +94,8 @@ void *atender_memory(void *arg)
         int cod_op=recibir_operacion(socket_memory); 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Memory");
+            liberar_conexion(socket_memory);
+            exit(EXIT_FAILURE);
             break;
         }
 
@@ -129,6 +133,7 @@ void *atender_memorystick(void *arg)
         int cod_op=recibir_operacion(socket_memorystick); 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Memory Stick");
+            liberar_conexion(socket_memorystick);
             break;
         }
 

@@ -8,7 +8,7 @@
 
 #include <kernel_scheduler_planificacion.h>
 
-
+t_config *cfg = NULL;
 t_list *cpus;
 t_list *ios;
 
@@ -19,13 +19,8 @@ static void uso(const char* prog){
 }
 
 static int correr = 1;
-void sigint(int signum) {
-    log_info(logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
-
-    correr = 0;
-
-    // --- Cerrar socket del servidor ---
-
+void cerrar_servidor()
+{
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
@@ -45,8 +40,19 @@ void sigint(int signum) {
     log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
 
     // --- Destruir logs ---
+    config_destroy(cfg);
     if (logger)
         log_destroy(logger);
+}
+
+void sigint(int signum) {
+    log_info(logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
+
+    correr = 0;
+
+    // --- Cerrar socket del servidor ---
+
+    cerrar_servidor();
 
     exit(EXIT_SUCCESS);
 }
@@ -59,6 +65,8 @@ void *atender_servidor(void *arg)
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
             log_error(logger, "Conexión cerrada por el Kernel Memory");
+            cerrar_servidor();
+            exit(EXIT_FAILURE);
             break;
         }
 
@@ -206,7 +214,7 @@ int main(int argc, char** argv){
     const char* path_proceso0 = argv[2]; // archivo de proceso inicial
 
     //creamos el config
-    t_config* cfg = config_create((char*)ruta_cfg);
+    cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
 
@@ -264,28 +272,7 @@ int main(int argc, char** argv){
         pthread_detach(hilo);
     }
 
-    if (fd_servidor > 0) {
-        shutdown(fd_servidor, SHUT_RDWR);
-        close(fd_servidor);
-        fd_servidor = -1;
-    }
-
-    if (cpus) {
-        list_destroy_and_destroy_elements(cpus, destruir_cpu);
-        cpus = NULL;
-    }
-
-    if (ios) {
-        list_destroy_and_destroy_elements(ios, destruir_io);
-        ios = NULL;
-    }
-
-    log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
-
-    // --- Destruir logs ---
-    config_destroy(cfg);
-    if (logger)
-        log_destroy(logger);
+    cerrar_servidor();
     
     return EXIT_SUCCESS;
 }

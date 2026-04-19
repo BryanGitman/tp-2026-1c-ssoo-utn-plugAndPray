@@ -7,6 +7,7 @@
 
 t_list *cpus, *sticks;
 int fd_servidor;
+t_config *cfg = NULL;
 uint32_t size_swap = NULL; 
 uint32_t size_block_swap = NULL;
 int socket_scheduler = 0;
@@ -33,6 +34,7 @@ void cerrar_servidor(){
 
     log_info(logger, "KERNEL MEMORY cerrado correctamente.");
 
+    config_destroy(cfg);
     if (logger)
         log_destroy(logger);
 }
@@ -205,7 +207,7 @@ int main(int argc, char* argv[]) {
     const char* ruta_cfg   = argv[1]; // archivo de configuración
 
     //creamos el config
-    t_config* cfg = config_create((char*)ruta_cfg);
+    cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
     logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_DEBUG);
@@ -240,6 +242,6 @@ int main(int argc, char* argv[]) {
 
     //cerramos servidor y liberamos memoria
     cerrar_servidor();
-    config_destroy(cfg);
+    
     return EXIT_SUCCESS;
 }
