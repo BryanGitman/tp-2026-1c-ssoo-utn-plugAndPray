@@ -33,22 +33,12 @@ static char* ip_memorystick;
 static char* puerto_memorystick;
 static uint32_t id_cpu;
 
+static int correr = 1;
+
 // funciones atender servidores
 void *atender_scheduler(void *arg)
 {
-// Conexion con Kernel SCheduler
-    int socket_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
-
-    if(socket_scheduler < 0){
-        log_error(logger, "No pude conectar a Kernel Scheduler %s:%s", ip_scheduler, puerto_scheduler);
-        return EXIT_FAILURE;
-    }
-    log_info(logger, "Conectado a Kernel Scheduler");
-
-// Handshake Kernel Schedule: identificarse como cpu y enviar identificador
-    enviar_handshake_id_cpu(socket_scheduler, id_cpu);
-
-    log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID= %u)", id_cpu);
+    int socket_scheduler = (intptr_t) arg;
  
     // espera recibir un PID del scheduler
     while(1){
@@ -56,6 +46,7 @@ void *atender_scheduler(void *arg)
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Scheduler");
             liberar_conexion(socket_scheduler);
+            correr = 0;
             exit(EXIT_FAILURE);
             break;
         }
@@ -73,60 +64,9 @@ void *atender_scheduler(void *arg)
     return EXIT_SUCCESS;
 }
 
-void *atender_memory(void *arg)
-{
-// Conexion con Kernel Memory
-    int socket_memory = crear_conexion(ip_memory, puerto_memory);
-
-    if(socket_memory < 0){
-        log_error(logger, "No pude conectar a Kernel Memory %s:%s", ip_memory, puerto_memory);
-        return EXIT_FAILURE;
-    }
-    log_info(logger, "Conectado a Kernel Memory");
-
-// Handshake Kernel Memory: tambien le envia su identificador
-    enviar_handshake_id_cpu(socket_memory, id_cpu);
-
-    log_info(logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
- 
-    // solicitarle contexto de ejecucion al Kernel Memory
-    while(1){
-        int cod_op=recibir_operacion(socket_memory); 
-        if (cod_op <= 0) {
-            log_error(logger, "Conexión cerrada por Kernel Memory");
-            liberar_conexion(socket_memory);
-            exit(EXIT_FAILURE);
-            break;
-        }
-
-        switch (cod_op) {
-            //cases para operaciones del swap
-            
-            default:
-                log_warning(logger, "Operación desconocida: %d", cod_op);
-                break;
-        }
-    }
- 
-    liberar_conexion(socket_memory);
-    return EXIT_SUCCESS;
-}
- 
 void *atender_memorystick(void *arg)
 {
-// Conexion con Memory Stick
-    int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
-
-    if(socket_memorystick < 0){
-        log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
-        return EXIT_FAILURE;
-    }
-    log_info(logger, "Conectado a Memory Stick");
-
-// Handshake Memory Stick
-    //int op_hello_cpu= OP_HELLO_CPU;
-    //send(socket_memorystick, &op_hello_cpu, sizeof(op_hello_cpu), 0);
-    enviar_handshake_id_cpu(socket_memorystick, id_cpu);
+    int socket_memorystick = (intptr_t) arg;
  
     // atender mensajes del Memory Stick
     while(1){
@@ -147,6 +87,54 @@ void *atender_memorystick(void *arg)
     }
  
     liberar_conexion(socket_memorystick);
+    return EXIT_SUCCESS;
+}
+
+void *atender_memory(void *arg)
+{
+    int socket_memory = (intptr_t) arg;
+ 
+    // solicitarle contexto de ejecucion al Kernel Memory
+    while(1){
+        int cod_op=recibir_operacion(socket_memory); 
+        if (cod_op <= 0) {
+            log_error(logger, "Conexión cerrada por Kernel Memory");
+            liberar_conexion(socket_memory);
+            correr = 0;
+            exit(EXIT_FAILURE);
+            break;
+        }
+
+        switch (cod_op) {
+            //cases para operaciones del swap
+            case OP_CONECTATE_A_STICK:
+                // Conexion con Memory Stick
+                int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
+
+                if(socket_memorystick < 0){
+                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
+                    return EXIT_FAILURE;
+                }
+                log_info(logger, "Conectado a Memory Stick");
+
+                // Handshake Memory Stick
+                enviar_handshake_id_cpu(socket_memorystick, id_cpu);
+                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_memorystick, id_cpu);
+
+                pthread_t hilo_memorystick;
+
+                pthread_create(&hilo_memorystick, NULL, atender_memorystick, (void*)(intptr_t)socket_memorystick); // esto deberia pasar segun los sticks que entran y salen
+                //por ahora, solo intenta conectarse a un stick cada vez que memory le dice que se conecte
+                pthread_detach(hilo_memorystick);
+                break;
+
+            default:
+                log_warning(logger, "Operación desconocida: %d", cod_op);
+                break;
+        }
+    }
+ 
+    liberar_conexion(socket_memory);
     return EXIT_SUCCESS;
 }
 
@@ -174,16 +162,45 @@ int main(int argc, char** argv) {
     id_cpu = (uint32_t) atoi(identificador);
 
 
-    pthread_t hilo_scheduler, hilo_memory, hilo_memorystick;
+    pthread_t hilo_scheduler, hilo_memory;
 
-    pthread_create(&hilo_scheduler,   NULL, atender_scheduler,   NULL);
-    pthread_create(&hilo_memory,      NULL, atender_memory,      NULL);
-    pthread_create(&hilo_memorystick, NULL, atender_memorystick, NULL);
+    // Conexion con Kernel SCheduler
+    int socket_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
 
- // Mantener el proceso vivo mientras los hilos trabajan
-    pthread_join(hilo_scheduler, NULL);
-    pthread_join(hilo_memory, NULL);
-    pthread_join(hilo_memorystick, NULL);
+    if(socket_scheduler < 0){
+        log_error(logger, "No pude conectar a Kernel Scheduler %s:%s", ip_scheduler, puerto_scheduler);
+        return EXIT_FAILURE;
+    }
+    log_info(logger, "Conectado a Kernel Scheduler");
+
+    // Handshake Kernel Schedule: identificarse como cpu y enviar identificador
+    enviar_handshake_id_cpu(socket_scheduler, id_cpu);
+
+    log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID= %u)", id_cpu);
+    pthread_create(&hilo_scheduler,   NULL, atender_scheduler,   (void*)(intptr_t)socket_scheduler);
+    pthread_detach(hilo_scheduler);
+
+
+    // Conexion con Kernel Memory
+    int socket_memory = crear_conexion(ip_memory, puerto_memory);
+
+    if(socket_memory < 0){
+        log_error(logger, "No pude conectar a Kernel Memory %s:%s", ip_memory, puerto_memory);
+        return EXIT_FAILURE;
+    }
+    log_info(logger, "Conectado a Kernel Memory");
+
+    // Handshake Kernel Memory: tambien le envia su identificador
+    enviar_handshake_id_cpu(socket_memory, id_cpu);
+
+    log_info(logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
+    pthread_create(&hilo_memory,      NULL, atender_memory,      (void*)(intptr_t)socket_memory);
+    pthread_detach(hilo_memory);
+
+    while(correr)
+    {
+
+    }
 
     config_destroy(cfg);
     log_destroy(logger);

@@ -1,11 +1,11 @@
 #include <utils/hello.h> //tiene iniciar_servidor, esperar_cliente, recibir_operacion
 #include <pthread.h>
 #include <signal.h>
+#include <string.h>
 
 #include <utils/estructuras.h>
 #include <kernel_memory_estructuras.h>
 
-t_list *cpus, *sticks;
 int fd_servidor;
 t_config *cfg = NULL;
 uint32_t size_swap = NULL; 
@@ -20,14 +20,14 @@ void cerrar_servidor(){
         fd_servidor = -1;
     }
 
-    if (cpus) {
-        list_destroy_and_destroy_elements(cpus, destruir_cpu);
-        cpus = NULL;
+    if (listaCPUsConectados) {
+        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
+        listaCPUsConectados = NULL;
     }
 
-    if (sticks) {
-        list_destroy_and_destroy_elements(sticks, destruir_stick);
-        sticks = NULL;
+    if (listaSticks) {
+        list_destroy_and_destroy_elements(listaSticks, destruir_stick);
+        listaSticks = NULL;
     }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
@@ -105,10 +105,16 @@ void *atender_cliente(void *arg)
             cpu->socket = sock;
             cpu->id = id_cpu;
 
-            list_add(cpus, cpu);
+            pthread_mutex_lock(&mutexCPUsConectados);
+            list_add(listaCPUsConectados, cpu);
+            pthread_mutex_unlock(&mutexCPUsConectados);
             //agregar? hay problemas si dos cpus se conectan "al mismo tiempo"?
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
+
+            //provisorio, no lo hace aca pero por ahora le dice al cpu que pruebe conectarse a stick solo una vez cuando se conecta con memory
+            int op_stick = OP_CONECTATE_A_STICK;
+            send(sock, &op_stick, sizeof(op_stick), 0);
 
             // Aviso que hay un cpu disponible
             //sem_post(&semCPUsDisponibles);
@@ -119,23 +125,31 @@ void *atender_cliente(void *arg)
             esStick = true;
 
             uint32_t op2 = recibir_operacion(sock);
-            if (op2 != OP_STICK_SIZE) { 
-                log_error(logger, "ERR0R: Memory Stick no envió tamaño (sock=%d)", sock);
+            if (op2 != OP_STICK_CONFIG) { 
+                log_error(logger, "ERR0R: emory Stick no envió tamaño ni puerto (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
             }
+                
+            t_list* valores = recibir_paquete(sock);
+            uint32_t size_stick = *(uint32_t*) list_get(valores, 0);
+            char* puerto_stick = (char*) list_get(valores, 1);
 
-            uint32_t size_stick;
-            recv(sock, &size_stick, sizeof(uint32_t), MSG_WAITALL);
             //agregar? verificar que el memory stick tiene tamaño > 0 o lo hace directamente stick al inicializarse
             t_stick *stick = malloc(sizeof(t_stick));
             stick->socket = sock;
+            stick->puerto = strdup(puerto_stick);
             stick->size = size_stick;
 
-            list_add(sticks, stick);
+            pthread_mutex_lock(&mutexListaSticks);
+            list_add(listaSticks, stick);
+            pthread_mutex_unlock(&mutexListaSticks);
+
+            list_destroy_and_destroy_elements(valores, free);
 
             log_info(logger,"## Memory Stick de %d bytes Conectada", size_stick);
+            log_info(logger, "Puerto del Memory Stick: %s", stick->puerto);
             //falta: aumentar tamaño máximo de la memoria total y notificar al Scheduler
             break;}
 
@@ -213,8 +227,8 @@ int main(int argc, char* argv[]) {
     logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_DEBUG);
 
     //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
-    cpus = list_create();
-    sticks = list_create();
+    listaCPUsConectados = list_create();
+    listaSticks = list_create();
 
     log_info(logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");

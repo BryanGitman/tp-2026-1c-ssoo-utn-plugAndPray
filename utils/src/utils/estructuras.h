@@ -28,7 +28,8 @@ struct cpu {
 typedef struct cpu t_cpu;
 
 struct stick {
-    int socket;       
+    int socket;
+    char* puerto;
     uint32_t size;       
 };
 typedef struct stick t_stick;

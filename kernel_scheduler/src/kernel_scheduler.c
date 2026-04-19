@@ -9,8 +9,6 @@
 #include <kernel_scheduler_planificacion.h>
 
 t_config *cfg = NULL;
-t_list *cpus;
-t_list *ios;
 
 int fd_servidor;
 
@@ -27,14 +25,14 @@ void cerrar_servidor()
         fd_servidor = -1;
     }
 
-    if (cpus) {
-        list_destroy_and_destroy_elements(cpus, destruir_cpu);
-        cpus = NULL;
+    if (listaCPUsConectados) {
+        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
+        listaCPUsConectados = NULL;
     }
 
-    if (ios) {
-        list_destroy_and_destroy_elements(ios, destruir_io);
-        ios = NULL;
+    if (listaIOs) {
+        list_destroy_and_destroy_elements(listaIOs, destruir_io);
+        listaIOs = NULL;
     }
 
     log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
@@ -144,7 +142,10 @@ void *atender_cliente(void *arg)
             t_io *io = malloc(sizeof(t_io));
             io->socket = sock;
             io->tipo = op2;
-            list_add(ios, io);
+
+            pthread_mutex_lock(&mutexListaIOs);
+            list_add(listaIOs, io);
+            pthread_mutex_unlock(&mutexListaIOs);
             break;
         }
 
@@ -166,7 +167,9 @@ void *atender_cliente(void *arg)
             cpu->socket = sock;
             cpu->id = id_cpu;
 
-            list_add(cpus, cpu);
+            pthread_mutex_lock(&mutexCPUsConectados);
+            list_add(listaCPUsConectados, cpu);
+            pthread_mutex_unlock(&mutexCPUsConectados);
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
@@ -242,8 +245,8 @@ int main(int argc, char** argv){
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
     pthread_detach(hilo_cliente);
 
-    cpus = list_create();
-    ios = list_create();
+    listaCPUsConectados = list_create();
+    listaIOs= list_create();
 
     //inicializar_planificacion(ruta_cfg, path_proceso0);
 

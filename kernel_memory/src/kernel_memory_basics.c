@@ -27,12 +27,10 @@ t_cpu* buscar_cpu_por_socket(int socket) {
 
 t_stick* buscar_stick_por_socket(int socket) {
     t_stick* resultadoS = NULL; //almacena el resultado de la busqueda
-    pthread_mutex_lock(&mutexListaSticks); //bloqueo para que no se agreguen sticks mientras buscamos
     for (int i = 0; i < list_size(listaSticks); ++i) { //recorro todos los sticks conectados
         t_stick* s = list_get(listaSticks, i); 
         if (s->socket == socket) { resultadoS = s; break; } //si el stick tiene el socket que busco sigo
     }
-    pthread_mutex_unlock(&mutexListaSticks);
     return resultadoS;
 }
 
@@ -58,24 +56,23 @@ void manejar_desconexion_cpu(int socket) {
 }
 
 void manejar_desconexion_stick(int socket) {
-    t_stick* stick = buscar_stick_por_socket(socket);
-    
+    pthread_mutex_lock(&mutexListaSticks);
+
+    t_stick* stick = buscar_stick_por_socket(socket); // ← adentro del mutex
     if (!stick) {
         log_warning(logger, "Stick con socket %d no encontrado", socket);
+        pthread_mutex_unlock(&mutexListaSticks);
         return;
     }
 
-    pthread_mutex_lock(&mutexListaSticks);
-    
     log_info(logger, "Se desconecta la Memory Stick de %d bytes", stick->size);
-    
-    // Remover de la lista
     list_remove_element(listaSticks, stick);
-    
+
     pthread_mutex_unlock(&mutexListaSticks);
-    
-    // Liberar memoria
-    free(stick);
+
+    // Liberar correctamente
+    free(stick->puerto);  // ← primero el strdup
+    free(stick);          // ← luego la estructura
 }
 
 void destruir_cpu(void *elem) {

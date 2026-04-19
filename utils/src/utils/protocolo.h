@@ -25,12 +25,13 @@ enum op_code {
     OP_BYE_IO = 13, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
+    OP_CONECTATE_A_STICK,
 
     // CPU <-> Scheduler (envío de ID de CPU)
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
 
     //Memory Stick
-    OP_STICK_SIZE = 3001, //Stick -> Memory: envía uint32_t size
+    OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
 
     //Swap
     OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque

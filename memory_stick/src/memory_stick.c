@@ -182,9 +182,14 @@ int main(int argc, char** argv){
     int op = OP_HELLO_STICK;
     send(socket_memory, &op, sizeof(op), 0);
 
-    int op2 = OP_STICK_SIZE;
-    send(socket_memory, &op2, sizeof(op2), 0);
-    send(socket_memory, &tamanio, sizeof(tamanio), 0);
+    char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
+
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_STICK_CONFIG;
+    agregar_a_paquete(p, &tamanio, sizeof(tamanio));
+    agregar_a_paquete(p, puerto, strlen(puerto) + 1);
+    enviar_paquete(p, socket_memory);
+    eliminar_paquete(p);
 
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
@@ -192,7 +197,6 @@ int main(int argc, char** argv){
 
     log_info(logger, "Iniciando servidor Memory Stick...");
     
-    char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
     fd_servidor = iniciar_servidor(puerto);
     if (fd_servidor < 0) {
         log_error(logger, "Error al crear servidor");
