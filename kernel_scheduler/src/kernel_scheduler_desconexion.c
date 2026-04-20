@@ -1,4 +1,4 @@
-#include <kernel_scheduler_planificacion.h>
+#include <kernel_scheduler_desconexion.h>
 #include <commons/collections/list.h>
 #include <commons/log.h>
 #include <pthread.h>

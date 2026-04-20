@@ -6,7 +6,8 @@
 #include <utils/protocolo.h>
 #include <stdint.h>
 
-#include <kernel_scheduler_planificacion.h>
+#include <kernel_scheduler_desconexion.h>
+#include <kernel_planificacion.h>
 
 t_config *cfg = NULL;
 
@@ -248,6 +249,7 @@ int main(int argc, char** argv){
     listaCPUsConectados = list_create();
     listaIOs= list_create();
 
+    
     //inicializar_planificacion(ruta_cfg, path_proceso0);
 
     log_info(logger, "Iniciando servidor Kernel Scheduler...");
