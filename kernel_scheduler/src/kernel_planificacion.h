@@ -34,8 +34,8 @@ extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
 
 void inicializar_planificacion(const char* path_proceso0);
-void planificador_largo_plazo();
-void planificador_corto_plazo(t_config* config);
+void *planificador_largo_plazo(void* arg);
+void *planificador_corto_plazo(void* config);
 void planificar(const char* config, const char* path_proceso);
 t_cola_mutex* inicializar_cola_mutex();
 void push_cola_mutex(t_cola_mutex* cola_mutex , void* info);

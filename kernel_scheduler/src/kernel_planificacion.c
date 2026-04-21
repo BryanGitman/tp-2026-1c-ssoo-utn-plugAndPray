@@ -23,7 +23,7 @@ void inicializar_planificacion(const char* path_proceso0) { // creamos el proces
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb0->id);
 }
 
-void planificador_largo_plazo() {
+void *planificador_largo_plazo(void* arg) {
     while(1) {
 
         //if(queue_is_empty(cola_new->cola))
@@ -36,7 +36,7 @@ void planificador_largo_plazo() {
     return NULL;
 }
 
-void planificador_corto_plazo(t_config* config) {
+void *planificador_corto_plazo(void* config) {
     char* algoritmo = config_get_string_value(config, "PLANIFICATION_ALGORITHM");
     //char** colas_algoritmos = config_get_array_value(config, "QUEUES_ALGORITHMS");
 
@@ -51,18 +51,19 @@ void planificador_corto_plazo(t_config* config) {
     switch(algorithm_type) {
         case ALGORITMO_FIFO: {
             planificar_por_fifo();
-        break;
+            break;
         }
         case ALGORITMO_RR: {
-        
-        break;
+            break;
         }
         case ALGORITMO_CMN: {
-        break;
+            break;
         }
         default:
-        log_warning(logger, "Algoritmo invalido"); 
+            log_warning(logger, "Algoritmo invalido"); 
     }
+
+    return NULL; //para evitar un warning de no retorno de la funcion
 }
 
 void planificar_por_fifo() {
@@ -98,11 +99,13 @@ t_cola_mutex* inicializar_cola_mutex() {
     pthread_mutex_init(&(cola_mutex->mutex), NULL);
     return cola_mutex;
 }
+
 void push_cola_mutex(t_cola_mutex* cola_mutex , void* info) {
     pthread_mutex_lock(&(cola_mutex->mutex));
     queue_push(cola_mutex->cola, info);
     pthread_mutex_unlock(&(cola_mutex->mutex));
 }
+
 void* pop_cola_mutex(t_cola_mutex* cola_mutex ) {
     pthread_mutex_lock(&(cola_mutex->mutex));
     void* info = queue_pop(cola_mutex->cola);
@@ -118,9 +121,9 @@ void inicializar_colas() {
 }
 
 void iniciarSemaforos() {
-    sem_init(&sem_hayReady,NULL,0);
-    sem_init(&sem_cpusDisponibles,NULL,0);
-    sem_init(&sem_hayNew,NULL,0);
+    sem_init(&sem_hayReady,0,0);
+    sem_init(&sem_cpusDisponibles,0,0);
+    sem_init(&sem_hayNew,0,0);
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {
@@ -149,7 +152,7 @@ void planificar(const char* ruta_config, const char* path_proceso) {
     pthread_t hilo_plp, hilo_pcp;
 
     pthread_create(&hilo_plp,NULL, planificador_largo_plazo, NULL);
-    pthread_create(&hilo_pcp,NULL, planificador_corto_plazo, (void*) (t_config*) config);
+    pthread_create(&hilo_pcp,NULL, planificador_corto_plazo, config);
 
     pthread_detach(hilo_plp);
     pthread_detach(hilo_pcp);
