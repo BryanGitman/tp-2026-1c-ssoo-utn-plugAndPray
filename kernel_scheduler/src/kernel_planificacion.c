@@ -6,6 +6,8 @@ t_cola_mutex* cola_new;
 t_cola_mutex* cola_ready;
 t_cola_mutex* cola_execute;
 sem_t sem_hayReady;
+sem_t sem_cpusDisponibles;
+sem_t sem_hayNew;
 t_cola_mutex* cola_cpus_libres;
 
 void inicializar_planificacion(const char* path_proceso0) { // creamos el proceso 0
@@ -17,19 +19,21 @@ void inicializar_planificacion(const char* path_proceso0) { // creamos el proces
     pcb0->prioridadActual   = pcb0->prioridadOriginal; // no sabemos como manejar prioridades actualmente :'v
 
     push_cola_mutex(cola_new,pcb0);
+    sem_post(&sem_hayNew); 
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb0->id);
 }
 
 void planificador_largo_plazo() {
     while(1) {
 
-        if(queue_is_empty(cola_new->cola))
-            break; // en caso de que la cola este vacia
-
+        //if(queue_is_empty(cola_new->cola))
+        //    break; // en caso de que la cola este vacia
+        sem_wait(&sem_hayNew);
         t_pcb* pcb = pop_cola_mutex(cola_new);
         cambiar_estado(pcb,cola_ready,cola_new);
         sem_post(&sem_hayReady); 
     }
+    return NULL;
 }
 
 void planificador_corto_plazo(t_config* config) {
@@ -57,13 +61,16 @@ void planificador_corto_plazo(t_config* config) {
         break;
         }
         default:
+        log_warning(logger, "Algoritmo invalido"); 
     }
 }
 
 void planificar_por_fifo() {
     while (1) {
         t_pcb* proceso;
+        sem_wait(&sem_hayReady);
         proceso = pop_cola_mutex(cola_ready);
+        sem_wait(&sem_cpusDisponibles); // espero a que haya alguna cpu libre para poder enviarsela // cpu cuando me manda el pcb, significa q libero la cpu entonces tenemos q marcarla como cpu libre
         enviar_a_cpu(proceso);
         cambiar_estado(proceso,cola_execute,cola_ready);
     }
@@ -112,6 +119,8 @@ void inicializar_colas() {
 
 void iniciarSemaforos() {
     sem_init(&sem_hayReady,NULL,0);
+    sem_init(&sem_cpusDisponibles,NULL,0);
+    sem_init(&sem_hayNew,NULL,0);
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {
@@ -142,8 +151,8 @@ void planificar(const char* ruta_config, const char* path_proceso) {
     pthread_create(&hilo_plp,NULL, planificador_largo_plazo, NULL);
     pthread_create(&hilo_pcp,NULL, planificador_corto_plazo, (void*) (t_config*) config);
 
-    pthread_join(hilo_plp,NULL);
-    pthread_join(hilo_pcp,NULL);
+    pthread_detach(hilo_plp);
+    pthread_detach(hilo_pcp);
 
     liberar_colas();
     config_destroy(config);

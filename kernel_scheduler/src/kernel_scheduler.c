@@ -173,6 +173,7 @@ void *atender_cliente(void *arg)
             pthread_mutex_unlock(&mutexCPUsConectados);
 
             push_cola_mutex(cola_cpus_libres, cpu);
+            sem_post(&sem_cpusDisponibles);
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
@@ -264,6 +265,10 @@ int main(int argc, char** argv){
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
+    iniciarSemaforos();
+
+    planificar(ruta_cfg, path_proceso0);
+
     while (correr) {
         int socket_cliente = esperar_cliente(fd_servidor);
         if (socket_cliente < 0) {
@@ -273,7 +278,7 @@ int main(int argc, char** argv){
 
         pthread_t hilo;
         pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
-        planificar(ruta_cfg, path_proceso0); // revisar ubicacion de esta funcion para estar seguras
+        //planificar(ruta_cfg, path_proceso0); // revisar ubicacion de esta funcion para estar seguras
         pthread_detach(hilo);
     }
 
