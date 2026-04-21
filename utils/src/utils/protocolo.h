@@ -29,6 +29,8 @@ enum op_code {
 
     // CPU <-> Scheduler (envío de ID de CPU)
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
+    OP_ENVIAR_PID = 2002, // SChdeuler -> CPU: envia PID
+    OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
