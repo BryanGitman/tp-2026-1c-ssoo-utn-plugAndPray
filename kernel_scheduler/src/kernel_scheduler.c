@@ -172,6 +172,8 @@ void *atender_cliente(void *arg)
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
 
+            push_cola_mutex(cola_cpus_libres, cpu);
+
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
             // Aviso que hay un cpu disponible
@@ -249,9 +251,6 @@ int main(int argc, char** argv){
     listaCPUsConectados = list_create();
     listaIOs= list_create();
 
-    
-    //inicializar_planificacion(ruta_cfg, path_proceso0);
-
     log_info(logger, "Iniciando servidor Kernel Scheduler...");
     
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
@@ -274,6 +273,7 @@ int main(int argc, char** argv){
 
         pthread_t hilo;
         pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
+        planificar(ruta_cfg, path_proceso0); // revisar ubicacion de esta funcion para estar seguras
         pthread_detach(hilo);
     }
 

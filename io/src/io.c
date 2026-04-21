@@ -53,7 +53,7 @@ int main(int argc, char** argv){
     if (strcmp(tipo, "STDIN") == 0)       op_tipo = OP_TIPO_STDIN;
     else if (strcmp(tipo, "STDOUT") == 0) op_tipo = OP_TIPO_STDOUT;
     else if (strcmp(tipo, "SLEEP") == 0)  op_tipo = OP_TIPO_SLEEP;
-    else { log_error(logger, "Tipo inválido"); return EXIT_FAILURE; }
+    else { log_error(logger, "Tipo inválido de IO"); return EXIT_FAILURE; }
 
     send(socket_kernel_schedule, &op_tipo, sizeof(op_tipo), 0);
 

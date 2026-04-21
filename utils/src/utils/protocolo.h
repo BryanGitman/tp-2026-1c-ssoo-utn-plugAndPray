@@ -35,6 +35,9 @@ enum op_code {
 
     //Swap
     OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque
+
+    // Scheduler
+    OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
 };
 
 // Códigos de operación para los mensajes entre procesos
