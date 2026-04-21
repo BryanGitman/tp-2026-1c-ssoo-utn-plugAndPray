@@ -117,19 +117,32 @@ void *atender_cliente(void *arg)
             esIO = true;
 
             int op2 = recibir_operacion(sock);
-            switch (op2) {
+            if (op2 != OP_ID_IO) { 
+                log_error(logger, "ERR0R: IO no envió su tipo e ID  (sock=%d)", sock);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+
+            t_list* valores = recibir_paquete(sock);
+            int      op_tipo = *(int*)      list_get(valores, 0);
+            uint32_t id_io   = *(uint32_t*) list_get(valores, 1);
+
+            list_destroy_and_destroy_elements(valores, free);
+
+            switch (op_tipo) {
                 case OP_TIPO_SLEEP: {
-                    log_info(logger, "Me llego un IO de tipo SLEEP");
+                    log_info(logger, "Me llego un IO de tipo SLEEP (id=%u)", id_io);
                     break;
                 }
 
                 case OP_TIPO_STDIN: {
-                    log_info(logger, "Me llego un IO de tipo STDIN");
+                    log_info(logger, "Me llego un IO de tipo STDIN (id=%u)", id_io);
                     break;
                 }
 
                 case OP_TIPO_STDOUT: {
-                    log_info(logger, "Me llego un IO de tipo STDOUT");
+                    log_info(logger, "Me llego un IO de tipo STDOUT (id=%u)", id_io);
                     break;
                 }
 
@@ -142,8 +155,9 @@ void *atender_cliente(void *arg)
 
             t_io *io = malloc(sizeof(t_io));
             io->socket = sock;
-            io->tipo = op2;
-
+            io->tipo = op_tipo;
+            io->id = id_io;
+            
             pthread_mutex_lock(&mutexListaIOs);
             list_add(listaIOs, io);
             pthread_mutex_unlock(&mutexListaIOs);

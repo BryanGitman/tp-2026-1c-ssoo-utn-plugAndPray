@@ -12,26 +12,24 @@
 
 
 static void uso(const char* prog){
-    fprintf(stderr, "Uso: %s <io.config> <tipo>", prog);
+    fprintf(stderr, "Uso: %s <io.config> <tipo> <id>", prog);
 }
 
 
 int main(int argc, char** argv){
-    if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
-
+    if(argc < 4){ uso(argv[0]); return EXIT_FAILURE; }
 
     // argv[0] = nombre del programa
     const char* ruta_cfg   = argv[1]; // archivo de configuración
     const char* tipo = argv[2]; // archivo de io a ejecutar
+    uint32_t id_io = (uint32_t) atoi(argv[3]); // ID de la IO
 
     //creamos el config
     t_config* cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
-
     char* ip_kernel_schedule = config_get_string_value(cfg, "IP_SCHEDULE");
     char* puerto_kernel_schedule = config_get_string_value(cfg, "PUERTO_SCHEDULE");
-
 
     logger = log_create("io.log", "IO", true, LOG_LEVEL_DEBUG);
 
@@ -46,27 +44,41 @@ int main(int argc, char** argv){
     log_info(logger, "## Conectado a Kernel Scheduler");
 
     // Handshake
-    int op_hello_io = OP_HELLO_IO;
-    send(socket_kernel_schedule, &op_hello_io, sizeof(op_hello_io), 0);
+    
+    
 
     int op_tipo;
     if (strcmp(tipo, "STDIN") == 0)       op_tipo = OP_TIPO_STDIN;
     else if (strcmp(tipo, "STDOUT") == 0) op_tipo = OP_TIPO_STDOUT;
     else if (strcmp(tipo, "SLEEP") == 0)  op_tipo = OP_TIPO_SLEEP;
-    else { log_error(logger, "Tipo inválido de IO"); return EXIT_FAILURE; }
+    else { log_error(logger, "Tipo inválido de IO");
+        config_destroy(cfg);
+        log_destroy(logger);
+        return EXIT_FAILURE; }
 
-    send(socket_kernel_schedule, &op_tipo, sizeof(op_tipo), 0);
+    //handshake con tipo + id de IO
+    int op_hello_io = OP_HELLO_IO;
+    send(socket_kernel_schedule, &op_hello_io, sizeof(op_hello_io), 0);
+    
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_ID_IO;
+    agregar_a_paquete(p, &op_tipo, sizeof(int));
+    agregar_a_paquete(p, &id_io,   sizeof(uint32_t));
+    enviar_paquete(p, socket_kernel_schedule);
+    eliminar_paquete(p);
 
-     // Esperar mensajes/respuestas del kernel scheduler
+    //send(socket_kernel_schedule, &op_tipo, sizeof(op_tipo), 0);
+
+    // Esperar mensajes/respuestas del kernel scheduler
     while (1) {
         int cod_op = recibir_operacion(socket_kernel_schedule);
+
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Scheduler");
             break;
         }
 
         switch (cod_op) {
-
             case OP_TIPO_STDIN: {
                 t_list* campos = recibir_paquete(socket_kernel_schedule);
                 int pid        = *(int*) list_get(campos, 0);
