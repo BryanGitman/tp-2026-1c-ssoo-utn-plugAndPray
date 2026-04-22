@@ -52,8 +52,32 @@ t_registros pedir_contexto(int socket_memory, int pid) {
     t_registros contexto;
     recv(socket_memory, &contexto, sizeof(contexto), MSG_WAITALL);
 
-    log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto.PC);
+    log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto.PC); // PC inicial
     return contexto;
+}
+
+//funcion para FETCH
+char* fetch(int socket_memory, int pid, uint32_t pc) {
+    // crear paquete
+    t_paquete* paquete = crear_paquete();
+    paquete->codigo_operacion = OP_FETCH;
+    // agregar datos
+    agregar_a_paquete(paquete, &pid, sizeof(int));
+    agregar_a_paquete(paquete, &pc, sizeof(uint32_t));
+    // enviar
+    enviar_paquete(paquete, socket_memory);
+    eliminar_paquete(paquete);
+    // recibir respuesta
+    int cod_op = recibir_operacion(socket_memory);
+    if (cod_op != OP_FETCH) {
+        log_error(logger, "FETCH - Código de operación inválido");
+        return NULL;
+    }
+    // recibir instrucción
+    char* instruccion = recibir_mensaje(socket_memory);
+    log_info(logger, "PID: %d - PC: %u - Instruccion: %s", pid, pc, instruccion);
+    return instruccion; // instruccion formato string para DECODE
+// se debe liberar free(instruccion); luego de usarla
 }
 
 // variables globales necesarias para que los hilos accedan a ip puerto e id
