@@ -279,8 +279,6 @@ int main(int argc, char** argv){
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
-    iniciarSemaforos();
-
     planificar(ruta_cfg, path_proceso0);
 
     while (correr) {
@@ -297,6 +295,5 @@ int main(int argc, char** argv){
     }
 
     cerrar_servidor();
-    
     return EXIT_SUCCESS;
 }

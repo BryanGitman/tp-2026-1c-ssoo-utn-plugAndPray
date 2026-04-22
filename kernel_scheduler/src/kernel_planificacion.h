@@ -32,6 +32,7 @@ typedef struct {
 
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
+extern t_config* cfg;
 
 void inicializar_planificacion(const char* path_proceso0);
 void *planificador_largo_plazo(void* arg);

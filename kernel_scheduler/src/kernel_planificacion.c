@@ -13,6 +13,7 @@ t_cola_mutex* cola_cpus_libres;
 void inicializar_planificacion(const char* path_proceso0) { // creamos el proceso 0
 
     inicializar_colas();
+    iniciarSemaforos();
     t_pcb* pcb0 = malloc(sizeof(t_pcb));
     pcb0->id                = 0;
     pcb0->prioridadOriginal = 0;
@@ -152,11 +153,8 @@ void planificar(const char* ruta_config, const char* path_proceso) {
     pthread_t hilo_plp, hilo_pcp;
 
     pthread_create(&hilo_plp,NULL, planificador_largo_plazo, NULL);
-    pthread_create(&hilo_pcp,NULL, planificador_corto_plazo, config);
+    pthread_create(&hilo_pcp,NULL, planificador_corto_plazo, (void*) (t_config*) cfg);
 
     pthread_detach(hilo_plp);
     pthread_detach(hilo_pcp);
-
-    liberar_colas();
-    config_destroy(config);
 }
