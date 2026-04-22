@@ -9,6 +9,9 @@
 #include <pthread.h>
 #include <unistd.h>
 
+#include <cpu_registros.h>
+#include <cpu_instrucciones.h>
+
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <cpu.config> <identificador>\n", prog);
@@ -23,6 +26,62 @@ void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
     send(socket, &op_id_cpu, sizeof(op_id_cpu), 0);
     send(socket, &id_cpu, sizeof(id_cpu), 0);
 }
+
+// funciones para case OP_ENVIAR_PID Scheduler
+// si SCheduler manda unicamente el PID
+int recibir_pid(int socket_scheduler) {
+    int pid;
+    recv(socket_scheduler, &pid, sizeof(pid), MSG_WAITALL);
+    log_info(logger, "PID: %d - Recibido desde Kernel Scheduler", pid);
+    return pid;
+}
+
+/* si Scheduler manda el PID en paquete
+int recibir_pid(int socket_scheduler) {
+    t_list* campos = recibir_paquete(socket_scheduler);
+    int pid = *(int*) list_get(campos, 0);
+    log_info(logger, "PID: %d - Recibido desde Kernel Scheduler", pid);
+    list_destroy_and_destroy_elements(campos, free);
+    return pid;
+}*/
+
+t_registros pedir_contexto(int socket_memory, int pid) {
+    int op_pedir_contexto = OP_PEDIR_CONTEXTO;
+    send(socket_memory, &op_pedir_contexto, sizeof(op_pedir_contexto), 0);
+    send(socket_memory, &pid, sizeof(pid), 0);
+
+    t_registros contexto;
+    recv(socket_memory, &contexto, sizeof(contexto), MSG_WAITALL);
+
+    log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto.PC); // PC inicial
+    return contexto;
+}
+
+//funcion para FETCH
+char* fetch(int socket_memory, int pid, uint32_t pc) {
+    // crear paquete
+    t_paquete* paquete = crear_paquete();
+    paquete->codigo_operacion = OP_FETCH;
+    // agregar datos
+    agregar_a_paquete(paquete, &pid, sizeof(int));
+    agregar_a_paquete(paquete, &pc, sizeof(uint32_t));
+    // enviar
+    enviar_paquete(paquete, socket_memory);
+    eliminar_paquete(paquete);
+    // recibir respuesta
+    int cod_op = recibir_operacion(socket_memory);
+    if (cod_op != OP_FETCH) {
+        log_error(logger, "FETCH - Código de operación inválido");
+        return NULL;
+    }
+    // recibir instrucción
+    char* instruccion = recibir_mensaje(socket_memory);
+    log_info(logger, "PID: %d - PC: %u - Instruccion: %s", pid, pc, instruccion);
+    return instruccion; // instruccion formato string para DECODE
+// se debe liberar free(instruccion); luego de usarla
+}
+
+// funcion para DECODE: identificar que instruccion es ese string y si tiene operandos guardarlos para la ejecucion
 
 // variables globales necesarias para que los hilos accedan a ip puerto e id
 static char* ip_scheduler;
@@ -52,7 +111,15 @@ void *atender_scheduler(void *arg)
         }
 
         switch (cod_op) {
-            //cases para operaciones del swap
+            case OP_ENVIAR_PID: {
+                int pid = recibir_pid(socket_scheduler);
+                //t_registros contexto = pedir_contexto(socket_memory, pid);
+
+                break;  
+
+
+            }
+            //cases para operaciones 
             
             default:
                 log_warning(logger, "Operación desconocida: %d", cod_op);
@@ -78,7 +145,7 @@ void *atender_memorystick(void *arg)
         }
 
         switch (cod_op) {
-            //cases para operaciones del swap
+            //cases para operaciones 
             
             default:
                 log_warning(logger, "Operación desconocida: %d", cod_op);
@@ -97,6 +164,7 @@ void *atender_memory(void *arg)
     // solicitarle contexto de ejecucion al Kernel Memory
     while(1){
         int cod_op=recibir_operacion(socket_memory); 
+
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Memory");
             liberar_conexion(socket_memory);
@@ -106,7 +174,7 @@ void *atender_memory(void *arg)
         }
 
         switch (cod_op) {
-            //cases para operaciones del swap
+            //cases para operaciones 
             case OP_CONECTATE_A_STICK:
                 // Conexion con Memory Stick
                 int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
@@ -175,9 +243,9 @@ int main(int argc, char** argv) {
 
     // Handshake Kernel Schedule: identificarse como cpu y enviar identificador
     enviar_handshake_id_cpu(socket_scheduler, id_cpu);
-
     log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID= %u)", id_cpu);
-    pthread_create(&hilo_scheduler,   NULL, atender_scheduler,   (void*)(intptr_t)socket_scheduler);
+
+    pthread_create(&hilo_scheduler, NULL, atender_scheduler, (void*)(intptr_t)socket_scheduler);
     pthread_detach(hilo_scheduler);
 
 
@@ -192,9 +260,9 @@ int main(int argc, char** argv) {
 
     // Handshake Kernel Memory: tambien le envia su identificador
     enviar_handshake_id_cpu(socket_memory, id_cpu);
-
     log_info(logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
-    pthread_create(&hilo_memory,      NULL, atender_memory,      (void*)(intptr_t)socket_memory);
+
+    pthread_create(&hilo_memory, NULL, atender_memory, (void*)(intptr_t)socket_memory);
     pthread_detach(hilo_memory);
 
     while(correr)
