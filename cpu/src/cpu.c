@@ -18,7 +18,7 @@ static void uso(const char* prog){
 }
 
 // Funcion para enviar handshake + id
-void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
+void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){ // cambiar a paquete
     int op_hello_cpu = OP_HELLO_CPU;
     send(socket, &op_hello_cpu, sizeof(op_hello_cpu), 0);
 
@@ -28,24 +28,24 @@ void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
 }
 
 // funciones para case OP_ENVIAR_PID Scheduler
-// si SCheduler manda unicamente el PID
+/* si SCheduler manda unicamente el PID
 int recibir_pid(int socket_scheduler) {
     int pid;
     recv(socket_scheduler, &pid, sizeof(pid), MSG_WAITALL);
     log_info(logger, "PID: %d - Recibido desde Kernel Scheduler", pid);
     return pid;
-}
+}*/
 
-/* si Scheduler manda el PID en paquete
+// si Scheduler manda el PID en paquete
 int recibir_pid(int socket_scheduler) {
     t_list* campos = recibir_paquete(socket_scheduler);
     int pid = *(int*) list_get(campos, 0);
     log_info(logger, "PID: %d - Recibido desde Kernel Scheduler", pid);
     list_destroy_and_destroy_elements(campos, free);
     return pid;
-}*/
+}
 
-t_registros pedir_contexto(int socket_memory, int pid) {
+t_registros pedir_contexto(int socket_memory, int pid) { // cambiar a paquete
     int op_pedir_contexto = OP_PEDIR_CONTEXTO;
     send(socket_memory, &op_pedir_contexto, sizeof(op_pedir_contexto), 0);
     send(socket_memory, &pid, sizeof(pid), 0);
