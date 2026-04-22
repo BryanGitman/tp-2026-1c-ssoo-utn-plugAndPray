@@ -31,6 +31,7 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_ENVIAR_PID = 2002, // SChdeuler -> CPU: envia PID
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
+    OP_PEDIR_INSTRUCCION = 2004, // CPU -> Kernel Memory: pide siguiente instruccion
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
@@ -43,6 +44,10 @@ enum op_code {
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
+
+    // Memory
+    OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
+    OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
 };
 
 // Códigos de operación para los mensajes entre procesos

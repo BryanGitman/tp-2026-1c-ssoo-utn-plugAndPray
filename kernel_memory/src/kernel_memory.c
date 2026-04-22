@@ -207,6 +207,23 @@ void *atender_cliente(void *arg)
             close(sock);
             break;
         }
+        if(esCPU)
+        {
+            switch (op)
+            {
+            case OP_PEDIR_CONTEXTO:
+            {
+                uint32_t pid;
+                recv(sock, &pid, sizeof(pid), MSG_WAITALL);
+
+                
+                break;
+            }
+            
+            default:
+                break;
+            }
+        }
         //a continuación van los if(es..) y los switch de las operaciones
     }
 
@@ -229,6 +246,7 @@ int main(int argc, char* argv[]) {
     //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
     listaCPUsConectados = list_create();
     listaSticks = list_create();
+    listaContextos = list_create();
 
     log_info(logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");

@@ -8,6 +8,9 @@ extern pthread_mutex_t mutexCPUsConectados;
 extern t_list *listaSticks;
 extern pthread_mutex_t mutexListaSticks;
 
+extern t_list *listaContextos;
+extern pthread_mutex_t mutexListaContextos;
+
 t_stick* buscar_stick_por_socket(int socket);
 t_cpu* buscar_cpu_por_socket(int socket);
 
