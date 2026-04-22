@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <cpu_registros.h>
+#include <cpu_instrucciones.h>
 
 
 static void uso(const char* prog){
@@ -79,6 +80,8 @@ char* fetch(int socket_memory, int pid, uint32_t pc) {
     return instruccion; // instruccion formato string para DECODE
 // se debe liberar free(instruccion); luego de usarla
 }
+
+// funcion para DECODE: identificar que instruccion es ese string y si tiene operandos guardarlos para la ejecucion
 
 // variables globales necesarias para que los hilos accedan a ip puerto e id
 static char* ip_scheduler;
