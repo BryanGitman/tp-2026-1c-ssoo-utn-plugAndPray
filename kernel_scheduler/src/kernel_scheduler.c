@@ -117,19 +117,32 @@ void *atender_cliente(void *arg)
             esIO = true;
 
             int op2 = recibir_operacion(sock);
-            switch (op2) {
+            if (op2 != OP_ID_IO) { 
+                log_error(logger, "ERR0R: IO no envió su tipo e ID  (sock=%d)", sock);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+
+            t_list* valores = recibir_paquete(sock);
+            int      op_tipo = *(int*)      list_get(valores, 0);
+            uint32_t id_io   = *(uint32_t*) list_get(valores, 1);
+
+            list_destroy_and_destroy_elements(valores, free);
+
+            switch (op_tipo) {
                 case OP_TIPO_SLEEP: {
-                    log_info(logger, "Me llego un IO de tipo SLEEP");
+                    log_info(logger, "Me llego un IO de tipo SLEEP (id=%u)", id_io);
                     break;
                 }
 
                 case OP_TIPO_STDIN: {
-                    log_info(logger, "Me llego un IO de tipo STDIN");
+                    log_info(logger, "Me llego un IO de tipo STDIN (id=%u)", id_io);
                     break;
                 }
 
                 case OP_TIPO_STDOUT: {
-                    log_info(logger, "Me llego un IO de tipo STDOUT");
+                    log_info(logger, "Me llego un IO de tipo STDOUT (id=%u)", id_io);
                     break;
                 }
 
@@ -142,8 +155,9 @@ void *atender_cliente(void *arg)
 
             t_io *io = malloc(sizeof(t_io));
             io->socket = sock;
-            io->tipo = op2;
-
+            io->tipo = op_tipo;
+            io->id = id_io;
+            
             pthread_mutex_lock(&mutexListaIOs);
             list_add(listaIOs, io);
             pthread_mutex_unlock(&mutexListaIOs);
@@ -171,6 +185,9 @@ void *atender_cliente(void *arg)
             pthread_mutex_lock(&mutexCPUsConectados);
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
+
+            push_cola_mutex(cola_cpus_libres, cpu);
+            sem_post(&sem_cpusDisponibles);
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
@@ -249,9 +266,6 @@ int main(int argc, char** argv){
     listaCPUsConectados = list_create();
     listaIOs= list_create();
 
-    
-    //inicializar_planificacion(ruta_cfg, path_proceso0);
-
     log_info(logger, "Iniciando servidor Kernel Scheduler...");
     
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
@@ -265,6 +279,10 @@ int main(int argc, char** argv){
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
+    iniciarSemaforos();
+
+    planificar(ruta_cfg, path_proceso0);
+
     while (correr) {
         int socket_cliente = esperar_cliente(fd_servidor);
         if (socket_cliente < 0) {
@@ -274,6 +292,7 @@ int main(int argc, char** argv){
 
         pthread_t hilo;
         pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
+        //planificar(ruta_cfg, path_proceso0); // revisar ubicacion de esta funcion para estar seguras
         pthread_detach(hilo);
     }
 

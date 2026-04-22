@@ -17,7 +17,8 @@
 //Estructuras
 struct io {
     int socket;       
-    uint32_t tipo;       
+    uint32_t tipo; 
+    uint32_t id;       
 };
 typedef struct io t_io;
 
