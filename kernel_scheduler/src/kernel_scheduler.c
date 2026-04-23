@@ -272,9 +272,6 @@ int main(int argc, char** argv){
 
     logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
 
-    listaCPUsConectados = list_create();
-    listaIOs= list_create();
-
     //conexion con Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
@@ -288,6 +285,9 @@ int main(int argc, char** argv){
     // Handshake
     int op = OP_HELLO_SCHEDULER;
     send(socket_memory, &op, sizeof(op), 0);
+
+    listaCPUsConectados = list_create();
+    listaIOs= list_create();
 
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
