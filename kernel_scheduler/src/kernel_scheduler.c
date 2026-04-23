@@ -56,19 +56,14 @@ void cerrar_servidor()
 
     liberar_colas();
 
-    // Logger SIEMPRE al último
+    //hay que alamcenar primero el log antes de destruirlo
+    //y el logger se destruye a lo ultimo siempre para que nada mas loguee
     if (logger) {
         log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
         log_destroy(logger);
         logger = NULL;
     }
 
-    //log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
-
-    // --- Destruir logs ---
-    /*config_destroy(cfg);
-    if (logger)
-        log_destroy(logger);*/
 }
 
 void sigint(int signum) {

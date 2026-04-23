@@ -37,15 +37,23 @@ void cerrar_servidor()
         fd_servidor = -1;
     }
 
-    log_info(logger, "MEMORY_STICK cerrado correctamente.");
+    if (memoria) {
+        free(memoria);
+        memoria = NULL;
+    }
 
-    // --- Liberar memoria --
-    free(memoria);
+    if (cfg) {
+        config_destroy(cfg);
+        cfg = NULL;
+    }
 
-    // --- Destruir logs ---
-    config_destroy(cfg);
-    if (logger)
+    //hay que alamcenar primero el log antes de destruirlo
+    //y el logger se destruye a lo ultimo siempre para que nada mas loguee
+    if (logger) {
+        log_info(logger, "MEMORY_STICK cerrado correctamente.");
         log_destroy(logger);
+        logger = NULL;
+    }
 }
 
 void sigint(int signum) {
