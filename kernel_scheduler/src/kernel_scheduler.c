@@ -18,8 +18,21 @@ static void uso(const char* prog){
 }
 
 static int correr = 1;
+static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+static int ya_cerrado = 0;
+
 void cerrar_servidor()
 {
+    pthread_mutex_lock(&mutex_cerrar);
+    if (ya_cerrado) {
+        pthread_mutex_unlock(&mutex_cerrar);
+        return;
+    }
+    ya_cerrado = 1;
+    pthread_mutex_unlock(&mutex_cerrar);
+
+    correr = 0; 
+    
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
@@ -36,12 +49,26 @@ void cerrar_servidor()
         listaIOs = NULL;
     }
 
-    log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
+    if (cfg) {
+        config_destroy(cfg);
+        cfg = NULL;
+    }
+
+    liberar_colas();
+
+    // Logger SIEMPRE al último
+    if (logger) {
+        log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
+        log_destroy(logger);
+        logger = NULL;
+    }
+
+    //log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
 
     // --- Destruir logs ---
-    config_destroy(cfg);
+    /*config_destroy(cfg);
     if (logger)
-        log_destroy(logger);
+        log_destroy(logger);*/
 }
 
 void sigint(int signum) {
@@ -245,6 +272,9 @@ int main(int argc, char** argv){
 
     logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
 
+    listaCPUsConectados = list_create();
+    listaIOs= list_create();
+
     //conexion con Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
@@ -262,9 +292,6 @@ int main(int argc, char** argv){
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
     pthread_detach(hilo_cliente);
-
-    listaCPUsConectados = list_create();
-    listaIOs= list_create();
 
     log_info(logger, "Iniciando servidor Kernel Scheduler...");
     

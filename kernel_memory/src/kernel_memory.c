@@ -13,8 +13,23 @@ uint32_t size_block_swap = NULL;
 int socket_scheduler = 0;
 int socket_swap = 0;
 
-void cerrar_servidor(){
-       if (fd_servidor > 0) {
+static int correr = 1;
+static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+static int ya_cerrado = 0;
+
+void cerrar_servidor()
+{
+    pthread_mutex_lock(&mutex_cerrar);
+    if (ya_cerrado) {
+        pthread_mutex_unlock(&mutex_cerrar);
+        return;
+    }
+    ya_cerrado = 1;
+    pthread_mutex_unlock(&mutex_cerrar);
+
+    correr = 0; 
+    
+    if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
         fd_servidor = -1;
@@ -42,7 +57,6 @@ void cerrar_servidor(){
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
 }
-static int correr = 1;
 
 void sigint(int signum) {
     log_info(logger, "Cerrando KERNEL MEMORY por SIGINT...");
