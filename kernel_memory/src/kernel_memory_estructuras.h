@@ -20,4 +20,10 @@ void manejar_desconexion_cpu(int socket);
 void destruir_cpu(void *elem);
 void destruir_stick(void *elem);
 
+t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid);
+void inicializar_registros(t_contexto_ejecucion* unContexto);
+void* serializar_contexto(t_contexto_ejecucion* unContexto, int* size);
+void enviar_contexto(t_contexto_ejecucion* unContexto, int sock);
+void eliminar_contexto(t_contexto_ejecucion* unContexto);
+
 #endif //KERNEL_MEMORY_ESTRUCTURAS_H_

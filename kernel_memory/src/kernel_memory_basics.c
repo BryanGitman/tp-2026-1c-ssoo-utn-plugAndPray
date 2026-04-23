@@ -14,6 +14,9 @@ pthread_mutex_t mutexCPUsConectados;
 t_list *listaSticks;
 pthread_mutex_t mutexListaSticks;
 
+t_list *listaContextos;
+pthread_mutex_t mutexListaContextos;
+
 t_cpu* buscar_cpu_por_socket(int socket) {
     t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
@@ -105,4 +108,82 @@ void destruir_stick(void *elem) {
 
 
     free(s);
+}
+
+t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid){
+    //crea, inicializa los registros en 0 y agrega a la lista el contexto 
+    t_contexto_ejecucion* unContexto = malloc(sizeof(t_contexto_ejecucion));
+    unContexto->pid=pid;
+    unContexto->registros = malloc(sizeof(t_registros));
+    unContexto->tabla_segmentos = list_create();
+    inicializar_registros(unContexto);
+    //(?) se inicializa la tabla de segmentos ?
+    pthread_mutex_lock(&mutexListaContextos);
+    list_add(listaContextos,unContexto);
+    pthread_mutex_unlock(&mutexListaContextos);
+    //(?) existe el caso que pidan contexto que ya está creado en base al PID ?
+    return unContexto;
+}
+
+void inicializar_registros(t_contexto_ejecucion* unContexto){
+    unContexto->registros->PC=0;
+    unContexto->registros->AX=0;
+    unContexto->registros->BX=0;
+    unContexto->registros->CX=0;
+    unContexto->registros->DX=0;
+    unContexto->registros->EAX=0;
+    unContexto->registros->EBX=0;
+    unContexto->registros->ECX=0;
+    unContexto->registros->EDX=0;
+    unContexto->registros->SI=0;
+    unContexto->registros->DI=0;
+}
+
+void* serializar_contexto(t_contexto_ejecucion* unContexto, int* size) {
+    int cant_segmentos = list_size(unContexto->tabla_segmentos);
+    *size = sizeof(uint32_t)//pid
+             + sizeof(t_registros)//registros
+             + sizeof(int)//cantidad de segmentos
+             + sizeof(t_segmento) * cant_segmentos;//segmentos
+    void* buffer = malloc(*size);
+    int offset = 0;
+
+    //pid
+    memcpy(buffer + offset, &unContexto->pid, sizeof(uint32_t));
+    offset += sizeof(uint32_t);
+
+    //registros
+    memcpy(buffer + offset, unContexto->registros, sizeof(t_registros));
+    offset += sizeof(t_registros);
+
+    //cantidad de segmentos
+    memcpy(buffer + offset, &cant_segmentos, sizeof(int));
+    offset += sizeof(int);
+
+    //cada segmento
+    for (int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = list_get(unContexto->tabla_segmentos, i);
+        memcpy(buffer + offset, seg, sizeof(t_segmento));
+        offset += sizeof(t_segmento);
+    }
+    return buffer;
+}
+
+void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
+    int size = 0;
+    void* buffer = serializar_contexto(unContexto, &size);
+
+     t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_ENVIAR_CONTEXTO;
+    p->buffer->size = size;
+    p->buffer->stream = buffer;
+
+    enviar_paquete(p, sock);
+    eliminar_paquete(p);
+}
+
+void eliminar_contexto(t_contexto_ejecucion* unContexto) {
+    free(unContexto->registros);
+    list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
+    free(unContexto);
 }

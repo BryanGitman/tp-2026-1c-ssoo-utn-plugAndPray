@@ -29,6 +29,9 @@ void cerrar_servidor(){
         list_destroy_and_destroy_elements(listaSticks, destruir_stick);
         listaSticks = NULL;
     }
+    if (listaContextos){
+        list_destroy_and_destroy_elements(listaContextos, (void*)eliminar_contexto);
+    }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
@@ -213,15 +216,32 @@ void *atender_cliente(void *arg)
             {
             case OP_PEDIR_CONTEXTO:
             {
+                //recibe el PID ((pero también el path de un archivo de instrucciones?))
                 uint32_t pid;
                 recv(sock, &pid, sizeof(pid), MSG_WAITALL);
+                //crea un contexto de ejecución, inicializa los registros en 0 y lo agrega a la lista de contextos
+                t_contexto_ejecucion* unContexto = crear_contexto_inicializado(pid);
+                //y envía el contexto de ejecución
+                enviar_contexto(unContexto,sock);
+
+                break;
+            }
+            case OP_PEDIR_INSTRUCCION:
+            {
+                //uint32_t pid;
+                //recv(sock, &pid, sizeof(pid), MSG_WAITALL);
+                
 
                 
                 break;
             }
             
-            default:
-                break;
+            default:{
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                //shutdown(sock, SHUT_RDWR);
+                //close(sock);
+                //return NULL;
+                }
             }
         }
         //a continuación van los if(es..) y los switch de las operaciones
