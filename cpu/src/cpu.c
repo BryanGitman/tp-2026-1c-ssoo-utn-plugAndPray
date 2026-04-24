@@ -44,6 +44,7 @@ int recibir_pid(int socket_scheduler) {
     return pid;
 }
 
+// funcion pedir contexto(registros, tabla segmentos) al kernel memory
 t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
     // enviar pedido: OP + PID
     t_paquete* p = crear_paquete();
@@ -94,6 +95,12 @@ t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
     log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto->registros->PC); // PC inicial
     return contexto;
 // se debe eliminar_contexto(contexto); luego de usarla
+}
+
+void eliminar_contexto(t_contexto_ejecucion* unContexto) {
+    free(unContexto->registros);
+    list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
+    free(unContexto);
 }
 
 
