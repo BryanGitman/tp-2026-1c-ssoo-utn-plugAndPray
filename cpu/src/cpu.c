@@ -123,12 +123,113 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
     }
     // recibir instrucción
     char* instruccion = recibir_mensaje(socket_memory);
-    log_info(logger, "PID: %d - PC: %u - Instruccion: %s", pid, pc, instruccion);
+    log_info(logger, "## PID: %d - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
     return instruccion; // instruccion formato string para DECODE
 // se debe liberar free(instruccion); luego de usarla
 }
 
+// funcion para destruir instruccion 
+void destruir_instruccion(t_instruccion_decodificada* instr){
+    if(instr->operando1)
+        free(instr->operando1);
+    if(instr->operando2)
+        free(instr->operando2);
+
+    instr->operando1 = NULL;
+    instr->operando2 = NULL;
+}
+
 // funcion para DECODE: identificar que instruccion es ese string y si tiene operandos guardarlos para la ejecucion
+t_instruccion_decodificada decode(char* instruccion_string) {
+    t_instruccion_decodificada instr;
+    instr.tipo = INSTR_DESCONOCIDA;
+    instr.operando1 = NULL;
+    instr.operando2 = NULL;
+
+    char* saveptr;
+    char* copia = strdup(instruccion_string); // se hace una copia del string original
+    char* nombreInstruccion = strtok_r(copia, " ", &saveptr); // separo la primer palabra
+
+    // identicicamos la instruccion: si coincide -> asigno un enum
+    if( strcmp(nombreInstruccion, "NOOP") == 0) 
+        instr.tipo = INSTR_NOOP;
+    else if( strcmp(nombreInstruccion, "SET") == 0) 
+        instr.tipo = INSTR_SET;
+    else if( strcmp(nombreInstruccion, "MOV_IN") == 0) 
+        instr.tipo = INSTR_MOV_IN;
+    else if( strcmp(nombreInstruccion, "MOV_OUT") == 0) 
+        instr.tipo = INSTR_MOV_OUT;
+    else if( strcmp(nombreInstruccion, "SUM") == 0) 
+        instr.tipo = INSTR_SUM;
+    else if( strcmp(nombreInstruccion, "SUB") == 0) 
+        instr.tipo = INSTR_SUB;
+    else if( strcmp(nombreInstruccion, "JNZ") == 0) 
+        instr.tipo = INSTR_JNZ;
+    else if( strcmp(nombreInstruccion, "COPY_MEM") == 0) 
+        instr.tipo = INSTR_COPY_MEM;
+    else if( strcmp(nombreInstruccion, "MUTEX_CREATE") == 0) 
+        instr.tipo = INSTR_MUTEX_CREATE;
+    else if( strcmp(nombreInstruccion, "MUTEX_LOCK") == 0) 
+        instr.tipo = INSTR_MUTEX_LOCK;
+    else if( strcmp(nombreInstruccion, "MUTEX_UNLOCK") == 0) 
+        instr.tipo = INSTR_MUTEX_UNLOCK;
+    else if( strcmp(nombreInstruccion, "MEM_ALLOC") == 0) 
+        instr.tipo = INSTR_MEM_ALLOC;
+    else if( strcmp(nombreInstruccion, "MEM_FREE") == 0) 
+        instr.tipo = INSTR_MEM_FREE;
+    else if( strcmp(nombreInstruccion, "SLEEP") == 0) 
+        instr.tipo = INSTR_SLEEP;
+    else if( strcmp(nombreInstruccion, "STDOUT") == 0) 
+        instr.tipo = INSTR_STDOUT;
+    else if( strcmp(nombreInstruccion, "STDIN") == 0) 
+        instr.tipo = INSTR_STDIN;
+    else if( strcmp(nombreInstruccion, "INIT_PROC") == 0) 
+        instr.tipo = INSTR_INIT_PROC;
+    else if( strcmp(nombreInstruccion, "EXIT") == 0) 
+        instr.tipo = INSTR_EXIT;
+    else log_error(logger, "DECODE - Instruccion desconocida: %s", nombreInstruccion);
+
+    // segun la instruccion cuantos operandos tiene
+    switch(instr.tipo) { 
+        // sin operandos
+        case INSTR_NOOP: 
+        case INSTR_EXIT:
+            break;
+        // con 1 operando
+        case INSTR_MOV_IN:
+        case INSTR_MOV_OUT:
+        case INSTR_COPY_MEM:
+        case INSTR_MUTEX_CREATE:
+        case INSTR_MUTEX_LOCK:
+        case INSTR_MUTEX_UNLOCK:
+        case INSTR_MEM_FREE:
+        case INSTR_SLEEP:
+            instr.operando1 = strdup(strtok_r(NULL, " ", &saveptr)); // lee la siguiente palabra y copia el dato en operando1
+            break;
+        // con 2 operandos
+        case INSTR_SET:
+        case INSTR_SUM:
+        case INSTR_SUB:
+        case INSTR_JNZ:
+        case INSTR_MEM_ALLOC:
+        case INSTR_STDOUT:
+        case INSTR_STDIN:
+        case INSTR_INIT_PROC:
+            instr.operando1 = strdup(strtok_r(NULL, " ", &saveptr)); // "
+            instr.operando2 = strdup(strtok_r(NULL, " ", &saveptr)); // " en operando2
+            break;
+
+        default:
+            log_error(logger, "DECODE - Tipo de instruccion desconocida");
+            break;
+    }
+
+    free(copia); // ya no necesitas la copia, la liberas
+    return instr; // devuelve la struct instruccion ya decodificada
+    // luego de usarla en ejecutar_instruccion, debe ser liberada destruir_instruccion(&instr)
+}
+
+// funcion EXECUTE: -si es syscall->kernel scheduler, sino -ejecutar instruccion
 
 // variables globales necesarias para que los hilos accedan a ip puerto e id
 static char* ip_scheduler;
