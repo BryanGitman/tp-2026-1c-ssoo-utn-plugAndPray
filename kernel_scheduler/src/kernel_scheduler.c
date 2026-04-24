@@ -175,8 +175,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t id_cpu;
-            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
 
             t_cpu *cpu = malloc(sizeof(t_cpu));
             cpu->socket = sock;
