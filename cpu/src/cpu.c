@@ -44,17 +44,58 @@ int recibir_pid(int socket_scheduler) {
     return pid;
 }
 
-t_registros pedir_contexto(int socket_memory, uint32_t pid) { // cambiar a paquete
-    int op_pedir_contexto = OP_PEDIR_CONTEXTO;
-    send(socket_memory, &op_pedir_contexto, sizeof(op_pedir_contexto), 0);
-    send(socket_memory, &pid, sizeof(pid), 0);
+t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
+    // enviar pedido: OP + PID
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_PEDIR_CONTEXTO;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    enviar_paquete(p, socket_memory);
+    eliminar_paquete(p);
 
-    t_registros contexto;
-    recv(socket_memory, &contexto, sizeof(contexto), MSG_WAITALL);
+    // recibir respuesta del Kernel Memory
+    int cod_op = recibir_operacion(socket_memory);
+    if (cod_op != OP_ENVIAR_CONTEXTO) {
+        log_error(logger, "Error: se recibio %d, se esperaba recibir OP_ENVIAR_CONTEXTO", cod_op);
+        return NULL;
+    }
 
-    log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto.PC); // PC inicial
+    int size = 0;
+    void* buffer = recibir_buffer(&size, socket_memory);
+    int offset = 0; // variable para caminar el buffer byte a byte
+
+    // crear struct para contexto que recibes
+    t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
+    contexto->registros = malloc(sizeof(t_registros)); // reservas memoria para registros
+    contexto->tabla_segmentos = list_create(); // se crea lista vacia para segmentos
+
+    // copio pid del buffer a nuestro struct
+    memcpy(&contexto->pid, buffer + offset, sizeof(uint32_t));
+    offset += sizeof(uint32_t); // avanzo cursor
+
+    // copio todo struct registros
+    memcpy(contexto->registros, buffer + offset, sizeof(t_registros));
+    offset += sizeof(t_registros);
+
+    // copio el numero, la cantidad de segmentos
+    int cant_segmentos;
+    memcpy(&cant_segmentos, buffer + offset, sizeof(int));
+    offset += sizeof(int);
+
+    // loop por cada segmento
+    for (int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = malloc(sizeof(t_segmento)); // reserva memoria para un segmento
+        memcpy(seg, buffer + offset, sizeof(t_segmento)); // copio datos del buffer
+        offset += sizeof(t_segmento);
+        list_add(contexto->tabla_segmentos, seg); // lo agrego a la lista
+    }
+
+    free(buffer);
+
+    log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto->registros->PC); // PC inicial
     return contexto;
+// se debe eliminar_contexto(contexto); luego de usarla
 }
+
 
 //funcion para FETCH
 char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
@@ -62,15 +103,15 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_FETCH;
     // agregar datos
-    agregar_a_paquete(paquete, &pid, sizeof(int));
+    agregar_a_paquete(paquete, &pid, sizeof(uint32_t));
     agregar_a_paquete(paquete, &pc, sizeof(uint32_t));
     // enviar
     enviar_paquete(paquete, socket_memory);
     eliminar_paquete(paquete);
     // recibir respuesta
     int cod_op = recibir_operacion(socket_memory);
-    if (cod_op != OP_FETCH) {
-        log_error(logger, "FETCH - Código de operación inválido");
+    if (cod_op != OP_FETCH) { // nose que nombre de op le pondra kernel memory
+        log_error(logger, "Error: FETCH - Código de operación invalido");
         return NULL;
     }
     // recibir instrucción
