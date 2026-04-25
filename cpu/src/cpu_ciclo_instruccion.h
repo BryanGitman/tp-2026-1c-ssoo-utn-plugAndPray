@@ -39,6 +39,21 @@ typedef struct {
     char* operando2;
 } t_instruccion_decodificada;
 
+// ya definido en utils en otra rama pero todavia no hicimos merge ------
+struct segmento {
+    uint32_t id;
+    uint32_t base;
+    uint32_t limite;
+};
+typedef struct segmento t_segmento;
+
+struct contexto_ejecucion {
+    uint32_t pid;
+    t_registros* registros;
+    t_list* tabla_segmentos;
+};
+typedef struct contexto_ejecucion t_contexto_ejecucion; //-------
+
 // FETCH
 char* fetch(int socket_memory, uint32_t pid, uint32_t pc);
 

@@ -246,7 +246,13 @@ int main(int argc, char** argv) {
     ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK");
     puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK");
 
-    logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG);
+    //logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG); ---antes
+    char nombre_log[50];
+    sprintf(nombre_log, "cpu_%s.log", identificador); // ej archivo: cpu_33.log
+    char nombre_logger[50];
+    sprintf(nombre_logger, "CPU_%s", identificador); // ej etiqueta: [CPU_33]
+
+    logger = log_create(nombre_log, nombre_logger, true, LOG_LEVEL_DEBUG);
 
     id_cpu = (uint32_t) atoi(identificador);
 
