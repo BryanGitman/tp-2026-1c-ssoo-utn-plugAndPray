@@ -8,7 +8,13 @@ t_cola_mutex* cola_execute;
 sem_t sem_hayReady;
 sem_t sem_cpusDisponibles;
 sem_t sem_hayNew;
+sem_t sem_hayExit;
 t_cola_mutex* cola_cpus_libres;
+t_cola_mutex* cola_exit;
+
+volatile int bsod_activo = 0;
+pthread_mutex_t mutex_bsod = PTHREAD_MUTEX_INITIALIZER;
+sem_t sem_cpus_terminadas;
 
 void inicializar_planificacion(const char* path_proceso0) { // creamos el proceso 0
 
@@ -18,6 +24,7 @@ void inicializar_planificacion(const char* path_proceso0) { // creamos el proces
     pcb0->id                = 0;
     pcb0->prioridadOriginal = 0;
     pcb0->prioridadActual   = pcb0->prioridadOriginal; // no sabemos como manejar prioridades actualmente :'v
+    pcb0->estadoActual = ESTADO_NEW;
 
     push_cola_mutex(cola_new,pcb0);
     sem_post(&sem_hayNew); 
@@ -26,12 +33,11 @@ void inicializar_planificacion(const char* path_proceso0) { // creamos el proces
 
 void *planificador_largo_plazo(void* arg) {
     while(1) {
-
-        //if(queue_is_empty(cola_new->cola))
-        //    break; // en caso de que la cola este vacia
         sem_wait(&sem_hayNew);
+        if (bsod_activo) return NULL;
+
         t_pcb* pcb = pop_cola_mutex(cola_new);
-        cambiar_estado(pcb,cola_ready,cola_new);
+        cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady); 
     }
     return NULL;
@@ -69,12 +75,15 @@ void *planificador_corto_plazo(void* config) {
 
 void planificar_por_fifo() {
     while (1) {
-        t_pcb* proceso;
         sem_wait(&sem_hayReady);
-        proceso = pop_cola_mutex(cola_ready);
-        sem_wait(&sem_cpusDisponibles); // espero a que haya alguna cpu libre para poder enviarsela // cpu cuando me manda el pcb, significa q libero la cpu entonces tenemos q marcarla como cpu libre
+        if (bsod_activo) return;
+
+        t_pcb* proceso = pop_cola_mutex(cola_ready);
+        sem_wait(&sem_cpusDisponibles);
+        if (bsod_activo) return;
+
         enviar_a_cpu(proceso);
-        cambiar_estado(proceso,cola_execute,cola_ready);
+        cambiar_estado(proceso, cola_execute);
     }
 }
 
@@ -89,9 +98,11 @@ void enviar_a_cpu(t_pcb* pcb) {
     eliminar_paquete(p);
 }
 
-void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino, t_cola_mutex* cola_origen) {
-    push_cola_mutex(cola_destino,proceso);
-    log_info(logger, "## (%d) Pasa del estado %d al estado %d”", proceso->id, cola_origen->tipo_estado, cola_destino->tipo_estado);
+void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
+    log_info(logger, "## (%d) Pasa del estado %s al estado %s",proceso->id, estado_a_string(proceso->estadoActual), 
+        estado_a_string(cola_destino->tipo_estado));
+    proceso->estadoActual = cola_destino->tipo_estado;
+    push_cola_mutex(cola_destino, proceso);
 }
 
 t_cola_mutex* inicializar_cola_mutex() {
@@ -116,11 +127,20 @@ void* pop_cola_mutex(t_cola_mutex* cola_mutex ) {
 
 void inicializar_colas() {
     cola_new = inicializar_cola_mutex();
-    cola_ready = inicializar_cola_mutex();
-    cola_execute = inicializar_cola_mutex();
-    cola_cpus_libres = inicializar_cola_mutex();
-}
+    cola_new->tipo_estado = ESTADO_NEW;
 
+    cola_ready = inicializar_cola_mutex();
+    cola_ready->tipo_estado = ESTADO_READY;
+
+    cola_execute = inicializar_cola_mutex();
+    cola_execute->tipo_estado = ESTADO_EXEC;
+
+    cola_exit = inicializar_cola_mutex();
+    cola_exit->tipo_estado = ESTADO_EXIT;
+
+    cola_cpus_libres = inicializar_cola_mutex();
+    // cola_cpus_libres no tiene estado, no es una cola de procesos
+}
 void iniciarSemaforos() {
     sem_init(&sem_hayReady,0,0);
     sem_init(&sem_cpusDisponibles,0,0);
@@ -139,8 +159,112 @@ void liberar_colas() {
     destruir_cola_mutex(cola_ready);
     destruir_cola_mutex(cola_execute);
     destruir_cola_mutex(cola_cpus_libres);
+    destruir_cola_mutex(cola_exit);
 
     cola_new = cola_ready = cola_execute = cola_cpus_libres = NULL;
+}
+
+void manejar_bsod(int socket) {
+    pthread_mutex_lock(&mutex_bsod);
+    if (bsod_activo) { // evitás doble ejecución
+        pthread_mutex_unlock(&mutex_bsod);
+        return;
+    }
+    bsod_activo = 1;
+    pthread_mutex_unlock(&mutex_bsod);
+
+    //log_info(logger, "(<todos los PIDs>) finalizó su ejecución con motivo de BSOD");
+
+    // Enviás la señal de desalojo a cada CPU conectada
+    pthread_mutex_lock(&mutexCPUsConectados);
+    int cantidad = list_size(listaCPUsConectados);
+    // inicializás el semáforo con 0, esperando `cantidad` posts
+    sem_init(&sem_cpus_terminadas, 0, 0);
+    
+    // mandás el paquete de interrupción/desalojo a cada CPU
+    for (int i = 0; i < cantidad; i++) {
+        t_cpu* cpu = list_get(listaCPUsConectados, i);
+        // enviás OP_BSOD o la operación que uses para desalojar
+        t_paquete* p = crear_paquete();
+        p->codigo_operacion = OP_BSOD;
+        enviar_paquete(p, cpu->socket);
+        eliminar_paquete(p);
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+
+    // esperás a que cada hilo de CPU confirme que terminó
+    for (int i = 0; i < cantidad; i++) {
+        sem_wait(&sem_cpus_terminadas);
+    }
+
+    // finalizás todos los procesos en las colas
+    finalizar_todos_los_procesos(socket);
+
+    log_info(logger, "Kernel Scheduler finalizando por BSOD");
+    exit(EXIT_SUCCESS);
+}
+
+void finalizar_todos_los_procesos(int socket) {
+    // recorrés cada cola y finalizás cada proceso
+    t_pcb* pcb;
+
+    while (!queue_is_empty(cola_execute->cola)) {
+        pcb = pop_cola_mutex(cola_execute);
+        finalizar_proceso(pcb,socket);
+    }
+
+    while (!queue_is_empty(cola_ready->cola)) {
+        pcb = pop_cola_mutex(cola_ready);
+        finalizar_proceso(pcb,socket);
+    }
+
+    while (!queue_is_empty(cola_new->cola)) {
+        pcb = pop_cola_mutex(cola_new);
+        finalizar_proceso(pcb,socket);
+    }
+    // si ya tenés cola_block, cola_susp_ready, cola_susp_block
+    // las recorrés también de la misma forma
+}
+
+void finalizar_proceso(t_pcb* pcb, int socket) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_FINALIZAR_PROCESO;
+    agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
+    enviar_paquete(p, socket);
+    eliminar_paquete(p);
+
+    log_info(logger, "## (%d) finalizó su ejecución con motivo de BSOD", pcb->id);
+    cambiar_estado(pcb, cola_exit); // el pcb ya viene sacado de su cola origen
+    free(pcb);
+}
+
+t_cola_mutex* obtener_cola_por_estado(estado estado) {
+    switch(estado) {
+        case ESTADO_NEW:     return cola_new;
+        case ESTADO_READY:   return cola_ready;
+        case ESTADO_EXEC: return cola_execute;
+        case ESTADO_EXIT:    return cola_exit;
+        // cuando implemente los otros enums!!
+        // case ESTADO_BLOCK:      return cola_block;
+        // case ESTADO_SUSP_READY: return cola_susp_ready;
+        // case ESTADO_SUSP_BLOCK: return cola_susp_block;
+        default:
+            log_error(logger, "Estado desconocido: %d", estado);
+            return NULL;
+    }
+}
+
+const char* estado_a_string(estado e) {
+    switch(e) {
+        case ESTADO_NEW:        return "NEW";
+        case ESTADO_READY:      return "READY";
+        case ESTADO_EXEC:       return "EXEC";
+        case ESTADO_EXIT:       return "EXIT";
+        //case ESTADO_BLOCK:      return "BLOCK";
+        //case ESTADO_SUSP_READY: return "SUSP_READY";
+        //case ESTADO_SUSP_BLOCK: return "SUSP_BLOCK";
+        default:                return "DESCONOCIDO";
+    }
 }
 
 void planificar(const char* ruta_config, const char* path_proceso) {

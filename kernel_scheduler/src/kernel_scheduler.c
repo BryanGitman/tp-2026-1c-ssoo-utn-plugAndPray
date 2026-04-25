@@ -78,6 +78,11 @@ void *atender_servidor(void *arg)
                     break;
                 }
 
+            case OP_ATENDER_CORRUPCION: {
+                manejar_bsod(sock);
+                cerrar_servidor();
+                break;
+            }
                 char* mensaje = list_get(campos, 0);  // string que mandó el Memory
 
                 log_info(logger, "## Lectura realizada: %s", mensaje);
@@ -221,8 +226,25 @@ void *atender_cliente(void *arg)
             close(sock);
             break;
         }
-    }
 
+        if (esCPU) {
+            switch(op) {
+                case OP_DEVOLVER_PCB: {
+                    // recibo el pcb q se estaba ejecutanding
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                
+                if (bsod_activo) {
+                    sem_post(&sem_cpus_terminadas); // aviso q la cpu termino :D
+                }
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+            default: 
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+            }
+        }
+    }
     return NULL;
 }
 
