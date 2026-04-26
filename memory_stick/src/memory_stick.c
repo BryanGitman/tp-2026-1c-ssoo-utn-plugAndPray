@@ -122,7 +122,6 @@ void *atender_cliente(void *arg)
         return NULL;
     }
 
-    uint32_t id_cpu;
     // ------------- HANDSHAKE INICIAL -------------
     switch (op) {
         case OP_HELLO_CPU: {
@@ -134,7 +133,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
