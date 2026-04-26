@@ -234,14 +234,14 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* regs, u
 void execute(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid, int socket_scheduler) {
     if(es_syscall(instr.tipo)) {
         syscall_avisar_scheduler(pid, instr, socket_scheduler);
-        //falta funcion devolver_contexto() al kernel memory 
+        //falta funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory  
     } else {
         ejecutar_instruccion(instr, regs, pid);
     }
 }*/
 
 // funcion CHECK INTERRUPT: interrupcion -> si es respecto al pid que se esta ejecutando actualmente
-        //falta funcion devolver_contexto() al kernel memory 
+        //falta funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory 
         //falta funcion interrupcion_avisar_scheduler()
 
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
@@ -258,7 +258,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         // EXECUTE
         if(es_syscall(instr.tipo)) {
             syscall_avisar_scheduler(pid, instr, socket_scheduler);
-            devolver_contexto(socket_memory, contexto); //falta hacer
+            devolver_contexto(socket_scheduler, contexto); //falta hacer
             destruir_instruccion(&instr);
             break; // corta el ciclo y espera nuevo PID del KS
         } else {
@@ -271,7 +271,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         // CHECK INTERRUPT algo asi?
         if(hay_interrupcion && pid_interrumpido == pid) {
             hay_interrupcion = 0;
-            devolver_contexto(socket_memory, contexto); // falta hacer
+            devolver_contexto(socket_scheduler, contexto); // falta hacer
             interrupcion_avisar_scheduler(socket_scheduler, pid); //falta hacer, avisar al scheduler motivo de interrupcion
             break; // corta el ciclo, espera nuevo PID
         }

@@ -112,7 +112,7 @@ static char* puerto_memory;
 static char* ip_memorystick;
 static char* puerto_memorystick;
 static uint32_t id_cpu;
-
+static int socket_memory;
 static int correr = 1;
 
 // funciones atender servidores
@@ -130,17 +130,24 @@ void *atender_scheduler(void *arg)
             exit(EXIT_FAILURE);
             break;
         }
-
+    //cases para operaciones 
         switch (cod_op) {
             case OP_ENVIAR_PID: {
                 uint32_t pid = recibir_pid(socket_scheduler);
-                //t_registros contexto = pedir_contexto(socket_memory, pid);
+                
+                t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
 
+                ciclo_instruccion(pid, contexto, socket_scheduler,);
+
+                eliminar_contexto(contexto);
                 break;  
 
 
             }
-            //cases para operaciones 
+            case OP_INTERRUPCION:{
+                // falta hacer
+                break;
+            }
             
             default:
                 log_warning(logger, "Operación desconocida: %d", cod_op);
@@ -277,7 +284,7 @@ int main(int argc, char** argv) {
 
 
     // Conexion con Kernel Memory
-    int socket_memory = crear_conexion(ip_memory, puerto_memory);
+    socket_memory = crear_conexion(ip_memory, puerto_memory);
 
     if(socket_memory < 0){
         log_error(logger, "No pude conectar a Kernel Memory %s:%s", ip_memory, puerto_memory);
