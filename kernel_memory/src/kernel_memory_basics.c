@@ -110,6 +110,18 @@ void destruir_stick(void *elem) {
     free(s);
 }
 
+t_contexto_ejecucion* buscar_contexto_por_pid(uint32_t pid) {
+    t_contexto_ejecucion* unContexto = NULL; //almacena el resultado de la busqueda
+    pthread_mutex_lock(&mutexListaContextos); //bloqueo para que no se agreguen contextos mientras buscamos
+    for (int i = 0; i < list_size(listaContextos); ++i) { //recorro todos los contextos conectados
+        t_contexto_ejecucion* c = list_get(listaContextos, i); 
+        if (c->pid == pid) { unContexto = c; break; } //si el contextos tiene el socket que busco sigo
+    }
+    pthread_mutex_unlock(&mutexListaContextos);
+    return unContexto;
+
+}
+
 t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid){
     //crea, inicializa los registros en 0 y agrega a la lista el contexto 
     t_contexto_ejecucion* unContexto = malloc(sizeof(t_contexto_ejecucion));

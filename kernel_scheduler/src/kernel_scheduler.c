@@ -18,8 +18,21 @@ static void uso(const char* prog){
 }
 
 static int correr = 1;
+static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+static int ya_cerrado = 0;
+
 void cerrar_servidor()
 {
+    pthread_mutex_lock(&mutex_cerrar);
+    if (ya_cerrado) {
+        pthread_mutex_unlock(&mutex_cerrar);
+        return;
+    }
+    ya_cerrado = 1;
+    pthread_mutex_unlock(&mutex_cerrar);
+
+    correr = 0; 
+    
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
@@ -36,12 +49,21 @@ void cerrar_servidor()
         listaIOs = NULL;
     }
 
-    log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
+    if (cfg) {
+        config_destroy(cfg);
+        cfg = NULL;
+    }
 
-    // --- Destruir logs ---
-    config_destroy(cfg);
-    if (logger)
+    liberar_colas();
+
+    //hay que alamcenar primero el log antes de destruirlo
+    //y el logger se destruye a lo ultimo siempre para que nada mas loguee
+    if (logger) {
+        log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
         log_destroy(logger);
+        logger = NULL;
+    }
+
 }
 
 void sigint(int signum) {
@@ -175,8 +197,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t id_cpu;
-            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
 
             t_cpu *cpu = malloc(sizeof(t_cpu));
             cpu->socket = sock;
@@ -259,12 +282,12 @@ int main(int argc, char** argv){
     int op = OP_HELLO_SCHEDULER;
     send(socket_memory, &op, sizeof(op), 0);
 
+    listaCPUsConectados = list_create();
+    listaIOs= list_create();
+
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
     pthread_detach(hilo_cliente);
-
-    listaCPUsConectados = list_create();
-    listaIOs= list_create();
 
     log_info(logger, "Iniciando servidor Kernel Scheduler...");
     

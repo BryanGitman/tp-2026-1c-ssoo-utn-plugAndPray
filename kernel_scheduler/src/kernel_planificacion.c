@@ -53,12 +53,12 @@ void *planificador_corto_plazo(void* config) {
             planificar_por_fifo();
             break;
         }
-        case ALGORITMO_RR: {
+        /*case ALGORITMO_RR: {
             break;
         }
         case ALGORITMO_CMN: {
             break;
-        }
+        }*/
         default:
             log_warning(logger, "Algoritmo invalido"); 
     }
@@ -157,6 +157,5 @@ void planificar(const char* ruta_config, const char* path_proceso) {
     pthread_detach(hilo_plp);
     pthread_detach(hilo_pcp);
 
-    liberar_colas();
-    config_destroy(config);
+    //config_destroy(config);
 }

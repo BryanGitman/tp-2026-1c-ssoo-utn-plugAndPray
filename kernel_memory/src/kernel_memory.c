@@ -13,8 +13,23 @@ uint32_t size_block_swap = NULL;
 int socket_scheduler = 0;
 int socket_swap = 0;
 
-void cerrar_servidor(){
-       if (fd_servidor > 0) {
+static int correr = 1;
+static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+static int ya_cerrado = 0;
+
+void cerrar_servidor()
+{
+    pthread_mutex_lock(&mutex_cerrar);
+    if (ya_cerrado) {
+        pthread_mutex_unlock(&mutex_cerrar);
+        return;
+    }
+    ya_cerrado = 1;
+    pthread_mutex_unlock(&mutex_cerrar);
+
+    correr = 0; 
+    
+    if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
         fd_servidor = -1;
@@ -30,7 +45,8 @@ void cerrar_servidor(){
         listaSticks = NULL;
     }
     if (listaContextos){
-        list_destroy_and_destroy_elements(listaContextos, (void*)eliminar_contexto);
+        list_destroy_and_destroy_elements(listaContextos, eliminar_contexto);
+        listaContextos =NULL;
     }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
@@ -45,7 +61,6 @@ void cerrar_servidor(){
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
 }
-static int correr = 1;
 
 void sigint(int signum) {
     log_info(logger, "Cerrando KERNEL MEMORY por SIGINT...");
@@ -101,8 +116,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t id_cpu;
-            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
 
             t_cpu *cpu = malloc(sizeof(t_cpu));
             cpu->socket = sock;
@@ -226,7 +242,7 @@ void *atender_cliente(void *arg)
 
                 break;
             }
-            case OP_PEDIR_INSTRUCCION:
+            case OP_FETCH:
             {
                 //uint32_t pid;
                 //recv(sock, &pid, sizeof(pid), MSG_WAITALL);
