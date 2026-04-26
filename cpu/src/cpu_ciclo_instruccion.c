@@ -162,6 +162,9 @@ bool es_syscall(tipo_instruccion tipo) {
     }
 }
 
+// falta cargar_registros_actual_pid() para poder ejecutar las instrucciones
+
+
 // instrucciones que si puede ejecutar
 void ejecutar_noop() {
     // Instruccion No Operation: no hace nada, solo consume el tiempo del ciclo de instruccion
@@ -231,6 +234,7 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* regs, u
 void execute(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid, int socket_scheduler) {
     if(es_syscall(instr.tipo)) {
         syscall_avisar_scheduler(instr, socket_scheduler);
+        //falta funcion devolver_contexto() al kernel memory 
     } else {
         ejecutar_instruccion(instr, regs, pid);
     }
