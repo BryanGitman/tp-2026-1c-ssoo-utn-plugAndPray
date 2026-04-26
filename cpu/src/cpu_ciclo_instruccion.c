@@ -132,9 +132,10 @@ t_instruccion_decodificada decode(char* instruccion_string) {
 // funciones para EXECUTE: -si es syscall->kernel scheduler, sino -ejecutar instruccion
 
 // si la instruccion es una syscall -> Kernel Scheduler
-void syscall_avisar_scheduler(t_instruccion_decodificada instr, int socket_scheduler) {
+void syscall_avisar_scheduler(uint32_t pid, t_instruccion_decodificada instr, int socket_scheduler) {
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_SYSCALL_CPU;
+    agregar_a_paquete(paquete, &pid, sizeof(uint32_t));
     agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion)); // que tipo de syscall es
     if(instr.operando1) // si existe, lo agrega
         agregar_a_paquete(paquete, instr.operando1, strlen(instr.operando1) + 1);
@@ -239,3 +240,7 @@ void execute(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid, 
         ejecutar_instruccion(instr, regs, pid);
     }
 }
+
+// funcion CHECK INTERRUPT: interrupcion -> si es respecto al pid que se esta ejecutando actualmente
+        //falta funcion devolver_contexto() al kernel memory 
+        //falta funcion interrupcion_avisar_scheduler()
