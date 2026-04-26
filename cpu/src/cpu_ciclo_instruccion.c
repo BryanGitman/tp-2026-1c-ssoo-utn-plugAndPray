@@ -132,9 +132,10 @@ t_instruccion_decodificada decode(char* instruccion_string) {
 // funciones para EXECUTE: -si es syscall->kernel scheduler, sino -ejecutar instruccion
 
 // si la instruccion es una syscall -> Kernel Scheduler
-void syscall_avisar_scheduler(t_instruccion_decodificada instr, int socket_scheduler) {
+void syscall_avisar_scheduler(uint32_t pid, t_instruccion_decodificada instr, int socket_scheduler) {
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_SYSCALL_CPU;
+    agregar_a_paquete(paquete, &pid, sizeof(uint32_t));
     agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion)); // que tipo de syscall es
     if(instr.operando1) // si existe, lo agrega
         agregar_a_paquete(paquete, instr.operando1, strlen(instr.operando1) + 1);
@@ -162,7 +163,6 @@ bool es_syscall(tipo_instruccion tipo) {
     }
 }
 
-// falta cargar_registros_actual_pid() para poder ejecutar las instrucciones
 
 
 // instrucciones que si puede ejecutar
@@ -230,12 +230,50 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* regs, u
     }
 }
 
-// funcion EXECUTE
+/* funcion EXECUTE
 void execute(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid, int socket_scheduler) {
     if(es_syscall(instr.tipo)) {
-        syscall_avisar_scheduler(instr, socket_scheduler);
-        //falta funcion devolver_contexto() al kernel memory 
+        syscall_avisar_scheduler(pid, instr, socket_scheduler);
+        //falta funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory  
     } else {
         ejecutar_instruccion(instr, regs, pid);
+    }
+}*/
+
+// funcion CHECK INTERRUPT: interrupcion -> si es respecto al pid que se esta ejecutando actualmente
+        //falta funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory 
+        //falta funcion interrupcion_avisar_scheduler()
+
+void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
+    while(1) {
+        // FETCH
+        char* instruccion = fetch(socket_memory, pid, contexto->registros->PC);
+        if(instruccion == NULL) 
+            break;// corta el ciclo
+
+        // DECODE
+        t_instruccion_decodificada instr = decode(instruccion);
+        free(instruccion);
+
+        // EXECUTE
+        if(es_syscall(instr.tipo)) {
+            syscall_avisar_scheduler(pid, instr, socket_scheduler);
+            devolver_contexto(socket_scheduler, contexto); //falta hacer
+            destruir_instruccion(&instr);
+            break; // corta el ciclo y espera nuevo PID del KS
+        } else {
+            ejecutar_instruccion(instr, contexto->registros, pid);
+            contexto->registros->PC++; // solo suma si no fue syscall ni JNZ (falta ver caso JNZ)
+        }
+
+        destruir_instruccion(&instr);
+
+        // CHECK INTERRUPT algo asi?
+        if(hay_interrupcion && pid_interrumpido == pid) {
+            hay_interrupcion = 0;
+            devolver_contexto(socket_scheduler, contexto); // falta hacer
+            interrupcion_avisar_scheduler(socket_scheduler, pid); //falta hacer, avisar al scheduler motivo de interrupcion
+            break; // corta el ciclo, espera nuevo PID
+        }
     }
 }
