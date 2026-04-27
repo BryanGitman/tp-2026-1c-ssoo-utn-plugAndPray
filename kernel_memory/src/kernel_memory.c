@@ -5,7 +5,7 @@
 #include <commons/string.h>
 
 #include <utils/estructuras.h>
-#include <kernel_memory_estructuras.h>
+#include <kernel_memory_fc.h>
 
 int fd_servidor;
 t_config *cfg = NULL;
@@ -51,6 +51,10 @@ void cerrar_servidor()
         list_destroy_and_destroy_elements(listaContextos, eliminar_contexto);
         listaContextos =NULL;
     }
+    if (listaPathsXPID){
+        list_destroy_and_destroy_elements(listaPathsXPID, destruir_proceso);
+        listaPathsXPID =NULL;
+    }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
@@ -80,7 +84,6 @@ void *atender_cliente(void *arg)
     bool esCPU = false;
     bool esStick = false;
     bool esSwap = false;
-    FILE* archivo_proceso_actual = NULL;
 
     int op = recibir_operacion(sock);
     if (op <= 0) {
@@ -225,10 +228,6 @@ void *atender_cliente(void *arg)
                 manejar_desconexion_stick(sock);
             } else if (esCPU) {
                 manejar_desconexion_cpu(sock);
-                if (archivo_proceso_actual) {
-                    fclose(archivo_proceso_actual);
-                    archivo_proceso_actual = NULL;
-                }
             }
 
             shutdown(sock, SHUT_RDWR);
@@ -241,17 +240,11 @@ void *atender_cliente(void *arg)
             {
             case OP_PEDIR_CONTEXTO:
             {
-                //recibe el PID ((pero también el path de un archivo de instrucciones?))
+                //recibe el PID ((pero también el path de un archivo de instrucciones? -->NO, scheduler lo manda!!))
                 uint32_t pid;
                 recv(sock, &pid, sizeof(pid), MSG_WAITALL);
 
-                // cerrar archivo anterior si existe
-                if (archivo_proceso_actual) {
-                    fclose(archivo_proceso_actual);
-                    archivo_proceso_actual = NULL;
-                }
-
-                //busco el contexto de ejecución por PID, si no existe lo creo, lo agrego a la lista de contextos
+                //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
                 t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);
                 if (!unContexto) {
                     unContexto = crear_contexto_inicializado(pid);
@@ -259,52 +252,33 @@ void *atender_cliente(void *arg)
                 //y envía el contexto de ejecución
                 enviar_contexto(unContexto,sock);
 
-                // actualizar archivo del proceso actual
-                archivo_proceso_actual = actualizar_archivo_pid(pid);
-
                 break;
             }
             case OP_FETCH:
             {
+                //desempaquetar pid y pc
                 t_list* valores = recibir_paquete(sock);
                 uint32_t pid = *(uint32_t*) list_get(valores, 0);
                 uint32_t pc = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
-                
-                if (!archivo_proceso_actual) {
-                    log_error(logger, "No hay archivo abierto para fetch en sock=%d", sock);
+
+                //buscar instrucción de acuerdo al pid y pc
+                char* linea = buscar_instruccion_por_pid(pid, pc);
+                if (!linea) {
+                    log_error(logger, "No se encontró línea %u para PID %u", pc, pid);
                     break;
                 }
 
-                char* linea = NULL;
-                size_t len = 0;
-                ssize_t read;
-                uint32_t linea_actual = 0;
-
-                rewind(archivo_proceso_actual);
-                while ((read = getline(&linea, &len, archivo_proceso_actual)) != -1) {
-                    if (linea_actual == pc) {
-                        if (read > 0 && linea[read-1] == '\n')
-                            linea[read-1] = '\0';
-                        break;
-                    }
-                    linea_actual++;
-                }
-
-                if (linea_actual != pc) {
-                    log_error(logger, "No se encontró línea %u en el archivo del PID %u", pc, pid);
-                    free(linea);
-                    break;
-                }
-
+                //y finalmente enviar instrucción a cpu :)
                 t_paquete* p = crear_paquete();
                 p->codigo_operacion = OP_ENVIAR_INSTRUCCION;
                 agregar_a_paquete(p, linea, strlen(linea) + 1);
                 enviar_paquete(p, sock);
                 eliminar_paquete(p);
 
-                free(linea);
+                log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
                 
+                free(linea);
                 break;
             }
             
@@ -342,6 +316,8 @@ void *atender_cliente(void *arg)
                     }
                 }
                 proceso->path_instrucciones = path_completo;
+
+                proceso->instrucciones = cargar_instrucciones(path_completo);
 
                 pthread_mutex_lock(&mutexListaPathsXPID);
                 list_add(listaPathsXPID, proceso);

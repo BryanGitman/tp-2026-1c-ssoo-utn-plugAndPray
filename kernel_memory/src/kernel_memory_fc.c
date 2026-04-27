@@ -1,4 +1,4 @@
-#include <kernel_memory_estructuras.h>
+#include <kernel_memory_fc.h>
 #include <commons/collections/list.h>
 #include <commons/log.h>
 #include <pthread.h>
@@ -18,6 +18,9 @@ pthread_mutex_t mutexListaSticks;
 
 t_list *listaContextos;
 pthread_mutex_t mutexListaContextos;
+
+t_list *listaPathsXPID;
+pthread_mutex_t mutexListaPathsXPID;
 
 t_cpu* buscar_cpu_por_socket(int socket) {
     t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
@@ -216,19 +219,45 @@ void eliminar_contexto(t_contexto_ejecucion* unContexto) {
     free(unContexto);
 }
 
-FILE* actualizar_archivo_pid(uint32_t pid) {
-    char* path = buscar_path_por_pid(pid);
-    if (!path) {
-        log_error(logger, "No se encontró path para PID %u", pid);
-        return NULL;
-    }
-
+t_list* cargar_instrucciones(const char* path) {
+    t_list* instrucciones = list_create();
     FILE* archivo = fopen(path, "r");
     if (!archivo) {
-        log_error(logger, "No se pudo abrir el archivo %s para PID %u", path, pid);
-        return NULL;
+        log_error(logger, "No se pudo abrir %s", path);
+        return instrucciones;
     }
 
-    log_info(logger, "Archivo %s abierto para PID %u", path, pid);
-    return archivo;
+    char buffer[256];
+    while (fgets(buffer, sizeof(buffer), archivo)) {
+        //saltar comentarios y líneas vacías
+        if (strcmp(buffer, "\n") == 0 || strncmp(buffer, "--", 2) == 0)
+            continue;
+        int len = strlen(buffer);
+        if (len > 0 && buffer[len-1] == '\n')
+            buffer[len-1] = '\0';
+        list_add(instrucciones, strdup(buffer));
+    }
+    fclose(archivo);
+    return instrucciones;
+}
+
+void destruir_proceso(void* elem) {
+    t_proceso* p = (t_proceso*) elem;
+    free(p->path_instrucciones);
+    list_destroy_and_destroy_elements(p->instrucciones, free);
+    free(p);
+}
+
+char* buscar_instruccion_por_pid(uint32_t pid, uint32_t pc) {
+    pthread_mutex_lock(&mutexListaPathsXPID);
+    t_proceso* proceso = NULL;
+    for (int i = 0; i < list_size(listaPathsXPID); i++) {
+        t_proceso* p = list_get(listaPathsXPID, i);
+        if (p->pid == pid) { proceso = p; break; }
+    }
+    char* instruccion = NULL;
+    if (proceso && pc < list_size(proceso->instrucciones))
+        instruccion = list_get(proceso->instrucciones, pc);
+    pthread_mutex_unlock(&mutexListaPathsXPID);
+    return instruccion;
 }
