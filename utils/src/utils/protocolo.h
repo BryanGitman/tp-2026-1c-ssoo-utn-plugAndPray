@@ -31,6 +31,8 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_ENVIAR_PID = 2002, // SChdeuler -> CPU: envia PID
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
+    OP_DEVOLVER_PCB = 2004, // CPU -> cpu le devuelve el PCB a kernel scheduler (por ahora, para que terminen el proceso)
+    OP_INIT_PROC = 2005, // cpu -> cpu le manda la instruccion de crear proceso a scheduler
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
@@ -40,9 +42,16 @@ enum op_code {
 
     // Scheduler
     OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
+    OP_BSOD = 5002, // Scheduler -> scheduler le envia a cpu que desaloje todas las cpus
+    OP_FINALIZAR_PROCESO = 5003, // Scheduler -> Memory => scheduler le envia la notif a memory para que finalice el proceso
+    OP_INTERRUPT =  5004, // Scheduler -> Cpu => scheduler le envia la interrupcion a CPU
+    OP_CREAR_PROCESO = 5005, // Scheduler -> memory => notificamos a memory que se creo un proceso :D
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
+
+    // Memory
+    OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
 };
 
 // Códigos de operación para los mensajes entre procesos

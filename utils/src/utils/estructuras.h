@@ -24,7 +24,8 @@ typedef struct io t_io;
 
 struct cpu {
     int socket;       
-    uint32_t id;       
+    uint32_t id;  
+    bool estaOcupada;
 };
 typedef struct cpu t_cpu;
 
