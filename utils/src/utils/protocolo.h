@@ -33,6 +33,9 @@ enum op_code {
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_SYSCALL_CPU = 2004, // CPU -> Kernel SCheduler: instruccion syscall
     OP_INTERRUPCION, // Kernel Scheduler -> CPU
+    OP_SYSCALL_STDIN = 2005, //CPU -> Kernel Scheduler: syscall de tipo stdin
+    OP_SYSCALL_STDOUT = 2006, //CPU -> Kernel Scheduler: syscall de tipo stdout
+    OP_SYSCALL_SLEEP = 2007, //CPU -> Kernel Scheduler: syscall de tipo slepp
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
