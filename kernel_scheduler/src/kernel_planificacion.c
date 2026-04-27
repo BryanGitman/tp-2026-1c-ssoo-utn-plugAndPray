@@ -9,8 +9,10 @@ sem_t sem_hayReady;
 sem_t sem_cpusDisponibles;
 sem_t sem_hayNew;
 sem_t sem_hayExit;
+sem_t sem_timer;
 t_cola_mutex* cola_cpus_libres;
 t_cola_mutex* cola_exit;
+
 
 volatile int bsod_activo = 0;
 pthread_mutex_t mutex_bsod = PTHREAD_MUTEX_INITIALIZER;
@@ -45,7 +47,7 @@ void *planificador_largo_plazo(void* arg) {
 
 void *planificador_corto_plazo(void* config) {
     char* algoritmo = config_get_string_value(config, "PLANIFICATION_ALGORITHM");
-    //char** colas_algoritmos = config_get_array_value(config, "QUEUES_ALGORITHMS");
+    char* quantum = config_get_int_value(config, "RR_QUANTUM");
 
     int algorithm_type;
     if (strcmp(algoritmo, "FIFO") == 0) {
@@ -61,6 +63,7 @@ void *planificador_corto_plazo(void* config) {
             break;
         }
         case ALGORITMO_RR: {
+            planificar_por_rr(quantum);
             break;
         }
         case ALGORITMO_CMN: {
@@ -85,6 +88,62 @@ void planificar_por_fifo() {
         enviar_a_cpu(proceso);
         cambiar_estado(proceso, cola_execute);
     }
+}
+
+void planificar_por_rr(int quantum_ms) {
+    while (1) {
+        sem_wait(&sem_hayReady);
+        if (bsod_activo) return;
+
+        t_pcb* proceso = pop_cola_mutex(cola_ready);
+        sem_wait(&sem_cpusDisponibles);
+        if (bsod_activo) return;
+
+        cambiar_estado(proceso, cola_execute);
+        enviar_a_cpu_rr(proceso, quantum_ms);
+    }
+}
+
+void* hilo_timer(void* arg) {
+    t_timer_args* args = (t_timer_args*) arg;
+
+    usleep(args->quantum_ms * 1000);
+
+    if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
+        t_paquete* p = crear_paquete();
+        p->codigo_operacion = OP_INTERRUPT;
+        agregar_a_paquete(p, &args->pcb->id, sizeof(uint32_t));
+        enviar_paquete(p, args->socket_cpu);  // manda directo
+        eliminar_paquete(p);
+    }
+
+    free(args);
+    return NULL;
+}
+
+void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms) {
+    t_cpu* cpu = pop_cola_mutex(cola_cpus_libres);
+    if (!cpu) return;
+
+    cpu->id = pcb->id;
+    cpu->estaOcupada = true;
+
+    sem_init(&pcb->sem_cancelado, 0, 0);
+
+    t_timer_args* args = malloc(sizeof(t_timer_args));
+    args->pcb        = pcb;
+    args->socket_cpu = cpu->socket;  // guardamos el socket acá
+    args->quantum_ms = quantum_ms;
+
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_ENVIAR_PCB;
+    agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket);
+    eliminar_paquete(p);
+
+    pthread_t tid;
+    pthread_create(&tid, NULL, hilo_timer, (void*) args);
+    pthread_detach(tid);
 }
 
 void enviar_a_cpu(t_pcb* pcb) {
@@ -141,10 +200,12 @@ void inicializar_colas() {
     cola_cpus_libres = inicializar_cola_mutex();
     // cola_cpus_libres no tiene estado, no es una cola de procesos
 }
+
 void iniciarSemaforos() {
     sem_init(&sem_hayReady,0,0);
     sem_init(&sem_cpusDisponibles,0,0);
     sem_init(&sem_hayNew,0,0);
+    sem_init(&sem_timer,0,0);
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {
@@ -166,25 +227,21 @@ void liberar_colas() {
 
 void manejar_bsod(int socket) {
     pthread_mutex_lock(&mutex_bsod);
-    if (bsod_activo) { // evitás doble ejecución
+    if (bsod_activo) { // evito doble ejecución
         pthread_mutex_unlock(&mutex_bsod);
         return;
     }
     bsod_activo = 1;
     pthread_mutex_unlock(&mutex_bsod);
 
-    //log_info(logger, "(<todos los PIDs>) finalizó su ejecución con motivo de BSOD");
-
-    // Enviás la señal de desalojo a cada CPU conectada
+    // mutex de desalojo a cada CPU conectada
     pthread_mutex_lock(&mutexCPUsConectados);
     int cantidad = list_size(listaCPUsConectados);
-    // inicializás el semáforo con 0, esperando `cantidad` posts
+    // inicializo el semáforo con 0, esperando `cantidad` posts
     sem_init(&sem_cpus_terminadas, 0, 0);
     
-    // mandás el paquete de interrupción/desalojo a cada CPU
     for (int i = 0; i < cantidad; i++) {
         t_cpu* cpu = list_get(listaCPUsConectados, i);
-        // enviás OP_BSOD o la operación que uses para desalojar
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_BSOD;
         enviar_paquete(p, cpu->socket);
@@ -192,12 +249,11 @@ void manejar_bsod(int socket) {
     }
     pthread_mutex_unlock(&mutexCPUsConectados);
 
-    // esperás a que cada hilo de CPU confirme que terminó
+    // espero a cada hilo de CPU confirme que terminó
     for (int i = 0; i < cantidad; i++) {
         sem_wait(&sem_cpus_terminadas);
     }
 
-    // finalizás todos los procesos en las colas
     finalizar_todos_los_procesos(socket);
 
     log_info(logger, "Kernel Scheduler finalizando por BSOD");
@@ -205,7 +261,6 @@ void manejar_bsod(int socket) {
 }
 
 void finalizar_todos_los_procesos(int socket) {
-    // recorrés cada cola y finalizás cada proceso
     t_pcb* pcb;
 
     while (!queue_is_empty(cola_execute->cola)) {
@@ -222,8 +277,7 @@ void finalizar_todos_los_procesos(int socket) {
         pcb = pop_cola_mutex(cola_new);
         finalizar_proceso(pcb,socket);
     }
-    // si ya tenés cola_block, cola_susp_ready, cola_susp_block
-    // las recorrés también de la misma forma
+    // dps cola_block, cola_susp_ready, cola_susp_block
 }
 
 void finalizar_proceso(t_pcb* pcb, int socket) {

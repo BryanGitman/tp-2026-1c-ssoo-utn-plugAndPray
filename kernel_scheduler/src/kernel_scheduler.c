@@ -12,6 +12,7 @@
 t_config *cfg = NULL;
 
 int fd_servidor;
+int socket_memory = 0;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
@@ -240,6 +241,21 @@ void *atender_cliente(void *arg)
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
+                case OP_INIT_PROC: {
+                t_list* campos = recibir_paquete(sock);
+                if (!campos || list_size(campos) < 2) {
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                char* path = (char*) list_get(campos, 0); // ya es string, no desreferenciar
+                uint32_t prioridad = *(uint32_t*)list_get(campos, 1);
+
+                crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
             default: 
                 log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
             }
@@ -268,7 +284,7 @@ int main(int argc, char** argv){
     logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
 
     //conexion con Memory
-    int socket_memory = crear_conexion(ip_memory, puerto_memory);
+    socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
         log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);

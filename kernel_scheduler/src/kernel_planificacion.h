@@ -19,12 +19,20 @@ typedef struct {
     uint32_t prioridadActual;
     uint32_t prioridadOriginal;
     estado estadoActual;
+    sem_t sem_cancelado; // q el timer le pertenezca al proceso
 } t_pcb;
+
 typedef enum {
     ALGORITMO_FIFO,
     ALGORITMO_RR,
     ALGORITMO_CMN,
 } tipo_algoritmo;
+
+typedef struct {
+    t_pcb* pcb;
+    int socket_cpu;
+    int    quantum_ms;
+} t_timer_args;
 
 typedef struct {
     t_queue* cola;
@@ -38,6 +46,18 @@ extern t_config* cfg;
 extern volatile int bsod_activo;
 extern pthread_mutex_t mutex_bsod;
 extern sem_t sem_cpus_terminadas;
+
+extern t_cola_mutex* cola_new;
+extern sem_t sem_hayNew;
+/*t_cola_mutex* cola_ready;
+t_cola_mutex* cola_execute;
+sem_t sem_hayReady;
+sem_t sem_cpusDisponibles;
+extern sem_t sem_hayNew;
+sem_t sem_hayExit;
+sem_t sem_timer;
+t_cola_mutex* cola_cpus_libres;
+t_cola_mutex* cola_exit; */
 
 void inicializar_planificacion(const char* path_proceso0);
 void *planificador_largo_plazo(void* arg);
@@ -58,3 +78,5 @@ void finalizar_todos_los_procesos(int socket);
 t_cola_mutex* obtener_cola_por_estado(estado estado);
 void finalizar_proceso(t_pcb* pcb, int socket);
 const char* estado_a_string(estado e);
+void planificar_por_rr();
+void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms);
