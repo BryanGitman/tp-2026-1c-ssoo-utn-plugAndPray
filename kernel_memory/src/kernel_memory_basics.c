@@ -7,6 +7,8 @@
 #include <unistd.h>
 #include <utils/protocolo.h>
 #include <utils/hello.h>
+#include <stdio.h>
+#include <commons/string.h>
 
 t_list *listaCPUsConectados;
 pthread_mutex_t mutexCPUsConectados;
@@ -122,6 +124,20 @@ t_contexto_ejecucion* buscar_contexto_por_pid(uint32_t pid) {
 
 }
 
+char* buscar_path_por_pid(uint32_t pid) {
+    char* resultado = NULL;
+    pthread_mutex_lock(&mutexListaPathsXPID);
+    for (int i = 0; i < list_size(listaPathsXPID); ++i) {
+        t_proceso* proceso = list_get(listaPathsXPID, i);
+        if (proceso->pid == pid) {
+            resultado = proceso->path_instrucciones;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutexListaPathsXPID);
+    return resultado;
+}
+
 t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid){
     //crea, inicializa los registros en 0 y agrega a la lista el contexto 
     t_contexto_ejecucion* unContexto = malloc(sizeof(t_contexto_ejecucion));
@@ -198,4 +214,21 @@ void eliminar_contexto(t_contexto_ejecucion* unContexto) {
     free(unContexto->registros);
     list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
     free(unContexto);
+}
+
+FILE* actualizar_archivo_pid(uint32_t pid) {
+    char* path = buscar_path_por_pid(pid);
+    if (!path) {
+        log_error(logger, "No se encontró path para PID %u", pid);
+        return NULL;
+    }
+
+    FILE* archivo = fopen(path, "r");
+    if (!archivo) {
+        log_error(logger, "No se pudo abrir el archivo %s para PID %u", path, pid);
+        return NULL;
+    }
+
+    log_info(logger, "Archivo %s abierto para PID %u", path, pid);
+    return archivo;
 }

@@ -17,12 +17,14 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
     eliminar_paquete(paquete);
     // recibir respuesta
     int cod_op = recibir_operacion(socket_memory);
-    if (cod_op != OP_FETCH) { // nose que nombre de op le pondra kernel memory
+    if (cod_op != OP_ENVIAR_INSTRUCCION) { // nose que nombre de op le pondra kernel memory
         log_error(logger, "Error: FETCH - Código de operación invalido");
         return NULL;
     }
     // recibir instrucción
-    char* instruccion = recibir_mensaje(socket_memory);
+    t_list* valores = recibir_paquete(socket_memory);
+    char* instruccion = strdup((char*) list_get(valores, 0)); // se hace una copia del string para no depender de la memoria del paquete
+    list_destroy_and_destroy_elements(valores, free);
     log_info(logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
     return instruccion; // instruccion formato string para DECODE
 // se debe liberar free(instruccion); luego de usarla

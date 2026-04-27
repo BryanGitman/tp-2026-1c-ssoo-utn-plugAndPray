@@ -43,6 +43,7 @@ enum op_code {
 
     // Scheduler
     OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
+    OP_ENVIAR_PROCESO_NUEVO = 5002, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
