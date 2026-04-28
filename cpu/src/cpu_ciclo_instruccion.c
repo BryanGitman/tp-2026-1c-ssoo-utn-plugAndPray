@@ -413,8 +413,12 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
             destruir_instruccion(&instr);
             break; // corta el ciclo y espera nuevo PID del KS
         } else {
+            uint32_t pc_antes_ejecucion = contexto->registros->PC;
+
             ejecutar_instruccion(instr, contexto->registros, pid);
-            contexto->registros->PC++; // solo suma si no fue syscall ni JNZ (falta ver caso JNZ)
+
+            if(contexto->registros->PC == pc_antes_ejecucion) // si JNZ no se ejecuto no modifico el valor del PC
+                contexto->registros->PC++; // solo suma si no fue syscall ni JNZ 
         }
 
         destruir_instruccion(&instr);
