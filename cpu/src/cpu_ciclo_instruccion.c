@@ -244,6 +244,30 @@ void execute(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid, 
         //falta funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory 
         //falta funcion interrupcion_avisar_scheduler()
 
+
+void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_DEVOLVER_CONTEXTO; 
+    
+    agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t)); // pid
+    agregar_a_paquete(p, contexto->registros, sizeof(t_registros)); // registros
+
+    // cantidad de segmentos
+    int cant_segmentos = list_size(contexto->tabla_segmentos);
+    agregar_a_paquete(p, &cant_segmentos, sizeof(int));
+
+    // loop para cada segmento
+    for(int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = list_get(contexto->tabla_segmentos, i);
+        agregar_a_paquete(p, seg, sizeof(t_segmento));
+    }
+
+    enviar_paquete(p, socket_scheduler);
+    eliminar_paquete(p);
+
+    log_info(logger, "PID: %u - Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
+}
+
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
     while(1) {
         // FETCH
