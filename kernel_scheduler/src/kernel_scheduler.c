@@ -5,6 +5,7 @@
 #include <utils/hello.h>  // iniciar_servidor, esperar_cliente, recibir_mensaje, crear_conexion, enviar_mensaje, liberar_conexion
 #include <utils/protocolo.h>
 #include <stdint.h>
+#include <utils/estructuras.h> 
 
 #include <kernel_scheduler_desconexion.h>
 #include <kernel_planificacion.h>
@@ -261,31 +262,7 @@ void *atender_cliente(void *arg)
 
         if (esCPU) {
             switch(op) {
-                case OP_DEVOLVER_PCB: {
-                    // recibo el pcb q se estaba ejecutanding
-                t_list* campos = recibir_paquete(sock);
-                uint32_t pid = *(uint32_t*) list_get(campos, 0);
-                
-                if (bsod_activo) {
-                    sem_post(&sem_cpus_terminadas); // aviso q la cpu termino :D
-                }
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
-                case OP_INIT_PROC: {
-                t_list* campos = recibir_paquete(sock);
-                if (!campos || list_size(campos) < 2) {
-                    if (campos) list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
 
-                char* path = (char*) list_get(campos, 0); // ya es string, no desreferenciar
-                uint32_t prioridad = *(uint32_t*)list_get(campos, 1);
-
-                crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
                 case OP_SYSCALL_STDIN: {
                 //recibimos parametros y pid de cpu, falta el contexto tmb
                 t_list* campos = recibir_paquete(sock);
@@ -319,13 +296,15 @@ void *atender_cliente(void *arg)
             }
                 case OP_SYSCALL_STDOUT: {
                 //recibimos parametros y pid de cpu, falta el contexto tmb
-                t_list* campos   = recibir_paquete(sock_cpu);
+                t_list* campos   = recibir_paquete(sock);
                 int pid          = *(int*) list_get(campos, 0);
                 int dir_logica   = *(int*) list_get(campos, 1);
                 int tamanio      = *(int*) list_get(campos, 2);
 
                 //aca hay que pedirle los bytes al kernel memory de la direccion logica y el tamaño
                 //que nos paso cpu
+
+                char* contenido = NULL; //esto despues va a ser lo que nos devuelva KM
 
                 t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT); 
                 if (io == NULL) {
@@ -378,10 +357,7 @@ void *atender_cliente(void *arg)
             default: 
                 log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
             }
-        }
-           
-
-        else if (esIO){
+        } else if (esIO){
             switch(op){
                 case OP_BYE_IO: {
                     t_list* campos = recibir_paquete(sock);
@@ -399,7 +375,7 @@ void *atender_cliente(void *arg)
                     }
                     pthread_mutex_unlock(&mutexListaIOs); 
 
-                    if(io_actual->tipo == IO_TIPO_STDIN){
+                    if(io_actual->tipo == OP_TIPO_STDIN){
                         //solo la io de tipo stdin nos va a devolver algo mas que el pid
                         //por lo cual debemos deserializar el campo 1 si es de este tipo de io
                         char* datos = (char*) list_get(campos, 1);
