@@ -293,7 +293,7 @@ void ejecutar_noop(uint32_t pid) {
 void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // asigna al registro(operando1), el valor(operando2) pasado como parametro
     uint32_t valor = (uint32_t) atoi(operando2);
-    escribir_registro(operando1, valor, regs);
+    escribir_registro(operando1, valor, registros);
     log_info(logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor);
 }
 
@@ -317,17 +317,17 @@ void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint
 
 void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // resta al registro destino(operando1) el registro origen(operando2) y deja el resultado en el registro destino(operando1)
-    uint32_t destino = leer_registro(operando1, regs);
-    uint32_t origen  = leer_registro(operando2, regs);
-    escribir_registro(operando1, destino - origen, regs);
+    uint32_t destino = leer_registro(operando1, registros);
+    uint32_t origen  = leer_registro(operando2, registros);
+    escribir_registro(operando1, destino - origen, registros);
     log_info(logger, "## PID: %u - Ejecutando: SUB - %s %s", pid, operando1, operando2);
 }
 
 void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // si el valor del registro(operando1) es distinto de cero, actualiza el program counter (PC) al numero de instruccion(operando2) pasada por parametro
-    uint32_t valor = leer_registro(operando1, regs);
+    uint32_t valor = leer_registro(operando1, registros);
     if(valor != 0)
-        regs->PC = (uint32_t) atoi(operando2);
+        registros->PC = (uint32_t) atoi(operando2);
     log_info(logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2);
 }
 

@@ -6,10 +6,7 @@
 #include <utils/hello.h> // declara crear_conexion, enviar_mensaje, liberar_conexion
 #include <utils/protocolo.h> 
 #include <unistd.h> //biblioteca para usar sleep
-
-
-// logger global usado por utils
-t_log* logger = NULL;
+#include <utils/estructuras.h> // t_registros
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <io.config> <tipo> <id>", prog);
