@@ -31,11 +31,10 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_ENVIAR_PID = 2002, // SChdeuler -> CPU: envia PID
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
-    OP_SYSCALL_CPU = 2004, // CPU -> Kernel SCheduler: instruccion syscall
-    OP_INTERRUPCION, // Kernel Scheduler -> CPU
-    OP_SYSCALL_STDIN = 2005, //CPU -> Kernel Scheduler: syscall de tipo stdin
-    OP_SYSCALL_STDOUT = 2006, //CPU -> Kernel Scheduler: syscall de tipo stdout
-    OP_SYSCALL_SLEEP = 2007, //CPU -> Kernel Scheduler: syscall de tipo slepp
+    OP_DEVOLVER_CONTEXTO = 2004, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
+    OP_SYSCALL_CPU = 2005, // CPU -> Kernel SCheduler: instruccion syscall
+    OP_INTERRUPCION = 2006, // Kernel Scheduler -> CPU
+    OP_FETCH = 2007, // CPU -> Kernel Memory: pide siguiente instruccion
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
@@ -45,40 +44,15 @@ enum op_code {
 
     // Scheduler
     OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
+    OP_ENVIAR_PROCESO_NUEVO = 5002, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
+
+    // Memory
+    OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
+    OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
 };
-
-// Códigos de operación para los mensajes entre procesos
-//INSTRUCCIONES
-#define OP_CREATE           100
-#define OP_TRUNCATE         102
-#define OP_WRITE            103
-#define OP_READ             104
-#define OP_TAG              105
-#define OP_COMMIT           106
-#define OP_FLUSH            107
-#define OP_DELETE           108
-#define OP_END              109
-
-// Respuestas
-#define OP_RESP_OK          100
-#define OP_RESP_ERROR       101
-
-//planificacion master
-#define OP_DESALOJAR_QUERY  301   // Master a Worker
-#define OP_QUERY_DESALOJADA 302   // Worker a Master devuelve PC y qid desalojado
-#define OP_REANUDAR_QUERY   303   // Master a Worker para reanudar desde PC
-#define OP_QUERY_DESCONECTADA 304 // Master a Worker notifica que el Query Control se desconectó
-#define OP_ESTADO_PAUSADO 305
-
-
-#define OP_RESP_READ_OK   1020
-#define OP_RESP_READ_ERR  1021
-#define OP_FIN_QUERY  500
-
-
 
 
 #endif

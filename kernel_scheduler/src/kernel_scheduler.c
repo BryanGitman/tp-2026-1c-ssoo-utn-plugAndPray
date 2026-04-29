@@ -261,6 +261,7 @@ void *atender_cliente(void *arg)
         }
 
         if (esCPU) {
+            
             switch(op) {
 
                 case OP_SYSCALL_STDIN: {
