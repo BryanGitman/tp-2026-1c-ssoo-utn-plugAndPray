@@ -309,9 +309,9 @@ void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid) {
 
 void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // suma al registro destino(operando1) el registro origen(operando2) y deja el resultado en el registro destino(operando1)
-    uint32_t destino = leer_registro(operando1, regs);
-    uint32_t origen  = leer_registro(operando2, regs);
-    escribir_registro(operando1, destino + origen, regs);
+    uint32_t destino = leer_registro(operando1, registros);
+    uint32_t origen  = leer_registro(operando2, registros);
+    escribir_registro(operando1, destino + origen, registros);
     log_info(logger, "## PID: %u - Ejecutando: SUM - %s %s", pid, operando1, operando2);
 }
 
