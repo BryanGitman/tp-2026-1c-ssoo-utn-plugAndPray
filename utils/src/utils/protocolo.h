@@ -33,7 +33,8 @@ enum op_code {
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_DEVOLVER_CONTEXTO = 2004, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
     OP_SYSCALL_CPU = 2005, // CPU -> Kernel SCheduler: instruccion syscall
-    OP_INTERRUPCION, // Kernel Scheduler -> CPU
+    OP_INTERRUPCION = 2006, // Kernel Scheduler -> CPU
+    OP_FETCH = 2007, // CPU -> Kernel Memory: pide siguiente instruccion
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
@@ -43,9 +44,14 @@ enum op_code {
 
     // Scheduler
     OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
+    OP_ENVIAR_PROCESO_NUEVO = 5002, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
+
+    // Memory
+    OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
+    OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
 };
 
 // Códigos de operación para los mensajes entre procesos

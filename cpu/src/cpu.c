@@ -137,7 +137,7 @@ void *atender_scheduler(void *arg)
                 
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
 
-                ciclo_instruccion(pid, contexto, socket_scheduler,);
+                ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler);
 
                 eliminar_contexto(contexto);
                 break;  
