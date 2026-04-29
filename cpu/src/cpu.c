@@ -1,4 +1,4 @@
-#include <utils/hello.h>
+#include <utils/hello.h> // recibir_operacion, recibir_buffer, recibir_paquete, crear_conexion, crear_paquete, agregar_a_paquete, enviar_paquete, eliminar_paquete, liberar_conexion
 #include <utils/protocolo.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,8 +9,8 @@
 #include <pthread.h>
 #include <unistd.h>
 
-#include <cpu_registros.h>
-#include <cpu_instrucciones.h>
+#include <utils/estructuras.h> // t_registros
+#include <cpu_ciclo_instruccion.h> // fetch, destruir_instruccion, decode, syscall_avisar_scheduler, es_syscall,(funcion para ejecutar cada instruccion) , ejecutar_instruccion, execute 
 
 
 static void uso(const char* prog){
@@ -18,70 +18,91 @@ static void uso(const char* prog){
 }
 
 // Funcion para enviar handshake + id
-void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
+void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){ 
     int op_hello_cpu = OP_HELLO_CPU;
     send(socket, &op_hello_cpu, sizeof(op_hello_cpu), 0);
 
-    int op_id_cpu = OP_CPU_ID;
-    send(socket, &op_id_cpu, sizeof(op_id_cpu), 0);
-    send(socket, &id_cpu, sizeof(id_cpu), 0);
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_CPU_ID;
+    agregar_a_paquete(p, &id_cpu, sizeof(uint32_t));
+    enviar_paquete(p, socket);
+    eliminar_paquete(p);
 }
 
-// funciones para case OP_ENVIAR_PID Scheduler
-// si SCheduler manda unicamente el PID
+// funcion Scheduler manda el PID 
 int recibir_pid(int socket_scheduler) {
-    int pid;
-    recv(socket_scheduler, &pid, sizeof(pid), MSG_WAITALL);
-    log_info(logger, "PID: %d - Recibido desde Kernel Scheduler", pid);
-    return pid;
-}
+    int cod_op = recibir_operacion(socket_scheduler);
+    if (cod_op != OP_ENVIAR_PCB) {
+        log_error(logger, "Error: se recibio %d, se esperaba recibir OP_ENVIAR_PCB", cod_op);
+        return -1;
+    }
 
-/* si Scheduler manda el PID en paquete
-int recibir_pid(int socket_scheduler) {
     t_list* campos = recibir_paquete(socket_scheduler);
-    int pid = *(int*) list_get(campos, 0);
-    log_info(logger, "PID: %d - Recibido desde Kernel Scheduler", pid);
+    uint32_t pid = *(uint32_t*) list_get(campos, 0);
+    log_info(logger, "PID: %u - Recibido desde Kernel Scheduler", pid);
     list_destroy_and_destroy_elements(campos, free);
     return pid;
-}*/
-
-t_registros pedir_contexto(int socket_memory, int pid) {
-    int op_pedir_contexto = OP_PEDIR_CONTEXTO;
-    send(socket_memory, &op_pedir_contexto, sizeof(op_pedir_contexto), 0);
-    send(socket_memory, &pid, sizeof(pid), 0);
-
-    t_registros contexto;
-    recv(socket_memory, &contexto, sizeof(contexto), MSG_WAITALL);
-
-    log_info(logger, "PID: %d - Contexto recibido (PC=%d)", pid, contexto.PC); // PC inicial
-    return contexto;
 }
 
-//funcion para FETCH
-char* fetch(int socket_memory, int pid, uint32_t pc) {
-    // crear paquete
-    t_paquete* paquete = crear_paquete();
-    paquete->codigo_operacion = OP_FETCH;
-    // agregar datos
-    agregar_a_paquete(paquete, &pid, sizeof(int));
-    agregar_a_paquete(paquete, &pc, sizeof(uint32_t));
-    // enviar
-    enviar_paquete(paquete, socket_memory);
-    eliminar_paquete(paquete);
-    // recibir respuesta
+// funcion pedir contexto(registros, tabla segmentos) al kernel memory
+t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
+    // enviar pedido: OP + PID
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_PEDIR_CONTEXTO;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    enviar_paquete(p, socket_memory);
+    eliminar_paquete(p);
+
+    // recibir respuesta del Kernel Memory
     int cod_op = recibir_operacion(socket_memory);
-    if (cod_op != OP_FETCH) {
-        log_error(logger, "FETCH - Código de operación inválido");
+    if (cod_op != OP_ENVIAR_CONTEXTO) {
+        log_error(logger, "Error: se recibio %d, se esperaba recibir OP_ENVIAR_CONTEXTO", cod_op);
         return NULL;
     }
-    // recibir instrucción
-    char* instruccion = recibir_mensaje(socket_memory);
-    log_info(logger, "PID: %d - PC: %u - Instruccion: %s", pid, pc, instruccion);
-    return instruccion; // instruccion formato string para DECODE
-// se debe liberar free(instruccion); luego de usarla
+
+    int size = 0;
+    void* buffer = recibir_buffer(&size, socket_memory);
+    int offset = 0; // variable para caminar el buffer byte a byte
+
+    // crear struct para contexto que recibes
+    t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
+    contexto->registros = malloc(sizeof(t_registros)); // reservas memoria para registros
+    contexto->tabla_segmentos = list_create(); // se crea lista vacia para segmentos
+
+    // copio pid del buffer a nuestro struct
+    memcpy(&contexto->pid, buffer + offset, sizeof(uint32_t));
+    offset += sizeof(uint32_t); // avanzo cursor
+
+    // copio todo struct registros
+    memcpy(contexto->registros, buffer + offset, sizeof(t_registros));
+    offset += sizeof(t_registros);
+
+    // copio el numero, la cantidad de segmentos
+    int cant_segmentos;
+    memcpy(&cant_segmentos, buffer + offset, sizeof(int));
+    offset += sizeof(int);
+
+    // loop por cada segmento
+    for (int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = malloc(sizeof(t_segmento)); // reserva memoria para un segmento
+        memcpy(seg, buffer + offset, sizeof(t_segmento)); // copio datos del buffer
+        offset += sizeof(t_segmento);
+        list_add(contexto->tabla_segmentos, seg); // lo agrego a la lista
+    }
+
+    free(buffer);
+
+    log_info(logger, "PID: %u - Contexto recibido (PC=%u)", pid, contexto->registros->PC); // PC inicial
+    return contexto;
+// se debe eliminar_contexto(contexto); luego de usarla
 }
 
-// funcion para DECODE: identificar que instruccion es ese string y si tiene operandos guardarlos para la ejecucion
+void eliminar_contexto(t_contexto_ejecucion* unContexto) {
+    free(unContexto->registros);
+    list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
+    free(unContexto);
+}
+
 
 // variables globales necesarias para que los hilos accedan a ip puerto e id
 static char* ip_scheduler;
@@ -91,7 +112,7 @@ static char* puerto_memory;
 static char* ip_memorystick;
 static char* puerto_memorystick;
 static uint32_t id_cpu;
-
+static int socket_memory;
 static int correr = 1;
 
 // funciones atender servidores
@@ -109,17 +130,24 @@ void *atender_scheduler(void *arg)
             exit(EXIT_FAILURE);
             break;
         }
-
+    //cases para operaciones 
         switch (cod_op) {
             case OP_ENVIAR_PID: {
-                int pid = recibir_pid(socket_scheduler);
-                //t_registros contexto = pedir_contexto(socket_memory, pid);
+                uint32_t pid = recibir_pid(socket_scheduler);
+                
+                t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
 
+                ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler);
+
+                eliminar_contexto(contexto);
                 break;  
 
 
             }
-            //cases para operaciones 
+            case OP_INTERRUPCION:{
+                // falta hacer
+                break;
+            }
             
             default:
                 log_warning(logger, "Operación desconocida: %d", cod_op);
@@ -225,7 +253,13 @@ int main(int argc, char** argv) {
     ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK");
     puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK");
 
-    logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG);
+    //logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG); ---antes
+    char nombre_log[50];
+    sprintf(nombre_log, "cpu_%s.log", identificador); // ej archivo: cpu_33.log
+    char nombre_logger[50];
+    sprintf(nombre_logger, "CPU_%s", identificador); // ej etiqueta: [CPU_33]
+
+    logger = log_create(nombre_log, nombre_logger, true, LOG_LEVEL_DEBUG);
 
     id_cpu = (uint32_t) atoi(identificador);
 
@@ -250,7 +284,7 @@ int main(int argc, char** argv) {
 
 
     // Conexion con Kernel Memory
-    int socket_memory = crear_conexion(ip_memory, puerto_memory);
+    socket_memory = crear_conexion(ip_memory, puerto_memory);
 
     if(socket_memory < 0){
         log_error(logger, "No pude conectar a Kernel Memory %s:%s", ip_memory, puerto_memory);

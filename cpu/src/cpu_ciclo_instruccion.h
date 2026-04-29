@@ -1,0 +1,44 @@
+#ifndef CPU_CICLO_INSTRUCCION_H
+#define CPU_CICLO_INSTRUCCION_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <commons/log.h>
+#include <utils/hello.h>
+#include <utils/protocolo.h>
+
+#include <utils/estructuras.h>
+
+typedef struct {
+    tipo_instruccion tipo;
+    char* operando1;
+    char* operando2;
+} t_instruccion_decodificada;
+
+// FETCH
+char* fetch(int socket_memory, uint32_t pid, uint32_t pc);
+
+// DECODE
+t_instruccion_decodificada decode(char* instruccion_string);
+void destruir_instruccion(t_instruccion_decodificada* instr);
+
+// EXECUTE
+bool es_syscall(tipo_instruccion tipo);
+
+void syscall_avisar_scheduler(t_instruccion_decodificada instr, int socket_scheduler);
+
+void ejecutar_noop();
+void ejecutar_set(char* operando1, char* operando2, t_registros* regs);
+void ejecutar_mov_in(char* operando1, t_registros* regs);
+void ejecutar_mov_out(char* operando1, t_registros* regs);
+void ejecutar_sum(char* operando1, char* operando2, t_registros* regs);
+void ejecutar_sub(char* operando1, char* operando2, t_registros* regs);
+void ejecutar_jnz(char* operando1, char* operando2, t_registros* regs);
+void ejecutar_copy_mem(char* operando1, t_registros* regs);
+
+void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid);
+
+void execute(t_instruccion_decodificada instr, t_registros* regs, uint32_t pid, int socket_scheduler);
+
+
+#endif

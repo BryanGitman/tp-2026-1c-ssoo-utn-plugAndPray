@@ -1,0 +1,436 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <cpu_ciclo_instruccion.h>
+
+//funcion para FETCH
+char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
+    // crear paquete
+    t_paquete* paquete = crear_paquete();
+    paquete->codigo_operacion = OP_FETCH;
+    // agregar datos
+    agregar_a_paquete(paquete, &pid, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &pc, sizeof(uint32_t));
+    // enviar
+    enviar_paquete(paquete, socket_memory);
+    eliminar_paquete(paquete);
+    // recibir respuesta
+    int cod_op = recibir_operacion(socket_memory);
+    if (cod_op != OP_ENVIAR_INSTRUCCION) { // nose que nombre de op le pondra kernel memory
+        log_error(logger, "Error: FETCH - Código de operación invalido");
+        return NULL;
+    }
+    // recibir instrucción
+    t_list* valores = recibir_paquete(socket_memory);
+    char* instruccion = strdup((char*) list_get(valores, 0)); // se hace una copia del string para no depender de la memoria del paquete
+    list_destroy_and_destroy_elements(valores, free);
+    log_info(logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
+    return instruccion; // instruccion formato string para DECODE
+// se debe liberar free(instruccion); luego de usarla
+}
+
+// funcion para destruir instruccion 
+void destruir_instruccion(t_instruccion_decodificada* instr){
+    if(instr->operando1)
+        free(instr->operando1);
+    if(instr->operando2)
+        free(instr->operando2);
+
+    instr->operando1 = NULL;
+    instr->operando2 = NULL;
+}
+
+// funcion para DECODE: identificar que instruccion es ese string y si tiene operandos guardarlos para la ejecucion
+t_instruccion_decodificada decode(char* instruccion_string) {
+    t_instruccion_decodificada instr;
+    instr.tipo = INSTR_DESCONOCIDA;
+    instr.operando1 = NULL;
+    instr.operando2 = NULL;
+
+    char* saveptr;
+    char* copia = strdup(instruccion_string); // se hace una copia del string original
+    char* nombreInstruccion = strtok_r(copia, " ", &saveptr); // separo la primer palabra
+
+    // identicicamos la instruccion: si coincide -> asigno un enum
+    if( strcmp(nombreInstruccion, "NOOP") == 0) 
+        instr.tipo = INSTR_NOOP;
+    else if( strcmp(nombreInstruccion, "SET") == 0) 
+        instr.tipo = INSTR_SET;
+    else if( strcmp(nombreInstruccion, "MOV_IN") == 0) 
+        instr.tipo = INSTR_MOV_IN;
+    else if( strcmp(nombreInstruccion, "MOV_OUT") == 0) 
+        instr.tipo = INSTR_MOV_OUT;
+    else if( strcmp(nombreInstruccion, "SUM") == 0) 
+        instr.tipo = INSTR_SUM;
+    else if( strcmp(nombreInstruccion, "SUB") == 0) 
+        instr.tipo = INSTR_SUB;
+    else if( strcmp(nombreInstruccion, "JNZ") == 0) 
+        instr.tipo = INSTR_JNZ;
+    else if( strcmp(nombreInstruccion, "COPY_MEM") == 0) 
+        instr.tipo = INSTR_COPY_MEM;
+    else if( strcmp(nombreInstruccion, "MUTEX_CREATE") == 0) 
+        instr.tipo = INSTR_MUTEX_CREATE;
+    else if( strcmp(nombreInstruccion, "MUTEX_LOCK") == 0) 
+        instr.tipo = INSTR_MUTEX_LOCK;
+    else if( strcmp(nombreInstruccion, "MUTEX_UNLOCK") == 0) 
+        instr.tipo = INSTR_MUTEX_UNLOCK;
+    else if( strcmp(nombreInstruccion, "MEM_ALLOC") == 0) 
+        instr.tipo = INSTR_MEM_ALLOC;
+    else if( strcmp(nombreInstruccion, "MEM_FREE") == 0) 
+        instr.tipo = INSTR_MEM_FREE;
+    else if( strcmp(nombreInstruccion, "SLEEP") == 0) 
+        instr.tipo = INSTR_SLEEP;
+    else if( strcmp(nombreInstruccion, "STDOUT") == 0) 
+        instr.tipo = INSTR_STDOUT;
+    else if( strcmp(nombreInstruccion, "STDIN") == 0) 
+        instr.tipo = INSTR_STDIN;
+    else if( strcmp(nombreInstruccion, "INIT_PROC") == 0) 
+        instr.tipo = INSTR_INIT_PROC;
+    else if( strcmp(nombreInstruccion, "EXIT") == 0) 
+        instr.tipo = INSTR_EXIT;
+    else log_error(logger, "DECODE - Instruccion desconocida: %s", nombreInstruccion);
+
+    // segun la instruccion cuantos operandos tiene
+    switch(instr.tipo) { 
+        // sin operandos
+        case INSTR_NOOP: 
+        case INSTR_EXIT:
+            break;
+        // con 1 operando
+        case INSTR_MOV_IN:
+        case INSTR_MOV_OUT:
+        case INSTR_COPY_MEM:
+        case INSTR_MUTEX_CREATE:
+        case INSTR_MUTEX_LOCK:
+        case INSTR_MUTEX_UNLOCK:
+        case INSTR_MEM_FREE:
+        case INSTR_SLEEP:
+            instr.operando1 = strdup(strtok_r(NULL, " ", &saveptr)); // lee la siguiente palabra y copia el dato en operando1
+            break;
+        // con 2 operandos
+        case INSTR_SET:
+        case INSTR_SUM:
+        case INSTR_SUB:
+        case INSTR_JNZ:
+        case INSTR_MEM_ALLOC:
+        case INSTR_STDOUT:
+        case INSTR_STDIN:
+        case INSTR_INIT_PROC:
+            instr.operando1 = strdup(strtok_r(NULL, " ", &saveptr)); // "
+            instr.operando2 = strdup(strtok_r(NULL, " ", &saveptr)); // " en operando2
+            break;
+
+        default:
+            log_error(logger, "DECODE - Tipo de instruccion desconocida");
+            break;
+    }
+
+    free(copia); // ya no necesitas la copia, la liberas
+    return instr; // devuelve la struct instruccion ya decodificada
+    // luego de usarla en ejecutar_instruccion, debe ser liberada destruir_instruccion(&instr)
+}
+
+// funciones para EXECUTE: -si es syscall->kernel scheduler, sino -ejecutar instruccion
+
+// si la instruccion es una syscall -> Kernel Scheduler
+void syscall_avisar_scheduler(uint32_t pid, t_instruccion_decodificada instr, int socket_scheduler) {
+    t_paquete* paquete = crear_paquete();
+    paquete->codigo_operacion = OP_SYSCALL_CPU;
+    agregar_a_paquete(paquete, &pid, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion)); // que tipo de syscall es
+    if(instr.operando1) // si existe, lo agrega
+        agregar_a_paquete(paquete, instr.operando1, strlen(instr.operando1) + 1);
+    if(instr.operando2) 
+        agregar_a_paquete(paquete, instr.operando2, strlen(instr.operando2) + 1);
+    enviar_paquete(paquete, socket_scheduler);
+    eliminar_paquete(paquete);
+}
+
+bool es_syscall(tipo_instruccion tipo) {
+    switch(tipo) {
+        case INSTR_MUTEX_CREATE:
+        case INSTR_MUTEX_LOCK:
+        case INSTR_MUTEX_UNLOCK:
+        case INSTR_MEM_ALLOC:
+        case INSTR_MEM_FREE:
+        case INSTR_SLEEP:
+        case INSTR_STDOUT:
+        case INSTR_STDIN:
+        case INSTR_INIT_PROC:
+        case INSTR_EXIT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// funciones auxiliares para ejecutar instrucciones--------------------------------
+
+/* funcion: dado el nombre del registro devuelve un puntero a su valor en registros (para MOV_IN, MOV_OUT)??
+void* obtener_registro(char* nombre, t_registros* registros) {
+    if( strcmp(nombre, "AX") == 0) 
+        return &registros->AX;
+
+    if( strcmp(nombre, "BX") == 0) 
+        return &registros->BX;
+
+    if( strcmp(nombre, "CX") == 0) 
+        return &registros->CX;
+
+    if( strcmp(nombre, "DX") == 0) 
+        return &registros->DX;
+
+    if( strcmp(nombre, "EAX") == 0) 
+        return &registros->EAX;
+
+    if( strcmp(nombre, "EBX") == 0) 
+        return &registros->EBX;
+
+    if( strcmp(nombre, "ECX") == 0) 
+        return &registros->ECX;
+
+    if( strcmp(nombre, "EDX") == 0) 
+        return &registros->EDX;
+
+    if( strcmp(nombre, "SI") == 0) 
+        return &registros->SI;
+
+    if( strcmp(nombre, "DI") == 0) 
+        return &registros->DI;
+
+    log_error(logger, "Registro desconocido: %s", nombre);
+    return NULL;
+}*/
+
+// funcion: dado el nombre del registro devuelve su valor como uint32_t
+uint32_t leer_registro(char* nombre, t_registros* registros) { // ej leer_registro("AX", registros);  es lo mismo que: registros->AX;
+    if( strcmp(nombre, "AX") == 0) 
+        return registros->AX;
+
+    if( strcmp(nombre, "BX") == 0) 
+        return registros->BX;
+
+    if( strcmp(nombre, "CX") == 0) 
+        return registros->CX;
+
+    if( strcmp(nombre, "DX") == 0) 
+        return registros->DX;
+
+    if( strcmp(nombre, "EAX") == 0) 
+        return registros->EAX;
+
+    if( strcmp(nombre, "EBX") == 0) 
+        return registros->EBX;
+
+    if( strcmp(nombre, "ECX") == 0) 
+        return registros->ECX;
+
+    if( strcmp(nombre, "EDX") == 0) 
+        return registros->EDX;
+
+    if( strcmp(nombre, "SI") == 0) 
+        return registros->SI;
+
+    if( strcmp(nombre, "DI") == 0) 
+        return registros->DI;
+
+    log_error(logger, "Registro desconocido: %s", nombre);
+    return 0;
+}
+
+// funcion: escribe un valor en el registro dado su nombre
+void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { // ej escribir_registro("AX", 10, registros);  es lo mismo que: registros->AX = 10;
+    if( strcmp(nombre, "AX") == 0){
+        registros->AX = (uint8_t)valor; 
+        return;
+    }
+    if( strcmp(nombre, "BX") == 0){
+        registros->BX = (uint8_t)valor; 
+        return; 
+    }
+    if( strcmp(nombre, "CX") == 0){
+        registros->CX = (uint8_t)valor; 
+        return; 
+    }
+    if( strcmp(nombre, "DX")  == 0){
+        registros->DX = (uint8_t)valor; 
+        return;
+    }
+    if( strcmp(nombre, "EAX") == 0){
+        registros->EAX = valor; 
+        return; 
+    }
+    if( strcmp(nombre, "EBX") == 0){
+        registros->EBX = valor; 
+        return; 
+    }
+    if( strcmp(nombre, "ECX") == 0){
+        registros->ECX = valor; 
+        return; 
+    }
+    if( strcmp(nombre, "EDX") == 0){
+        registros->EDX = valor; 
+        return;
+    }
+    if( strcmp(nombre, "SI") == 0){
+        registros->SI = valor; 
+        return; 
+    }
+    if( strcmp(nombre, "DI") == 0){
+        registros->DI = valor; 
+        return;
+    }
+    log_error(logger, "Registro desconocido: %s", nombre);
+}
+
+// instrucciones que si puede ejecutar
+void ejecutar_noop(uint32_t pid) {
+    // Instruccion No Operation: no hace nada, solo consume el tiempo del ciclo de instruccion
+    log_info(logger, "## PID: %u - Ejecutando: NOOP", pid);
+}
+
+void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
+    // asigna al registro(operando1), el valor(operando2) pasado como parametro
+    uint32_t valor = (uint32_t) atoi(operando2);
+    escribir_registro(operando1, valor, regs);
+    log_info(logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor);
+}
+
+void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid) {
+    //(falta MMU) 
+     log_info(logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1);
+}
+
+void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid) {
+    //(falta MMU)
+    log_info(logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1);
+}
+
+void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
+    // suma al registro destino(operando1) el registro origen(operando2) y deja el resultado en el registro destino(operando1)
+    uint32_t destino = leer_registro(operando1, regs);
+    uint32_t origen  = leer_registro(operando2, regs);
+    escribir_registro(operando1, destino + origen, regs);
+    log_info(logger, "## PID: %u - Ejecutando: SUM - %s %s", pid, operando1, operando2);
+}
+
+void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
+    // resta al registro destino(operando1) el registro origen(operando2) y deja el resultado en el registro destino(operando1)
+    uint32_t destino = leer_registro(operando1, regs);
+    uint32_t origen  = leer_registro(operando2, regs);
+    escribir_registro(operando1, destino - origen, regs);
+    log_info(logger, "## PID: %u - Ejecutando: SUB - %s %s", pid, operando1, operando2);
+}
+
+void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
+    // si el valor del registro(operando1) es distinto de cero, actualiza el program counter (PC) al numero de instruccion(operando2) pasada por parametro
+    uint32_t valor = leer_registro(operando1, regs);
+    if(valor != 0)
+        regs->PC = (uint32_t) atoi(operando2);
+    log_info(logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2);
+}
+
+void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid) {
+    //(falta MMU)
+    log_info(logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1);
+}
+
+void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid) {
+    switch(instr.tipo) {
+        case INSTR_NOOP:
+            ejecutar_noop(pid);
+            break;
+        case INSTR_SET:
+            ejecutar_set(instr.operando1, instr.operando2, registros, pid);
+            break;
+        case INSTR_MOV_IN:
+            ejecutar_mov_in(instr.operando1, registros, pid);
+            break;
+        case INSTR_MOV_OUT:
+            ejecutar_mov_out(instr.operando1, registros, pid);
+            break;
+        case INSTR_SUM:
+            ejecutar_sum(instr.operando1, instr.operando2, registros, pid);
+            break;
+        case INSTR_SUB:
+            ejecutar_sub(instr.operando1, instr.operando2, registros, pid);
+            break;
+        case INSTR_JNZ:
+            ejecutar_jnz(instr.operando1, instr.operando2, registros, pid);
+            break;
+        case INSTR_COPY_MEM:
+            ejecutar_copy_mem(instr.operando1, registros, pid);
+            break;
+        default:
+            log_error(logger, "PID: %u - Instruccion desconocida en EXECUTE", pid);
+            break;
+    }
+}
+
+
+// funcion CHECK INTERRUPT: interrupcion -> si es respecto al pid que se esta ejecutando actualmente
+        //funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory 
+        //falta funcion interrupcion_avisar_scheduler()
+
+
+void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_DEVOLVER_CONTEXTO; 
+    
+    agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t)); // pid
+    agregar_a_paquete(p, contexto->registros, sizeof(t_registros)); // registros
+
+    // cantidad de segmentos
+    int cant_segmentos = list_size(contexto->tabla_segmentos);
+    agregar_a_paquete(p, &cant_segmentos, sizeof(int));
+
+    // loop para cada segmento
+    for(int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = list_get(contexto->tabla_segmentos, i);
+        agregar_a_paquete(p, seg, sizeof(t_segmento));
+    }
+
+    enviar_paquete(p, socket_scheduler);
+    eliminar_paquete(p);
+
+    log_info(logger, "PID: %u - Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
+}
+
+void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
+    while(1) {
+        // FETCH
+        char* instruccion = fetch(socket_memory, pid, contexto->registros->PC);
+        if(instruccion == NULL) 
+            break;// corta el ciclo
+
+        // DECODE
+        t_instruccion_decodificada instr = decode(instruccion);
+        free(instruccion);
+
+        // EXECUTE
+        if(es_syscall(instr.tipo)) {
+            syscall_avisar_scheduler(pid, instr, socket_scheduler);
+            devolver_contexto(socket_scheduler, contexto);
+            destruir_instruccion(&instr);
+            break; // corta el ciclo y espera nuevo PID del KS
+        } else {
+            uint32_t pc_antes_ejecucion = contexto->registros->PC;
+
+            ejecutar_instruccion(instr, contexto->registros, pid);
+
+            if(contexto->registros->PC == pc_antes_ejecucion) // si JNZ no se ejecuto no modifico el valor del PC
+                contexto->registros->PC++; // solo suma si no fue syscall ni JNZ 
+        }
+
+        destruir_instruccion(&instr);
+
+        // CHECK INTERRUPT algo asi?
+        if(hay_interrupcion && pid_interrumpido == pid) {
+            hay_interrupcion = 0;
+            devolver_contexto(socket_scheduler, contexto); 
+            interrupcion_avisar_scheduler(socket_scheduler, pid); //falta hacer, avisar al scheduler motivo de interrupcion
+            break; // corta el ciclo, espera nuevo PID
+        }
+    }
+}

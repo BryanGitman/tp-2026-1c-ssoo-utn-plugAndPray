@@ -68,7 +68,7 @@ void *planificador_corto_plazo(void* config) {
         }
         case ALGORITMO_CMN: {
             break;
-        }
+        }*/
         default:
             log_warning(logger, "Algoritmo invalido"); 
     }

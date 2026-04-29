@@ -19,8 +19,21 @@ static void uso(const char* prog){
 }
 
 static int correr = 1;
+static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+static int ya_cerrado = 0;
+
 void cerrar_servidor()
 {
+    pthread_mutex_lock(&mutex_cerrar);
+    if (ya_cerrado) {
+        pthread_mutex_unlock(&mutex_cerrar);
+        return;
+    }
+    ya_cerrado = 1;
+    pthread_mutex_unlock(&mutex_cerrar);
+
+    correr = 0; 
+    
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
@@ -37,12 +50,21 @@ void cerrar_servidor()
         listaIOs = NULL;
     }
 
-    log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
+    if (cfg) {
+        config_destroy(cfg);
+        cfg = NULL;
+    }
 
-    // --- Destruir logs ---
-    config_destroy(cfg);
-    if (logger)
+    liberar_colas();
+
+    //hay que alamcenar primero el log antes de destruirlo
+    //y el logger se destruye a lo ultimo siempre para que nada mas loguee
+    if (logger) {
+        log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
         log_destroy(logger);
+        logger = NULL;
+    }
+
 }
 
 void sigint(int signum) {
@@ -181,8 +203,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t id_cpu;
-            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
 
             t_cpu *cpu = malloc(sizeof(t_cpu));
             cpu->socket = sock;
@@ -230,7 +253,7 @@ void *atender_cliente(void *arg)
 
         if (esCPU) {
             switch(op) {
-                case OP_DEVOLVER_PCB: {
+                case OP_DEVOLVER_CONTEXTO: {
                     // recibo el pcb q se estaba ejecutanding
                 t_list* campos = recibir_paquete(sock);
                 uint32_t pid = *(uint32_t*) list_get(campos, 0);
@@ -240,24 +263,52 @@ void *atender_cliente(void *arg)
                 }
                 list_destroy_and_destroy_elements(campos, free);
                 break;
-            }
-                case OP_INIT_PROC: {
-                t_list* campos = recibir_paquete(sock);
-                if (!campos || list_size(campos) < 2) {
-                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                }
+                case OP_SYSCALL_CPU: {
+                    // recibo la syscall que se estaba ejecutando
+                    t_list* campos = recibir_paquete(sock);
+                    uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                    tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
+
+                    log_info(logger, "PID: %u - Syscall recibida: %d", pid, tipo_syscall);
+
+                    int cod_op_contexto = recibir_operacion(sock);
+                    if (cod_op_contexto != OP_DEVOLVER_CONTEXTO) {
+                        log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
+                        list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
+                    t_list* campos_contexto = recibir_paquete(sock);
+                    
+
+                    // falta agregar a la cola de syscalls para que el planificador las atienda
+                    // push_cola_mutex(cola_syscalls, syscall); // falta crear esta cola y definir bien la estructura de syscall
+                    switch (tipo_syscall)
+                    {
+                        case INSTR_INIT_PROC: {
+                            if (list_size(campos) < 4) {
+                                if (campos) list_destroy_and_destroy_elements(campos, free);
+                                break;
+                            }
+                            char* path = (char*) list_get(campos, 2); // ya es string, no desreferenciar
+                            uint32_t prioridad = *(uint32_t*)list_get(campos, 3);
+
+                            crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
+
+                            list_destroy_and_destroy_elements(campos, free);
+                            break;
+                        }
+                        
+                        default:
+                            break;
+                    }
+
+                    list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-
-                char* path = (char*) list_get(campos, 0); // ya es string, no desreferenciar
-                uint32_t prioridad = *(uint32_t*)list_get(campos, 1);
-
-                crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
-            default: 
-                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+            
+                default: 
+                    log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
             }
         }
     }
@@ -297,12 +348,12 @@ int main(int argc, char** argv){
     int op = OP_HELLO_SCHEDULER;
     send(socket_memory, &op, sizeof(op), 0);
 
+    listaCPUsConectados = list_create();
+    listaIOs= list_create();
+
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
     pthread_detach(hilo_cliente);
-
-    listaCPUsConectados = list_create();
-    listaIOs= list_create();
 
     log_info(logger, "Iniciando servidor Kernel Scheduler...");
     

@@ -2,9 +2,10 @@
 #include <pthread.h>
 #include <signal.h>
 #include <string.h>
+#include <commons/string.h>
 
 #include <utils/estructuras.h>
-#include <kernel_memory_estructuras.h>
+#include <kernel_memory_fc.h>
 
 int fd_servidor;
 t_config *cfg = NULL;
@@ -13,8 +14,25 @@ uint32_t size_block_swap = NULL;
 int socket_scheduler = 0;
 int socket_swap = 0;
 
-void cerrar_servidor(){
-       if (fd_servidor > 0) {
+static int correr = 1;
+static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+static int ya_cerrado = 0;
+
+static char* scripts_basepath = NULL;
+
+void cerrar_servidor()
+{
+    pthread_mutex_lock(&mutex_cerrar);
+    if (ya_cerrado) {
+        pthread_mutex_unlock(&mutex_cerrar);
+        return;
+    }
+    ya_cerrado = 1;
+    pthread_mutex_unlock(&mutex_cerrar);
+
+    correr = 0; 
+    
+    if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
         fd_servidor = -1;
@@ -29,11 +47,20 @@ void cerrar_servidor(){
         list_destroy_and_destroy_elements(listaSticks, destruir_stick);
         listaSticks = NULL;
     }
+    if (listaContextos){
+        list_destroy_and_destroy_elements(listaContextos, eliminar_contexto);
+        listaContextos =NULL;
+    }
+    if (listaPathsXPID){
+        list_destroy_and_destroy_elements(listaPathsXPID, destruir_proceso);
+        listaPathsXPID =NULL;
+    }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
     log_info(logger, "KERNEL MEMORY cerrado correctamente.");
 
+    free(scripts_basepath);
     config_destroy(cfg);
     if (logger)
         log_destroy(logger);
@@ -42,7 +69,6 @@ void cerrar_servidor(){
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
 }
-static int correr = 1;
 
 void sigint(int signum) {
     log_info(logger, "Cerrando KERNEL MEMORY por SIGINT...");
@@ -98,8 +124,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t id_cpu;
-            recv(sock, &id_cpu, sizeof(id_cpu), MSG_WAITALL);
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
 
             t_cpu *cpu = malloc(sizeof(t_cpu));
             cpu->socket = sock;
@@ -207,6 +234,109 @@ void *atender_cliente(void *arg)
             close(sock);
             break;
         }
+        if(esCPU)
+        {
+            switch (op)
+            {
+            case OP_PEDIR_CONTEXTO:
+            {
+                //recibe el PID ((pero también el path de un archivo de instrucciones? -->NO, scheduler lo manda!!))
+                uint32_t pid;
+                recv(sock, &pid, sizeof(pid), MSG_WAITALL);
+
+                //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
+                t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);
+                if (!unContexto) {
+                    unContexto = crear_contexto_inicializado(pid);
+                }
+                //y envía el contexto de ejecución
+                enviar_contexto(unContexto,sock);
+
+                break;
+            }
+            case OP_FETCH:
+            {
+                //desempaquetar pid y pc
+                t_list* valores = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                uint32_t pc = *(uint32_t*) list_get(valores, 1);
+                list_destroy_and_destroy_elements(valores, free);
+
+                //buscar instrucción de acuerdo al pid y pc
+                char* linea = buscar_instruccion_por_pid(pid, pc);
+                if (!linea) {
+                    log_error(logger, "No se encontró línea %u para PID %u", pc, pid);
+                    break;
+                }
+
+                //y finalmente enviar instrucción a cpu :)
+                t_paquete* p = crear_paquete();
+                p->codigo_operacion = OP_ENVIAR_INSTRUCCION;
+                agregar_a_paquete(p, linea, strlen(linea) + 1);
+                enviar_paquete(p, sock);
+                eliminar_paquete(p);
+
+                log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
+                
+                free(linea);
+                break;
+            }
+            
+            default:{
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                //shutdown(sock, SHUT_RDWR);
+                //close(sock);
+                //return NULL;
+                }
+            }
+        }
+        if(esScheduler)
+        {
+            switch (op)
+            {
+            case OP_ENVIAR_PROCESO_NUEVO:
+            {
+                //recibe el PID y el path del archivo de instrucciones
+                t_list* valores = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                char* path_instrucciones = (char*) list_get(valores, 1);
+
+                //lo agrego a la lista de paths por PID
+                t_proceso *proceso = malloc(sizeof(t_proceso));
+                proceso->pid = pid;
+
+                char* path_completo;
+                if (path_instrucciones[0] == '/' || path_instrucciones[0] == '\\') {
+                    path_completo = strdup(path_instrucciones);
+                } else {
+                    if (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) {
+                        path_completo = string_from_format("%s%s", scripts_basepath, path_instrucciones);
+                    } else {
+                        path_completo = string_from_format("%s/%s", scripts_basepath, path_instrucciones);
+                    }
+                }
+                proceso->path_instrucciones = path_completo;
+
+                proceso->instrucciones = cargar_instrucciones(path_completo);
+
+                pthread_mutex_lock(&mutexListaPathsXPID);
+                list_add(listaPathsXPID, proceso);
+                pthread_mutex_unlock(&mutexListaPathsXPID);
+
+                list_destroy_and_destroy_elements(valores, free);
+
+                log_info(logger, "## PID: %u - Proceso Creado", pid);
+                break;
+            }
+            
+            default:{
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                //shutdown(sock, SHUT_RDWR);
+                //close(sock);
+                //return NULL;
+                }
+            }
+        }
         //a continuación van los if(es..) y los switch de las operaciones
     }
 
@@ -229,6 +359,8 @@ int main(int argc, char* argv[]) {
     //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
     listaCPUsConectados = list_create();
     listaSticks = list_create();
+    listaContextos = list_create();
+    listaPathsXPID = list_create();
 
     log_info(logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
@@ -241,6 +373,8 @@ int main(int argc, char* argv[]) {
 
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
+
+    scripts_basepath = strdup(config_get_string_value(cfg, "SCRIPTS_BASEPATH"));
 
     while (correr) {
         int socket_cliente = esperar_cliente(fd_servidor);
