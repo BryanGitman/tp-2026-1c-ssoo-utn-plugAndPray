@@ -1,5 +1,5 @@
-#ifndef KERNEL_SCHEDULER_PLANIFICACION_H_
-#define KERNEL_SCHEDULER_PLANIFICACION_H_
+#ifndef KERNEL_SCHEDULER_DESCONEXION_H_
+#define KERNEL_SCHEDULER_DESCONEXION_H_
 
 #include "utils/estructuras.h"
 extern t_list *listaCPUsConectados;

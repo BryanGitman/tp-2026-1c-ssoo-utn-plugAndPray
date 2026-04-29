@@ -1,3 +1,6 @@
+#ifndef KERNEL_SCHEDULER_PLANIFICACION_H_
+#define KERNEL_SCHEDULER_PLANIFICACION_H_
+
 #include "utils/estructuras.h"
 #include <signal.h>
 #include <commons/config.h>
@@ -80,3 +83,5 @@ void finalizar_proceso(t_pcb* pcb, int socket);
 const char* estado_a_string(estado e);
 void planificar_por_rr();
 void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms);
+
+#endif //KERNEL_SCHEDULER_PLANIFICACION_H_

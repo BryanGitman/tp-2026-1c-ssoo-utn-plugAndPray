@@ -131,6 +131,7 @@ void *atender_cliente(void *arg)
             t_cpu *cpu = malloc(sizeof(t_cpu));
             cpu->socket = sock;
             cpu->id = id_cpu;
+            cpu->estaOcupada = false;
 
             pthread_mutex_lock(&mutexCPUsConectados);
             list_add(listaCPUsConectados, cpu);
