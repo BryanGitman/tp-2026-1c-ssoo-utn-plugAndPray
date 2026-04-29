@@ -55,6 +55,12 @@ void cerrar_servidor()
         fd_servidor = -1;
     }
 
+    if (socket_memory > 0) {
+        shutdown(socket_memory, SHUT_RDWR);
+        close(socket_memory);
+        socket_memory = -1;
+    }
+
     if (listaCPUsConectados) {
         list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
         listaCPUsConectados = NULL;
@@ -101,9 +107,11 @@ void *atender_servidor(void *arg)
     while(1) {
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
-            log_error(logger, "Conexión cerrada por el Kernel Memory");
-            cerrar_servidor();
-            exit(EXIT_FAILURE);
+            if(correr) {
+                log_error(logger, "Conexión cerrada por el Kernel Memory");
+                cerrar_servidor();
+                exit(EXIT_FAILURE);
+            }
             break;
         }
 
@@ -116,19 +124,16 @@ void *atender_servidor(void *arg)
                     break;
                 }
 
+                char* mensaje = list_get(campos, 0);  // string que mandó el Memory
+                log_info(logger, "## Lectura realizada: %s", mensaje);
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
             case OP_ATENDER_CORRUPCION: {
                 manejar_bsod(sock);
                 cerrar_servidor();
                 break;
             }
-                char* mensaje = list_get(campos, 0);  // string que mandó el Memory
-
-                log_info(logger, "## Lectura realizada: %s", mensaje);
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
-
             default:
                 log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;
@@ -291,11 +296,9 @@ void *atender_cliente(void *arg)
                     int cod_op_contexto = recibir_operacion(sock);
                     if (cod_op_contexto != OP_DEVOLVER_CONTEXTO) {
                         log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
-                        list_destroy_and_destroy_elements(campos, free);
                         break;
                     }
                     t_list* campos_contexto = recibir_paquete(sock);
-                    
 
                     // falta agregar a la cola de syscalls para que el planificador las atienda
                     // push_cola_mutex(cola_syscalls, syscall); // falta crear esta cola y definir bien la estructura de syscall
@@ -303,7 +306,6 @@ void *atender_cliente(void *arg)
                     {
                         case INSTR_INIT_PROC: {
                             if (list_size(campos) < 4) {
-                                if (campos) list_destroy_and_destroy_elements(campos, free);
                                 break;
                             }
                             char* path = (char*) list_get(campos, 2); // ya es string, no desreferenciar
@@ -311,7 +313,6 @@ void *atender_cliente(void *arg)
 
                             crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
 
-                            list_destroy_and_destroy_elements(campos, free);
                             break;
                         }     
 
@@ -323,7 +324,6 @@ void *atender_cliente(void *arg)
                             t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN); 
                             if (io == NULL) {
                                 log_error(logger, "No hay IO de tipo STDIN conectada");
-                                list_destroy_and_destroy_elements(campos, free);
                                 break;
                             }
 
@@ -340,7 +340,6 @@ void *atender_cliente(void *arg)
 
                             //aca viene lo de mover este proceso al estado block
 
-                            list_destroy_and_destroy_elements(campos, free);
                             break;
 
                         }
@@ -357,7 +356,6 @@ void *atender_cliente(void *arg)
                             t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT); 
                             if (io == NULL) {
                                 log_error(logger, "No hay IO de tipo STDOUT conectada");
-                                list_destroy_and_destroy_elements(campos, free);
                                 break;
                             }
                             
@@ -372,7 +370,6 @@ void *atender_cliente(void *arg)
                             //mover proceso a block
 
                             //vamos a tener que hacer un list destroy para el paquete q recibimos de KM
-                            list_destroy_and_destroy_elements(campos, free);
                             break;
 
                         }
@@ -383,7 +380,6 @@ void *atender_cliente(void *arg)
                             t_io* io = buscar_io_por_tipo(OP_TIPO_SLEEP); 
                             if (io == NULL) {
                                 log_error(logger, "No hay IO de tipo SLEEP conectada");
-                                list_destroy_and_destroy_elements(campos, free);
                                 break;
                             }
 
@@ -396,7 +392,6 @@ void *atender_cliente(void *arg)
 
                             //aca viene lo de mover el proceso al estado block
 
-                            list_destroy_and_destroy_elements(campos, free);
                             break;
 
                         }
@@ -407,6 +402,7 @@ void *atender_cliente(void *arg)
                     }
 
                     list_destroy_and_destroy_elements(campos, free);
+                    list_destroy_and_destroy_elements(campos_contexto, free);
                     break;
                 }
             

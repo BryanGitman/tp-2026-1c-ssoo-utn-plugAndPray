@@ -84,10 +84,12 @@ void *atender_servidor(void *arg)
     while(1) {
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
-            log_error(logger, "Conexión cerrada por el Kernel Memory");
-            cerrar_servidor();
-            exit(EXIT_FAILURE);
-            break;
+            if(correr){
+                log_error(logger, "Conexión cerrada por el Kernel Memory");
+                cerrar_servidor();
+                exit(EXIT_FAILURE);
+            }
+            break; 
         }
 
         switch(op) {

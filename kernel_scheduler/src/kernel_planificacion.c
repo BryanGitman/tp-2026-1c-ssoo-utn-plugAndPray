@@ -215,14 +215,21 @@ void destruir_cola_mutex(t_cola_mutex* cola) {
     free(cola);
 }
 
+void destruir_cola_mutex_sin_elementos(t_cola_mutex* cola) {
+    if (!cola) return;
+    queue_destroy(cola->cola);
+    pthread_mutex_destroy(&cola->mutex);
+    free(cola);
+}
+
 void liberar_colas() {
     destruir_cola_mutex(cola_new);
     destruir_cola_mutex(cola_ready);
     destruir_cola_mutex(cola_execute);
-    destruir_cola_mutex(cola_cpus_libres);
+    destruir_cola_mutex_sin_elementos(cola_cpus_libres);
     destruir_cola_mutex(cola_exit);
 
-    cola_new = cola_ready = cola_execute = cola_cpus_libres = NULL;
+    cola_new = cola_ready = cola_execute = cola_cpus_libres = cola_exit = NULL;
 }
 
 void manejar_bsod(int socket) {
