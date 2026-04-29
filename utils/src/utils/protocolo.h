@@ -58,35 +58,5 @@ enum op_code {
     OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
 };
 
-// Códigos de operación para los mensajes entre procesos
-//INSTRUCCIONES
-#define OP_CREATE           100
-#define OP_TRUNCATE         102
-#define OP_WRITE            103
-#define OP_READ             104
-#define OP_TAG              105
-#define OP_COMMIT           106
-#define OP_FLUSH            107
-#define OP_DELETE           108
-#define OP_END              109
-
-// Respuestas
-#define OP_RESP_OK          100
-#define OP_RESP_ERROR       101
-
-//planificacion master
-#define OP_DESALOJAR_QUERY  301   // Master a Worker
-#define OP_QUERY_DESALOJADA 302   // Worker a Master devuelve PC y qid desalojado
-#define OP_REANUDAR_QUERY   303   // Master a Worker para reanudar desde PC
-#define OP_QUERY_DESCONECTADA 304 // Master a Worker notifica que el Query Control se desconectó
-#define OP_ESTADO_PAUSADO 305
-
-
-#define OP_RESP_READ_OK   1020
-#define OP_RESP_READ_ERR  1021
-#define OP_FIN_QUERY  500
-
-
-
 
 #endif

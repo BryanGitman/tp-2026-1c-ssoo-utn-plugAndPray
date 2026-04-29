@@ -425,12 +425,12 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
 
         destruir_instruccion(&instr);
 
-        // CHECK INTERRUPT algo asi?
+        /* CHECK INTERRUPT algo asi?
         if(hay_interrupcion && pid_interrumpido == pid) {
             hay_interrupcion = 0;
             devolver_contexto(socket_scheduler, contexto); 
             interrupcion_avisar_scheduler(socket_scheduler, pid); //falta hacer, avisar al scheduler motivo de interrupcion
             break; // corta el ciclo, espera nuevo PID
-        }
+        }*/
     }
 }
