@@ -150,7 +150,7 @@ void *atender_scheduler(void *arg)
             }
             
             default:
-                log_warning(logger, "Operación desconocida: %d", cod_op);
+                log_warning(logger, "Operación desconocida: %d, en atender Kernel Scheduler", cod_op);
                 break;
         }
     }
@@ -176,7 +176,7 @@ void *atender_memorystick(void *arg)
             //cases para operaciones 
             
             default:
-                log_warning(logger, "Operación desconocida: %d", cod_op);
+                log_warning(logger, "Operación desconocida: %d, en atender Memory Stick", cod_op);
                 break;
         }
     }
@@ -225,7 +225,7 @@ void *atender_memory(void *arg)
                 break;
 
             default:
-                log_warning(logger, "Operación desconocida: %d", cod_op);
+                log_warning(logger, "Operación desconocida: %d, en atender Kernel Memory", cod_op);
                 break;
         }
     }
