@@ -24,7 +24,8 @@ typedef struct io t_io;
 
 struct cpu {
     int socket;       
-    uint32_t id;       
+    uint32_t id;  
+    bool estaOcupada;
 };
 typedef struct cpu t_cpu;
 
@@ -63,6 +64,30 @@ struct contexto_ejecucion {
     t_list* tabla_segmentos;
 };
 typedef struct contexto_ejecucion t_contexto_ejecucion;
+
+typedef enum {
+    INSTR_NOOP,
+    INSTR_SET,
+    INSTR_MOV_IN,
+    INSTR_MOV_OUT,
+    INSTR_SUM,
+    INSTR_SUB,
+    INSTR_JNZ,
+    INSTR_COPY_MEM,
+    
+// Syscalls
+    INSTR_MUTEX_CREATE,
+    INSTR_MUTEX_LOCK,
+    INSTR_MUTEX_UNLOCK,
+    INSTR_MEM_ALLOC,
+    INSTR_MEM_FREE,
+    INSTR_SLEEP,
+    INSTR_STDOUT,
+    INSTR_STDIN,
+    INSTR_INIT_PROC,
+    INSTR_EXIT,
+    INSTR_DESCONOCIDA
+} tipo_instruccion;
 
 
 #endif

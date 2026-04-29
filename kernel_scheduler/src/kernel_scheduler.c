@@ -12,6 +12,7 @@
 t_config *cfg = NULL;
 
 int fd_servidor;
+int socket_memory = 0;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
@@ -100,6 +101,11 @@ void *atender_servidor(void *arg)
                     break;
                 }
 
+            case OP_ATENDER_CORRUPCION: {
+                manejar_bsod(sock);
+                cerrar_servidor();
+                break;
+            }
                 char* mensaje = list_get(campos, 0);  // string que mandó el Memory
 
                 log_info(logger, "## Lectura realizada: %s", mensaje);
@@ -244,8 +250,68 @@ void *atender_cliente(void *arg)
             close(sock);
             break;
         }
-    }
 
+        if (esCPU) {
+            switch(op) {
+                case OP_DEVOLVER_CONTEXTO: {
+                    // recibo el pcb q se estaba ejecutanding
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                
+                if (bsod_activo) {
+                    sem_post(&sem_cpus_terminadas); // aviso q la cpu termino :D
+                }
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+                }
+                case OP_SYSCALL_CPU: {
+                    // recibo la syscall que se estaba ejecutando
+                    t_list* campos = recibir_paquete(sock);
+                    uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                    tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
+
+                    log_info(logger, "PID: %u - Syscall recibida: %d", pid, tipo_syscall);
+
+                    int cod_op_contexto = recibir_operacion(sock);
+                    if (cod_op_contexto != OP_DEVOLVER_CONTEXTO) {
+                        log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
+                        list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
+                    t_list* campos_contexto = recibir_paquete(sock);
+                    
+
+                    // falta agregar a la cola de syscalls para que el planificador las atienda
+                    // push_cola_mutex(cola_syscalls, syscall); // falta crear esta cola y definir bien la estructura de syscall
+                    switch (tipo_syscall)
+                    {
+                        case INSTR_INIT_PROC: {
+                            if (list_size(campos) < 4) {
+                                if (campos) list_destroy_and_destroy_elements(campos, free);
+                                break;
+                            }
+                            char* path = (char*) list_get(campos, 2); // ya es string, no desreferenciar
+                            uint32_t prioridad = *(uint32_t*)list_get(campos, 3);
+
+                            crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
+
+                            list_destroy_and_destroy_elements(campos, free);
+                            break;
+                        }
+                        
+                        default:
+                            break;
+                    }
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+            
+                default: 
+                    log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+            }
+        }
+    }
     return NULL;
 }
 
@@ -269,7 +335,7 @@ int main(int argc, char** argv){
     logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
 
     //conexion con Memory
-    int socket_memory = crear_conexion(ip_memory, puerto_memory);
+    socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
         log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
@@ -302,8 +368,6 @@ int main(int argc, char** argv){
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
-    iniciarSemaforos();
-
     planificar(ruta_cfg, path_proceso0);
 
     while (correr) {
@@ -320,6 +384,5 @@ int main(int argc, char** argv){
     }
 
     cerrar_servidor();
-    
     return EXIT_SUCCESS;
 }

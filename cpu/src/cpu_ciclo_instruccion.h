@@ -7,52 +7,13 @@
 #include <utils/hello.h>
 #include <utils/protocolo.h>
 
-#include <cpu_registros.h>
-
-typedef enum {
-    INSTR_NOOP,
-    INSTR_SET,
-    INSTR_MOV_IN,
-    INSTR_MOV_OUT,
-    INSTR_SUM,
-    INSTR_SUB,
-    INSTR_JNZ,
-    INSTR_COPY_MEM,
-    
-// Syscalls
-    INSTR_MUTEX_CREATE,
-    INSTR_MUTEX_LOCK,
-    INSTR_MUTEX_UNLOCK,
-    INSTR_MEM_ALLOC,
-    INSTR_MEM_FREE,
-    INSTR_SLEEP,
-    INSTR_STDOUT,
-    INSTR_STDIN,
-    INSTR_INIT_PROC,
-    INSTR_EXIT,
-    INSTR_DESCONOCIDA
-} tipo_instruccion;
+#include <utils/estructuras.h>
 
 typedef struct {
     tipo_instruccion tipo;
     char* operando1;
     char* operando2;
 } t_instruccion_decodificada;
-
-// ya definido en utils en otra rama pero todavia no hicimos merge ------
-struct segmento {
-    uint32_t id;
-    uint32_t base;
-    uint32_t limite;
-};
-typedef struct segmento t_segmento;
-
-struct contexto_ejecucion {
-    uint32_t pid;
-    t_registros* registros;
-    t_list* tabla_segmentos;
-};
-typedef struct contexto_ejecucion t_contexto_ejecucion; //-------
 
 // FETCH
 char* fetch(int socket_memory, uint32_t pid, uint32_t pc);
