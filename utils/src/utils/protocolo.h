@@ -31,8 +31,8 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_ENVIAR_PID = 2002, // SChdeuler -> CPU: envia PID
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
-    OP_DEVOLVER_CONTEXTO = 2004, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
-    OP_SYSCALL_CPU = 2005, // CPU -> Kernel SCheduler: instruccion syscall
+    OP_SYSCALL_CPU = 2004, // cpu -> scheduler: cpu le manda la instruccion del proceso a scheduler
+    OP_DEVOLVER_CONTEXTO = 2005, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
     OP_INTERRUPCION = 2006, // Kernel Scheduler -> CPU
     OP_FETCH = 2007, // CPU -> Kernel Memory: pide siguiente instruccion
 
@@ -44,7 +44,10 @@ enum op_code {
 
     // Scheduler
     OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
-    OP_ENVIAR_PROCESO_NUEVO = 5002, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones
+    OP_BSOD = 5002, // Scheduler -> scheduler le envia a cpu que desaloje todas las cpus
+    OP_FINALIZAR_PROCESO = 5003, // Scheduler -> Memory => scheduler le envia la notif a memory para que finalice el proceso
+    OP_INTERRUPT =  5004, // Scheduler -> Cpu => scheduler le envia la interrupcion a CPU
+    OP_ENVIAR_PROCESO_NUEVO = 5005, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones del proceso nuevo :D
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
@@ -52,6 +55,7 @@ enum op_code {
     // Memory
     OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
     OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
+    OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
 };
 
 

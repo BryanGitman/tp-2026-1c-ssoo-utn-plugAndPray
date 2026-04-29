@@ -9,7 +9,7 @@
 #include <pthread.h>
 #include <unistd.h>
 
-#include <cpu_registros.h> // t_registros
+#include <utils/estructuras.h> // t_registros
 #include <cpu_ciclo_instruccion.h> // fetch, destruir_instruccion, decode, syscall_avisar_scheduler, es_syscall,(funcion para ejecutar cada instruccion) , ejecutar_instruccion, execute 
 
 

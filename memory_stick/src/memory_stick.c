@@ -6,6 +6,9 @@
 #include <utils/protocolo.h>
 #include <stdint.h>
 
+#include <utils/estructuras.h> // t_registros
+#include <memory_stick_fc.h> // buscar_cpu_por_socket, manejar_desconexion_cpu, destruir_cpu
+
 int fd_servidor;
 t_config* cfg = NULL;
 void* memoria = NULL;
@@ -35,6 +38,11 @@ void cerrar_servidor()
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
         fd_servidor = -1;
+    }
+
+    if (listaCPUsConectados) {
+        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
+        listaCPUsConectados = NULL;
     }
 
     if (memoria) {
@@ -136,6 +144,15 @@ void *atender_cliente(void *arg)
             t_list* valores = recibir_paquete(sock);
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);
+            
+            t_cpu* cpu = malloc(sizeof(t_cpu));
+            cpu->socket = sock;
+            cpu->id = id_cpu;
+            cpu->estaOcupada = false;
+
+            pthread_mutex_lock(&mutexCPUsConectados);
+            list_add(listaCPUsConectados, cpu);
+            pthread_mutex_unlock(&mutexCPUsConectados);
 
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
@@ -155,11 +172,7 @@ void *atender_cliente(void *arg)
 
         if (op <= 0) {
             log_info(logger, "Cliente desconectado (sock=%d)", sock);
-
-            log_info(logger, 
-                 "## Se desconecta el CPU %d",
-                 id_cpu);
-
+            manejar_desconexion_cpu(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
@@ -218,6 +231,8 @@ int main(int argc, char** argv){
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
     pthread_detach(hilo_cliente);
+
+    listaCPUsConectados = list_create();
 
     log_info(logger, "Iniciando servidor Memory Stick...");
     
