@@ -27,6 +27,9 @@ void inicializar_planificacion(const char* path_proceso0) { // creamos el proces
     pcb0->prioridadOriginal = 0;
     pcb0->prioridadActual   = pcb0->prioridadOriginal; // no sabemos como manejar prioridades actualmente :'v
     pcb0->estadoActual = ESTADO_NEW;
+    pcb0->sem_cancelado = (sem_t) {0}; // se inicializa cuando se envía a CPU, porque el timer le pertenece a ese proceso
+
+    enviar_path_proceso_a_memoria(path_proceso0, pcb0->id);
 
     push_cola_mutex(cola_new,pcb0);
     sem_post(&sem_hayNew); 
@@ -160,7 +163,9 @@ void enviar_a_cpu(t_pcb* pcb) {
 void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
     log_info(logger, "## (%d) Pasa del estado %s al estado %s",proceso->id, estado_a_string(proceso->estadoActual), 
         estado_a_string(cola_destino->tipo_estado));
+
     proceso->estadoActual = cola_destino->tipo_estado;
+    
     push_cola_mutex(cola_destino, proceso);
 }
 
@@ -342,4 +347,13 @@ void planificar(const char* ruta_config, const char* path_proceso) {
 
     pthread_detach(hilo_plp);
     pthread_detach(hilo_pcp);
+}
+
+void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso) {
+    t_paquete* paquete = crear_paquete();
+    paquete->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
+    agregar_a_paquete(paquete, &id_proceso, sizeof(uint32_t));
+    agregar_a_paquete(paquete, (void*) path, strlen(path) + 1);
+    enviar_paquete(paquete, socket_memory);
+    eliminar_paquete(paquete);
 }
