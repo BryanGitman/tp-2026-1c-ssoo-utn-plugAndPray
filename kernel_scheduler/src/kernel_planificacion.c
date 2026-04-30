@@ -140,7 +140,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms) {
     args->quantum_ms = quantum_ms;
 
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_ENVIAR_PCB;
+    p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
     enviar_paquete(p, cpu->socket);
     eliminar_paquete(p);
@@ -155,7 +155,7 @@ void enviar_a_cpu(t_pcb* pcb) {
     if (!cpu) return;
 
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_ENVIAR_PCB;
+    p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
     enviar_paquete(p, cpu->socket);
     eliminar_paquete(p);

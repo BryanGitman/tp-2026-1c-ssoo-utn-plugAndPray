@@ -32,8 +32,8 @@ void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
 // funcion Scheduler manda el PID 
 int recibir_pid(int socket_scheduler) {
     int cod_op = recibir_operacion(socket_scheduler);
-    if (cod_op != OP_ENVIAR_PCB) {
-        log_error(logger, "Error: se recibio %d, se esperaba recibir OP_ENVIAR_PCB", cod_op);
+    if (cod_op != OP_ENVIAR_PID) {
+        log_error(logger, "Error: se recibio %d, se esperaba recibir OP_ENVIAR_PID", cod_op);
         return -1;
     }
 
