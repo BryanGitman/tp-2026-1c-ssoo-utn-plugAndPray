@@ -14,11 +14,12 @@ t_cola_mutex* cola_cpus_libres;
 t_cola_mutex* cola_exit;
 
 
+
 volatile int bsod_activo = 0;
 pthread_mutex_t mutex_bsod = PTHREAD_MUTEX_INITIALIZER;
 sem_t sem_cpus_terminadas;
 
-void inicializar_planificacion(const char* path_proceso0) { // creamos el proceso 0
+void inicializar_planificacion(const char* path_proceso0, int socket_memory) { // creamos el proceso 0
 
     inicializar_colas();
     iniciarSemaforos();
@@ -29,7 +30,7 @@ void inicializar_planificacion(const char* path_proceso0) { // creamos el proces
     pcb0->estadoActual = ESTADO_NEW;
     pcb0->sem_cancelado = (sem_t) {0}; // se inicializa cuando se envía a CPU, porque el timer le pertenece a ese proceso
 
-    enviar_path_proceso_a_memoria(path_proceso0, pcb0->id);
+    enviar_path_proceso_a_memoria(path_proceso0, pcb0->id, socket_memory);
 
     push_cola_mutex(cola_new,pcb0);
     sem_post(&sem_hayNew); 
@@ -333,12 +334,12 @@ const char* estado_a_string(estado e) {
     }
 }
 
-void planificar(const char* ruta_config, const char* path_proceso) {
+void planificar(const char* ruta_config, const char* path_proceso, int socket_memory) {
 
     t_config* config = config_create((char*)ruta_config);
     if(!config){ fprintf(stderr, "No pude abrir %s\n", ruta_config); exit(EXIT_FAILURE); }
 
-    inicializar_planificacion(path_proceso); // se agrega el proceso inicial (0) a la cola new
+    inicializar_planificacion(path_proceso,socket_memory); // se agrega el proceso inicial (0) a la cola new
 
     pthread_t hilo_plp, hilo_pcp;
 
@@ -349,11 +350,12 @@ void planificar(const char* ruta_config, const char* path_proceso) {
     pthread_detach(hilo_pcp);
 }
 
-void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso) {
+void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory) {
+    log_debug(logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);  // ← agregar
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
     agregar_a_paquete(paquete, &id_proceso, sizeof(uint32_t));
-    agregar_a_paquete(paquete, (void*) path, strlen(path) + 1);
+    agregar_a_paquete(paquete, path, strlen(path) + 1);
     enviar_paquete(paquete, socket_memory);
     eliminar_paquete(paquete);
 }

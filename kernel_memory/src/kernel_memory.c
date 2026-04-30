@@ -229,8 +229,10 @@ void *atender_cliente(void *arg)
                 manejar_desconexion_stick(sock);
             } else if (esCPU) {
                 manejar_desconexion_cpu(sock);
+            } else if (esScheduler) {
+                socket_scheduler = 0;  // ← resetear para permitir reconexión
+                log_warning(logger, "Kernel Scheduler desconectado");
             }
-
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;

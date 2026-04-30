@@ -62,10 +62,10 @@ sem_t sem_timer;
 t_cola_mutex* cola_cpus_libres;
 t_cola_mutex* cola_exit; */
 
-void inicializar_planificacion(const char* path_proceso0);
+void inicializar_planificacion(const char* path_proceso0, int socket_memory);
 void *planificador_largo_plazo(void* arg);
 void *planificador_corto_plazo(void* config);
-void planificar(const char* config, const char* path_proceso);
+void planificar(const char* config, const char* path_proceso, int socket_memory);
 t_cola_mutex* inicializar_cola_mutex();
 void push_cola_mutex(t_cola_mutex* cola_mutex , void* info);
 void* pop_cola_mutex(t_cola_mutex* cola_mutex);
@@ -83,5 +83,6 @@ void finalizar_proceso(t_pcb* pcb, int socket);
 const char* estado_a_string(estado e);
 void planificar_por_rr();
 void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms);
+void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
