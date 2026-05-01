@@ -244,8 +244,11 @@ void *atender_cliente(void *arg)
             case OP_PEDIR_CONTEXTO:
             {
                 //recibe el PID ((pero también el path de un archivo de instrucciones? -->NO, scheduler lo manda!!))
-                uint32_t pid;
-                recv(sock, &pid, sizeof(pid), MSG_WAITALL);
+                /*uint32_t pid;
+                recv(sock, &pid, sizeof(pid), MSG_WAITALL);*/
+                t_list* valores = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                list_destroy_and_destroy_elements(valores, free);
 
                 //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
                 t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);

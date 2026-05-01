@@ -17,6 +17,18 @@ static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <cpu.config> <identificador>\n", prog);
 }
 
+// variables globales necesarias para que los hilos accedan a ip puerto e id
+static char* ip_scheduler;
+static char* puerto_scheduler;
+static char* ip_memory;
+static char* puerto_memory;
+static char* ip_memorystick;
+static char* puerto_memorystick;
+static uint32_t id_cpu;
+static int socket_memory;
+pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
+static int correr = 1;
+
 // Funcion para enviar handshake + id
 void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){ 
     int op_hello_cpu = OP_HELLO_CPU;
@@ -46,6 +58,7 @@ int recibir_pid(int socket_scheduler) {
 
 // funcion pedir contexto(registros, tabla segmentos) al kernel memory
 t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
+    pthread_mutex_lock(&mutex_socket_memory);
     // enviar pedido: OP + PID
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_PEDIR_CONTEXTO;
@@ -91,6 +104,7 @@ t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
     }
 
     free(buffer);
+    pthread_mutex_unlock(&mutex_socket_memory);
 
     log_info(logger, "PID: %u - Contexto recibido (PC=%u)", pid, contexto->registros->PC); // PC inicial
     return contexto;
@@ -104,18 +118,7 @@ void eliminar_contexto(t_contexto_ejecucion* unContexto) {
 }
 
 
-// variables globales necesarias para que los hilos accedan a ip puerto e id
-static char* ip_scheduler;
-static char* puerto_scheduler;
-static char* ip_memory;
-static char* puerto_memory;
-static char* ip_memorystick;
-static char* puerto_memorystick;
-static uint32_t id_cpu;
-static int socket_memory;
-static int correr = 1;
-
-// funciones atender servidores
+// funciones atender servidores --------------------------------------------------
 void *atender_scheduler(void *arg)
 {
     int socket_scheduler = (intptr_t) arg;
@@ -193,7 +196,7 @@ void *atender_memory(void *arg)
  
     // solicitarle contexto de ejecucion al Kernel Memory
     while(1){
-        int cod_op=recibir_operacion(socket_memory); 
+        int cod_op=recibir_operacion(socket_memory);
 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Memory");
@@ -211,7 +214,7 @@ void *atender_memory(void *arg)
 
                 if(socket_memorystick < 0){
                     log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
-                    return EXIT_FAILURE;
+                    return NULL; //EXIT_FAILURE;
                 }
                 log_info(logger, "Conectado a Memory Stick");
 
