@@ -1,6 +1,6 @@
 #ifndef CPU_CICLO_INSTRUCCION_H
 #define CPU_CICLO_INSTRUCCION_H
-
+#include <semaphore.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <commons/log.h>
@@ -8,6 +8,9 @@
 #include <utils/protocolo.h>
 
 #include <utils/estructuras.h>
+
+extern sem_t sem_instruccion_lista;
+extern char* instruccion_compartida;
 
 typedef struct {
     tipo_instruccion tipo;
