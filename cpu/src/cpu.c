@@ -31,11 +31,11 @@ void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
 
 // funcion Scheduler manda el PID 
 int recibir_pid(int socket_scheduler) {
-    int cod_op = recibir_operacion(socket_scheduler);
+    /*int cod_op = recibir_operacion(socket_scheduler);
     if (cod_op != OP_ENVIAR_PID) {
         log_error(logger, "Error: se recibio %d, se esperaba recibir OP_ENVIAR_PID", cod_op);
         return -1;
-    }
+    }*/
 
     t_list* campos = recibir_paquete(socket_scheduler);
     uint32_t pid = *(uint32_t*) list_get(campos, 0);
@@ -136,7 +136,9 @@ void *atender_scheduler(void *arg)
                 uint32_t pid = recibir_pid(socket_scheduler);
                 
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
-
+                if(contexto == NULL) 
+                    break;
+                    
                 ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler);
 
                 eliminar_contexto(contexto);

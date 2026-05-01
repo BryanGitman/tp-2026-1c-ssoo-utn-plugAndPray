@@ -27,6 +27,10 @@ bool es_syscall(tipo_instruccion tipo);
 
 void syscall_avisar_scheduler(uint32_t pid, t_instruccion_decodificada instr, int socket_scheduler);
 
+// funciones 
+uint32_t leer_registro(char* nombre, t_registros* registros);
+void escribir_registro(char* nombre, uint32_t valor, t_registros* registros);
+
 void ejecutar_noop();
 void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
 void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid);
@@ -35,8 +39,10 @@ void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint
 void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
 void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
 void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid);
+
 void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid);
 
-void execute(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid, int socket_scheduler);
+void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto);
+void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler);
 
 #endif
