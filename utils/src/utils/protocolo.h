@@ -48,7 +48,8 @@ enum op_code {
     OP_FINALIZAR_PROCESO = 5003, // Scheduler -> Memory => scheduler le envia la notif a memory para que finalice el proceso
     OP_INTERRUPT =  5004, // Scheduler -> Cpu => scheduler le envia la interrupcion a CPU
     OP_ENVIAR_PROCESO_NUEVO = 5005, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones del proceso nuevo :D
-    
+
+
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
 
@@ -56,6 +57,7 @@ enum op_code {
     OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
     OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
     OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
+    OP_SOLICITAR_DATOS_STDOUT = 7004, // Scheduler -> Memory: solicita los datos para una syscall de STDOUT (bry no lo cambies AHRE deja mi expresividad en paz)
 };
 
 

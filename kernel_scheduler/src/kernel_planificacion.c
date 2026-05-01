@@ -5,14 +5,15 @@
 t_cola_mutex* cola_new;
 t_cola_mutex* cola_ready;
 t_cola_mutex* cola_execute;
+t_cola_mutex* cola_exit;
+t_cola_mutex* cola_block;
 sem_t sem_hayReady;
 sem_t sem_cpusDisponibles;
 sem_t sem_hayNew;
 sem_t sem_hayExit;
 sem_t sem_timer;
 t_cola_mutex* cola_cpus_libres;
-t_cola_mutex* cola_exit;
-
+t_list* colaMutex;
 
 volatile int bsod_activo = 0;
 pthread_mutex_t mutex_bsod = PTHREAD_MUTEX_INITIALIZER;
@@ -165,7 +166,7 @@ void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
         estado_a_string(cola_destino->tipo_estado));
 
     proceso->estadoActual = cola_destino->tipo_estado;
-    
+
     push_cola_mutex(cola_destino, proceso);
 }
 
@@ -235,6 +236,12 @@ void liberar_colas() {
     destruir_cola_mutex(cola_exit);
 
     cola_new = cola_ready = cola_execute = cola_cpus_libres = cola_exit = NULL;
+
+    // Liberar recursos de IO
+    if (io_stdin) {
+        list_destroy_and_destroy_elements(io_stdin, free);
+        io_stdin = NULL;
+    }
 }
 
 void manejar_bsod(int socket) {
@@ -310,8 +317,8 @@ t_cola_mutex* obtener_cola_por_estado(estado estado) {
         case ESTADO_READY:   return cola_ready;
         case ESTADO_EXEC: return cola_execute;
         case ESTADO_EXIT:    return cola_exit;
+        case ESTADO_BLOCK:      return cola_block;
         // cuando implemente los otros enums!!
-        // case ESTADO_BLOCK:      return cola_block;
         // case ESTADO_SUSP_READY: return cola_susp_ready;
         // case ESTADO_SUSP_BLOCK: return cola_susp_block;
         default:
@@ -326,7 +333,7 @@ const char* estado_a_string(estado e) {
         case ESTADO_READY:      return "READY";
         case ESTADO_EXEC:       return "EXEC";
         case ESTADO_EXIT:       return "EXIT";
-        //case ESTADO_BLOCK:      return "BLOCK";
+        case ESTADO_BLOCK:      return "BLOCK";
         //case ESTADO_SUSP_READY: return "SUSP_READY";
         //case ESTADO_SUSP_BLOCK: return "SUSP_BLOCK";
         default:                return "DESCONOCIDO";

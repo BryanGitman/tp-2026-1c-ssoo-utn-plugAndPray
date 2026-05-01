@@ -22,6 +22,11 @@ struct io {
 };
 typedef struct io t_io;
 
+struct ioSTDIN {
+    uint32_t pid;
+    uint32_t tamanio;
+    uint32_t direccion_logica;
+};
 struct cpu {
     int socket;       
     uint32_t id;  
@@ -64,6 +69,13 @@ struct contexto_ejecucion {
     t_list* tabla_segmentos;
 };
 typedef struct contexto_ejecucion t_contexto_ejecucion;
+
+struct mutex {
+    uint32_t id;
+    uint32_t valor;
+    t_list* procesosBloqueados; // lista de PCBs bloqueados por este mutex
+};
+typedef struct mutex t_mutex;
 
 typedef enum {
     INSTR_NOOP,

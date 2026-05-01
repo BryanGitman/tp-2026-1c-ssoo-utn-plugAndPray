@@ -16,6 +16,7 @@ typedef enum {
     ESTADO_READY,
     ESTADO_EXEC,
     ESTADO_EXIT,
+    ESTADO_BLOCK,
 } estado;
 typedef struct {
     uint32_t id;
@@ -46,21 +47,21 @@ typedef struct {
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
 extern t_config* cfg;
+extern int socket_memory;
 extern volatile int bsod_activo;
 extern pthread_mutex_t mutex_bsod;
 extern sem_t sem_cpus_terminadas;
 
 extern t_cola_mutex* cola_new;
+extern t_cola_mutex* cola_exit;
+extern t_cola_mutex* cola_block;
+extern t_cola_mutex* cola_ready;
+extern t_cola_mutex* cola_execute;
+
 extern sem_t sem_hayNew;
-/*t_cola_mutex* cola_ready;
-t_cola_mutex* cola_execute;
-sem_t sem_hayReady;
-sem_t sem_cpusDisponibles;
-extern sem_t sem_hayNew;
-sem_t sem_hayExit;
-sem_t sem_timer;
-t_cola_mutex* cola_cpus_libres;
-t_cola_mutex* cola_exit; */
+
+extern t_list* colaMutex;
+extern t_list* io_stdin;
 
 void inicializar_planificacion(const char* path_proceso0);
 void *planificador_largo_plazo(void* arg);

@@ -14,5 +14,18 @@
 
 void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int socket_memory);
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory);
+void finalizar_proceso(pid, socket_memory);
+void crear_mutex(id_mutex);
+void manejar_IO_STDOUT (t_list* campos, uint32_t pid);
+t_mutex* buscar_mutex_por_id(id_mutex);
+void desbloquear_mutex(id_mutex);
+void bloquear_mutex(id_mutex, pid);
+void agregar_mutex_a_lista(t_mutex* mutex);
+void destruir_mutex(t_mutex* mutex);
+t_io* buscar_io_por_tipo(int tipo);
+void manejar_IO_SLEEP(t_list* campos, uint32_t pid);
+void manejar_IO_STDIN(t_list* campos, uint32_t pid);
+void manejar_IO_STDOUT(t_list* campos, uint32_t pid);
+void manejar_chau_io(int socket);
 
 #endif //KERNEL_SCHEDULER_SYSCALLS_H_

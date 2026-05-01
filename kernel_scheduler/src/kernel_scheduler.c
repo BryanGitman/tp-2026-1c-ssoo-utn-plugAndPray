@@ -15,20 +15,6 @@ t_config *cfg = NULL;
 int fd_servidor;
 int socket_memory = 0;
 
-t_io* buscar_io_por_tipo(int tipo) {
-    pthread_mutex_lock(&mutexListaIOs);
-    t_io* encontrada = NULL;
-    for (int i = 0; i < list_size(listaIOs); i++) {
-        t_io* io = list_get(listaIOs, i);
-        if (io->tipo == tipo) {
-            encontrada = io;
-            break;
-        }
-    }
-    pthread_mutex_unlock(&mutexListaIOs);
-    return encontrada;
-}
-
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
 }
@@ -298,7 +284,7 @@ void *atender_cliente(void *arg)
                         log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
                         break;
                     }
-                    t_list* campos_contexto = recibir_paquete(sock);
+                    t_list* campos_contexto = recibir_paquete(sock); // recibimos el contexto
 
                     // falta agregar a la cola de syscalls para que el planificador las atienda
                     // push_cola_mutex(cola_syscalls, syscall); // falta crear esta cola y definir bien la estructura de syscall
@@ -317,83 +303,43 @@ void *atender_cliente(void *arg)
                         }     
 
                         case INSTR_STDIN: {
-                            //recibimos parametros, falta el contexto tmb
-                            int dir_logica = *(int*) list_get(campos, 2);
-                            int tamanio    = *(int*) list_get(campos, 3);
-
-                            t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN); 
-                            if (io == NULL) {
-                                log_error(logger, "No hay IO de tipo STDIN conectada");
-                                break;
-                            }
-
-                            //enviamos el paquete
-                            t_paquete* p = crear_paquete();
-                            p->codigo_operacion = OP_TIPO_STDIN;
-                            agregar_a_paquete(p, &pid,     sizeof(int));
-                            agregar_a_paquete(p, &tamanio, sizeof(int));
-                            enviar_paquete(p, io->socket);
-                            eliminar_paquete(p);
-
-                            //hay que ver la forma de como guardamos la direccion logica para el retorno de la io
-                            //porque le tenemos que dar esa direccion y tamaño al kernel memory
-
-                            //aca viene lo de mover este proceso al estado block
-
+                            manejar_IO_STDIN(campos, pid);
                             break;
-
                         }
                         case INSTR_STDOUT: {
-                            //recibimos parametros y pid de cpu, falta el contexto tmb
-                            int dir_logica   = *(int*) list_get(campos, 2);
-                            int tamanio      = *(int*) list_get(campos, 3);
-
-                            //aca hay que pedirle los bytes al kernel memory de la direccion logica y el tamaño
-                            //que nos paso cpu
-
-                            char* contenido = NULL; //esto despues va a ser lo que nos devuelva KM
-
-                            t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT); 
-                            if (io == NULL) {
-                                log_error(logger, "No hay IO de tipo STDOUT conectada");
-                                break;
-                            }
-                            
-                            //enviamos el paquete
-                            t_paquete* p = crear_paquete();
-                            p->codigo_operacion = OP_TIPO_STDOUT;
-                            agregar_a_paquete(p, &pid,      sizeof(int));
-                            agregar_a_paquete(p, contenido, tamanio);
-                            enviar_paquete(p, io->socket);
-                            eliminar_paquete(p);
-
-                            //mover proceso a block
-
-                            //vamos a tener que hacer un list destroy para el paquete q recibimos de KM
+                            manejar_IO_STDOUT(campos, pid);
                             break;
-
+                            }
                         }
                         case INSTR_SLEEP: {
-                            //recibimos parametros y pid de cpu, falta el contexto tmb
-                            int tiempo_ms  = *(int*) list_get(campos, 2);
+                            manejar_IO_SLEEP(campos, pid);
+                            break;
+                        }
+                        case INSTR_EXIT: {
+                            finalizar_proceso(pid, socket_memory); // falta definir bien esta funcion, no se si le tenemos que mandar el pcb o solo el pid
+                            break;
+                        }
+                        case INSTR_MUTEX_CREATE: {
+                            //recibimos el id del mutex a crear y el pid del proceso que lo pide
+                            int id_mutex = *(int*) list_get(campos, 2);
 
-                            t_io* io = buscar_io_por_tipo(OP_TIPO_SLEEP); 
-                            if (io == NULL) {
-                                log_error(logger, "No hay IO de tipo SLEEP conectada");
-                                break;
-                            }
-
-                            t_paquete* p = crear_paquete();
-                            p->codigo_operacion = OP_TIPO_SLEEP;
-                            agregar_a_paquete(p, &pid,       sizeof(int));
-                            agregar_a_paquete(p, &tiempo_ms, sizeof(int));
-                            enviar_paquete(p, io->socket);
-                            eliminar_paquete(p);
-
-                            //aca viene lo de mover el proceso al estado block
+                            crear_mutex(id_mutex); // falta definir esta funcion, no se si le tenemos que mandar el pcb o solo el id del mutex
 
                             break;
+                        }
+                        case INSTR_MUTEX_LOCK: {
+                            //recibimos el id del mutex a bloquear y el pid del proceso que lo pide
+                            int id_mutex = *(int*) list_get(campos, 2);
 
+                            bloquear_mutex(id_mutex, pid);
+                            break;
+                        }
+                        case INTR_INSTR_MUTEX_UNLOCK: {
+                            //recibimos el id del mutex a desbloquear y el pid del proceso que lo pide
+                            int id_mutex = *(int*) list_get(campos, 2);
+
+                            desbloquear_mutex(id_mutex);
+                            break;
                         }
                         default: {
                             log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
@@ -404,8 +350,6 @@ void *atender_cliente(void *arg)
                     list_destroy_and_destroy_elements(campos, free);
                     list_destroy_and_destroy_elements(campos_contexto, free);
                     break;
-                }
-            
                 default: {
                     log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
                     break;
@@ -415,32 +359,7 @@ void *atender_cliente(void *arg)
         else if (esIO){
             switch(op){
                 case OP_BYE_IO: {
-                    t_list* campos = recibir_paquete(sock);
-                    int pid        = *(int*) list_get(campos, 0);
-
-                    //buscamos el tipo de io que nos esta devolviendo a traves del socket de la conexion 
-                    pthread_mutex_lock(&mutexListaIOs); 
-                    t_io* io_actual = NULL;
-                    for (int i = 0; i < list_size(listaIOs); i++) {
-                        t_io* io = list_get(listaIOs, i);
-                        if (io->socket == sock) {
-                            io_actual = io;
-                            break;
-                        }
-                    }
-                    pthread_mutex_unlock(&mutexListaIOs); 
-
-                    if(io_actual->tipo == OP_TIPO_STDIN){
-                        //solo la io de tipo stdin nos va a devolver algo mas que el pid
-                        //por lo cual debemos deserializar el campo 1 si es de este tipo de io
-                        char* datos = (char*) list_get(campos, 1);
-
-                        //aca le tenemos que enviar los datos, el tamaño y la direccion logica a kernel memory para que los guarde
-
-                    }
-
-                    log_info(logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);
-                    list_destroy_and_destroy_elements(campos, free);
+                    manejar_chau_io(sock);
                     break;
                 }
             }

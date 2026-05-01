@@ -229,6 +229,12 @@ void *atender_cliente(void *arg)
                 manejar_desconexion_stick(sock);
             } else if (esCPU) {
                 manejar_desconexion_cpu(sock);
+            } else if (esScheduler) {
+                log_info(logger, "Kernel Scheduler desconectado (sock=%d)", sock);
+                socket_scheduler = 0;
+            } else if (esSwap) {
+                log_info(logger, "Swap desconectado (sock=%d)", sock);
+                socket_swap = 0;
             }
 
             shutdown(sock, SHUT_RDWR);
