@@ -12,6 +12,9 @@
 extern sem_t sem_instruccion_lista;
 extern char* instruccion_compartida;
 
+extern volatile int motivo_interrupcion;
+extern volatile uint32_t pid_interrumpido;
+
 typedef struct {
     tipo_instruccion tipo;
     char* operando1;

@@ -28,6 +28,9 @@ static char* puerto_memorystick;
 static uint32_t id_cpu;
 static int socket_memory;
 
+volatile int motivo_interrupcion = 0;
+volatile uint32_t pid_interrumpido = 0;
+
 static int correr = 1;
 
 // para compartir contexto entre atender_memory y pedir_contexto
@@ -116,8 +119,12 @@ void *atender_scheduler(void *arg)
 
 
             }
-            case OP_INTERRUPCION:{
-                // falta hacer
+            case OP_INTERRUPCION:{ // tiene ese nombre o es OP_INTERRUPT?
+                t_list* valores = recibir_paquete(socket_scheduler);
+                pid_interrumpido = *(uint32_t*) list_get(valores, 0); // recibo el pid que tiene la interrupcion
+                motivo_interrupcion = *(int*) list_get(valores, 1); // recibo motivo de interrupcion
+                list_destroy_and_destroy_elements(valores, free);
+                log_info(logger, "##Interrupción recibida desde Kernel Scheduler - PID: %u - Motivo: %d", pid_interrumpido, motivo_interrupcion);
                 break;
             }
             

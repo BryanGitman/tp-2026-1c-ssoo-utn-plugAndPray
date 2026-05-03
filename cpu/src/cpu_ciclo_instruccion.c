@@ -399,6 +399,15 @@ void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto) {
     log_info(logger, "PID: %u - Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
 }
 
+void interrupcion_avisar_scheduler(int socket_scheduler, uint32_t pid, int motivo) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = motivo; // OP_QUANTUM o OP_PRIORIDAD ? nose los nombres
+    agregar_a_paquete(p, &pid, sizeof(uint32_t)); // pid
+    enviar_paquete(p, socket_scheduler);
+    eliminar_paquete(p);
+    log_info(logger, "PID: %u - Interrupción atendida - Motivo OP_: %d", pid, motivo);
+}
+
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
     while(1) {
         // FETCH
@@ -427,12 +436,14 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
 
         destruir_instruccion(&instr);
 
-        /* CHECK INTERRUPT algo asi?
-        if(hay_interrupcion && pid_interrumpido == pid) {
-            hay_interrupcion = 0;
+        // CHECK INTERRUPT algo asi?
+        if(motivo_interrupcion != 0 && pid_interrumpido == pid) {
+            int motivo = motivo_interrupcion; 
+            motivo_interrupcion = 0;
+            pid_interrumpido = 0;
             devolver_contexto(socket_scheduler, contexto); 
-            interrupcion_avisar_scheduler(socket_scheduler, pid); //falta hacer, avisar al scheduler motivo de interrupcion
+            interrupcion_avisar_scheduler(socket_scheduler, pid, motivo); //falta hacer, avisar al scheduler motivo de interrupcion
             break; // corta el ciclo, espera nuevo PID
-        }*/
+        }
     }
 }
