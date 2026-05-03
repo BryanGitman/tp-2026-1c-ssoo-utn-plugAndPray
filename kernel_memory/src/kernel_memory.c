@@ -299,50 +299,114 @@ void *atender_cliente(void *arg)
         {
             switch (op)
             {
-            case OP_ENVIAR_PROCESO_NUEVO:
-            {
-                //recibe el PID y el path del archivo de instrucciones
-                t_list* valores = recibir_paquete(sock);
-                uint32_t pid = *(uint32_t*) list_get(valores, 0);
-                char* path_instrucciones = (char*) list_get(valores, 1);
+                case OP_ENVIAR_PROCESO_NUEVO:
+                {
+                    //recibe el PID y el path del archivo de instrucciones
+                    t_list* valores = recibir_paquete(sock);
+                    uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                    char* path_instrucciones = (char*) list_get(valores, 1);
 
-                //lo agrego a la lista de paths por PID
-                t_proceso *proceso = malloc(sizeof(t_proceso));
-                proceso->pid = pid;
+                    //lo agrego a la lista de paths por PID
+                    t_proceso *proceso = malloc(sizeof(t_proceso));
+                    proceso->pid = pid;
 
-                char* path_completo;
-                if (path_instrucciones[0] == '/' || path_instrucciones[0] == '\\') {
-                    if (strstr(path_instrucciones, ".") != NULL)
-                        path_completo = strdup(path_instrucciones);
-                    else
-                        path_completo = string_from_format("%s.txt", path_instrucciones);
-                } 
-                else {
-                    char* sep = (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) ? "" : "/";
-                    if (strstr(path_instrucciones, ".") != NULL)
-                        path_completo = string_from_format("%s%s%s", scripts_basepath, sep, path_instrucciones);
-                    else
-                        path_completo = string_from_format("%s%s%s.txt", scripts_basepath, sep, path_instrucciones);
+                    char* path_completo;
+                    if (path_instrucciones[0] == '/' || path_instrucciones[0] == '\\') {
+                        if (strstr(path_instrucciones, ".") != NULL)
+                            path_completo = strdup(path_instrucciones);
+                        else
+                            path_completo = string_from_format("%s.txt", path_instrucciones);
+                    } 
+                    else {
+                        char* sep = (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) ? "" : "/";
+                        if (strstr(path_instrucciones, ".") != NULL)
+                            path_completo = string_from_format("%s%s%s", scripts_basepath, sep, path_instrucciones);
+                        else
+                            path_completo = string_from_format("%s%s%s.txt", scripts_basepath, sep, path_instrucciones);
+                    }
+                    proceso->path_instrucciones = path_completo;
+                    
+                    proceso->instrucciones = cargar_instrucciones(path_completo);
+
+                    pthread_mutex_lock(&mutexListaPathsXPID);
+                    list_add(listaPathsXPID, proceso);
+                    pthread_mutex_unlock(&mutexListaPathsXPID);
+
+                    list_destroy_and_destroy_elements(valores, free);
+
+                    log_info(logger, "## PID: %u - Proceso Creado", pid);
+                    break;
                 }
-                proceso->path_instrucciones = path_completo;
-                
-                proceso->instrucciones = cargar_instrucciones(path_completo);
 
-                pthread_mutex_lock(&mutexListaPathsXPID);
-                list_add(listaPathsXPID, proceso);
-                pthread_mutex_unlock(&mutexListaPathsXPID);
+                case OP_SOLICITAR_DATOS_STDOUT: {
+                    t_list* campos  = recibir_paquete(socket_scheduler);
+                    int pid         = *(int*)  list_get(campos, 0);
+                    int dir_logica         = *(int*)  list_get(campos, 1);
+                    int tamanio             = *(int*)  list_get(campos, 2);
 
-                list_destroy_and_destroy_elements(valores, free);
+                    int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
 
-                log_info(logger, "## PID: %u - Proceso Creado", pid);
-                break;
-            }
-            
-            default:{
-                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
-                //shutdown(sock, SHUT_RDWR);
-                //close(sock);
-                //return NULL;
+                    log_info(logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
+
+                    t_paquete* resp = crear_paquete();
+                    resp->codigo_operacion = OP_DATOS_STDOUT;
+                    char* contenido = "OK, ya leí y no hay nada xd"; // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
+                    agregar_a_paquete(resp, contenido, strlen(contenido) + 1);
+                    enviar_paquete(resp, socket_scheduler);
+                    eliminar_paquete(resp);
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                case OP_SOLICITAR_ESCRITURA_STDIN: {
+                    t_list* campos  = recibir_paquete(socket_scheduler);
+                    int pid         = *(int*)  list_get(campos, 0);
+                    int dir_logica         = *(int*)  list_get(campos, 1);
+                    char* contenido = (char*) list_get(campos, 2);
+
+                    int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
+
+                    log_info(logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, strlen(contenido));
+
+                    t_paquete* resp = crear_paquete();
+                    resp->codigo_operacion = OP_ESCRITURA_STDIN;
+                    char* contenido_respuesta = string_from_format("OK, escribí %s", contenido); // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
+                    agregar_a_paquete(resp, contenido_respuesta, strlen(contenido_respuesta) + 1);
+                    enviar_paquete(resp, socket_scheduler);
+                    eliminar_paquete(resp);
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                case OP_FINALIZAR_PROCESO: {
+                    t_list* campos  = recibir_paquete(socket_scheduler);
+                    int pid         = *(int*)  list_get(campos, 0);
+
+                    log_info(logger, "PID: %d - Finalizar Proceso", pid);
+
+                    pthead_mutex_lock(&mutexListaContextos);
+                    t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
+                    list_remove_element(listaContextos, contexto);
+                    pthead_mutex_unlock(&mutexListaContextos);
+                    eliminar_contexto(contexto);
+
+                    pthead_mutex_lock(&mutexListaPathsXPID);
+                    t_proceso* proceso = buscar_proceso_por_pid(pid);
+                    list_remove_element(listaPathsXPID, proceso);
+                    pthead_mutex_unlock(&mutexListaPathsXPID);
+                    destruir_proceso(proceso);
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                default:{
+                    log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                    //shutdown(sock, SHUT_RDWR);
+                    //close(sock);
+                    //return NULL;
                 }
             }
         }
