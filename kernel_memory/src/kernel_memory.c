@@ -284,7 +284,6 @@ void *atender_cliente(void *arg)
 
                 log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
                 
-                free(linea);
                 break;
             }
             
@@ -313,16 +312,20 @@ void *atender_cliente(void *arg)
 
                 char* path_completo;
                 if (path_instrucciones[0] == '/' || path_instrucciones[0] == '\\') {
-                    path_completo = strdup(path_instrucciones);
-                } else {
-                    if (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) {
-                        path_completo = string_from_format("%s%s", scripts_basepath, path_instrucciones);
-                    } else {
-                        path_completo = string_from_format("%s/%s", scripts_basepath, path_instrucciones);
-                    }
+                    if (strstr(path_instrucciones, ".") != NULL)
+                        path_completo = strdup(path_instrucciones);
+                    else
+                        path_completo = string_from_format("%s.txt", path_instrucciones);
+                } 
+                else {
+                    char* sep = (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) ? "" : "/";
+                    if (strstr(path_instrucciones, ".") != NULL)
+                        path_completo = string_from_format("%s%s%s", scripts_basepath, sep, path_instrucciones);
+                    else
+                        path_completo = string_from_format("%s%s%s.txt", scripts_basepath, sep, path_instrucciones);
                 }
                 proceso->path_instrucciones = path_completo;
-
+                
                 proceso->instrucciones = cargar_instrucciones(path_completo);
 
                 pthread_mutex_lock(&mutexListaPathsXPID);
