@@ -334,7 +334,7 @@ void *atender_cliente(void *arg)
                             bloquear_mutex(id_mutex, pid);
                             break;
                         }
-                        case INTR_INSTR_MUTEX_UNLOCK: {
+                        case INSTR_MUTEX_UNLOCK: {
                             //recibimos el id del mutex a desbloquear y el pid del proceso que lo pide
                             int id_mutex = *(int*) list_get(campos, 2);
 
@@ -345,13 +345,8 @@ void *atender_cliente(void *arg)
                             log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
                             break;
                         }
-                    }
-
                     list_destroy_and_destroy_elements(campos, free);
                     list_destroy_and_destroy_elements(campos_contexto, free);
-                    break;
-                default: {
-                    log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
                     break;
                 }
             }

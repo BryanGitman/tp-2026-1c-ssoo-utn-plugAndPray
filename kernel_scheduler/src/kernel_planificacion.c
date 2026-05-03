@@ -114,8 +114,10 @@ void* hilo_timer(void* arg) {
     usleep(args->quantum_ms * 1000);
 
     if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
+        uint32_t motivo = OP_INT_QUANTUM;  // ← variable intermedia
         t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_INTERRUPT;
+        p->codigo_operacion = OP_INTERRUPTION;
+        agregar_a_paquete(p, &motivo,        sizeof(uint32_t));
         agregar_a_paquete(p, &args->pcb->id, sizeof(uint32_t));
         enviar_paquete(p, args->socket_cpu);  // manda directo
         eliminar_paquete(p);
@@ -262,7 +264,9 @@ void manejar_bsod(int socket) {
     for (int i = 0; i < cantidad; i++) {
         t_cpu* cpu = list_get(listaCPUsConectados, i);
         t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_BSOD;
+        p->codigo_operacion = OP_INTERRUPTION;
+        uint32_t motivo = OP_INT_BSOD;
+        agregar_a_paquete(p, &motivo,        sizeof(uint32_t));
         enviar_paquete(p, cpu->socket);
         eliminar_paquete(p);
     }
