@@ -232,7 +232,7 @@ uint32_t leer_registro(char* nombre, t_registros* registros) { // ej leer_regist
         return registros->DI;
     
     if(strcmp(nombre, "PC") == 0) 
-        return regs->PC;
+        return registros->PC;
 
     log_error(logger, "Registro desconocido: %s", nombre);
     return 0;
@@ -281,7 +281,7 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
         return;
     }
     if( strcmp(nombre, "PC") == 0){ 
-        regs->PC = valor; 
+        registros->PC = valor; 
         return; }
     log_error(logger, "Registro desconocido: %s", nombre);
 }
