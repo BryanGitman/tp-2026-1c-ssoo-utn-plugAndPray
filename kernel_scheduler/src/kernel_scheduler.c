@@ -416,7 +416,7 @@ int main(int argc, char** argv){
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
-    planificar(ruta_cfg, path_proceso0);
+    planificar(ruta_cfg, path_proceso0, socket_memory);
 
     while (correr) {
         int socket_cliente = esperar_cliente(fd_servidor);

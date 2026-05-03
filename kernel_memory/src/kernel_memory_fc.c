@@ -227,16 +227,18 @@ t_list* cargar_instrucciones(const char* path) {
         return instrucciones;
     }
 
-    char buffer[256];
-    while (fgets(buffer, sizeof(buffer), archivo)) {
+    char* buffer = NULL;
+    size_t len = 0;
+    while (getline(&buffer, &len, archivo) != -1) {
         //saltar comentarios y líneas vacías
         if (strcmp(buffer, "\n") == 0 || strncmp(buffer, "--", 2) == 0)
             continue;
-        int len = strlen(buffer);
-        if (len > 0 && buffer[len-1] == '\n')
-            buffer[len-1] = '\0';
+        int ultimo = strlen(buffer) - 1;
+        if (ultimo >= 0 && buffer[ultimo] == '\n')
+            buffer[ultimo] = '\0';
         list_add(instrucciones, strdup(buffer));
     }
+    free(buffer); //getline reserva memoria, hay que liberarla
     fclose(archivo);
     return instrucciones;
 }

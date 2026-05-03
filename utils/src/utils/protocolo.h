@@ -27,9 +27,9 @@ enum op_code {
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
     OP_CONECTATE_A_STICK,
 
-    // CPU <-> Scheduler (envío de ID de CPU)
+    // CPU 
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
-    OP_ENVIAR_PID = 2002, // SChdeuler -> CPU: envia PID
+    OP_DEVOLVER_PID = 2002, // SChdeuler -> CPU: cpu que le devuelva el PID a scheduler en caso de syscall/interrupcion
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_SYSCALL_CPU = 2004, // cpu -> scheduler: cpu le manda la instruccion del proceso a scheduler
     OP_DEVOLVER_CONTEXTO = 2005, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
@@ -43,7 +43,7 @@ enum op_code {
     OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque
 
     // Scheduler
-    OP_ENVIAR_PCB = 5001, // Scheduler -> CPU: envia el pcb a cpu
+    OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso
     OP_BSOD = 5002, // Scheduler -> scheduler le envia a cpu que desaloje todas las cpus
     OP_FINALIZAR_PROCESO = 5003, // Scheduler -> Memory => scheduler le envia la notif a memory para que finalice el proceso
     OP_INTERRUPTION =  5004, // Scheduler -> Cpu => scheduler le envia la interrupcion a CPU (general)
@@ -51,6 +51,7 @@ enum op_code {
     OP_INT_QUANTUM = 5006, // Scheduler -> CPU le enviamos que hay una interrupcion de quantum
     OP_INT_BSOD = 5007, // Scheduler -> CPU le enviamos que hay una interrupcion de BOSD (bluee screen)
     OP_SOLICITAR_ESCRITURA_STDIN = 5008, // scheduler -> memory le solicitamos los datos a memory para stdin
+    OP_SOLICITAR_DATOS_STDOUT = 5009, // scheduler -> memory solicitamos datos stdout
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
@@ -59,7 +60,7 @@ enum op_code {
     OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
     OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
     OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
-    OP_DATOS_STDOUT = 7004, // Scheduler -> Memory: solicita los datos para una syscall de STDOUT (bry no lo cambies AHRE deja mi expresividad en paz)
+    OP_DATOS_STDOUT = 7004, // Memory -> Scheduler: solicita los datos para una syscall de STDOUT (bry no lo cambies AHRE deja mi expresividad en paz)
     OP_ESCRITURA_STDIN = 7005, // Memory -> scheduler nos envia los datos de STDIN
 };
 
