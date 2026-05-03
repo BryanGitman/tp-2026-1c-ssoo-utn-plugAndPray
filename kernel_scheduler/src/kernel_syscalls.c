@@ -23,7 +23,7 @@ void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int soc
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
-    agregar_a_paquete(p, &path, strlen(path) + 1);
+    agregar_a_paquete(p, path, strlen(path) + 1);
     enviar_paquete(p, socket_memory); // el fd global de conexión al Memory
     eliminar_paquete(p);
     // opcionalmente esperar ACK del Memory antes de encolar
