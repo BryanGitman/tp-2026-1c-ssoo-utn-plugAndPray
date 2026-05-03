@@ -33,7 +33,7 @@ enum op_code {
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_SYSCALL_CPU = 2004, // cpu -> scheduler: cpu le manda la instruccion del proceso a scheduler
     OP_DEVOLVER_CONTEXTO = 2005, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
-    OP_INTERRUPCION = 2006, // Kernel Scheduler -> CPU
+    OP_INTERRUPTION = 2006, // Kernel Scheduler -> CPU
     OP_FETCH = 2007, // CPU -> Kernel Memory: pide siguiente instruccion
 
     //Memory Stick

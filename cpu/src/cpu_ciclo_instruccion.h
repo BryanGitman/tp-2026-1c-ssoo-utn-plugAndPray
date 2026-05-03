@@ -12,8 +12,7 @@
 extern sem_t sem_instruccion_lista;
 extern char* instruccion_compartida;
 
-extern volatile int motivo_interrupcion;
-extern volatile uint32_t pid_interrumpido;
+extern volatile uint32_t motivo_interrupcion;
 
 typedef struct {
     tipo_instruccion tipo;
@@ -49,6 +48,7 @@ void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid);
 void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid);
 
 void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto);
+void interrupcion_avisar_scheduler(int socket_scheduler, uint32_t pid, int motivo);
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler);
 
 #endif

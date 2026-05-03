@@ -252,7 +252,7 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
         registros->CX = (uint8_t)valor; 
         return; 
     }
-    if( strcmp(nombre, "DX")  == 0){
+    if( strcmp(nombre, "DX") == 0){
         registros->DX = (uint8_t)valor; 
         return;
     }
@@ -282,7 +282,8 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
     }
     if( strcmp(nombre, "PC") == 0){ 
         registros->PC = valor; 
-        return; }
+        return; 
+    }
     log_error(logger, "Registro desconocido: %s", nombre);
 }
 
@@ -437,12 +438,11 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         destruir_instruccion(&instr);
 
         // CHECK INTERRUPT algo asi?
-        if(motivo_interrupcion != 0 && pid_interrumpido == pid) {
-            int motivo = motivo_interrupcion; 
+        if(motivo_interrupcion != 0) {
+            uint32_t motivo = motivo_interrupcion; 
             motivo_interrupcion = 0;
-            pid_interrumpido = 0;
             devolver_contexto(socket_scheduler, contexto); 
-            interrupcion_avisar_scheduler(socket_scheduler, pid, motivo); //falta hacer, avisar al scheduler motivo de interrupcion
+            interrupcion_avisar_scheduler(socket_scheduler, pid, motivo);
             break; // corta el ciclo, espera nuevo PID
         }
     }
