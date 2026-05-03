@@ -400,7 +400,7 @@ void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto) {
     log_info(logger, "PID: %u - Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
 }
 
-void interrupcion_avisar_scheduler(int socket_scheduler, uint32_t pid, int motivo) {
+void interrupcion_avisar_scheduler(int socket_scheduler, uint32_t pid, uint32_t motivo) {
     t_paquete* p = crear_paquete();
     p->codigo_operacion = motivo; // OP_QUANTUM o OP_PRIORIDAD ? nose los nombres
     agregar_a_paquete(p, &pid, sizeof(uint32_t)); // pid
