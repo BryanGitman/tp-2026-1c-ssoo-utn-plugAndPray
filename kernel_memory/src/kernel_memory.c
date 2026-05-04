@@ -411,16 +411,16 @@ void *atender_cliente(void *arg)
 
                     log_info(logger, "PID: %d - Finalizar Proceso", pid);
 
-                    pthead_mutex_lock(&mutexListaContextos);
+                    pthread_mutex_lock(&mutexListaContextos);
                     t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
                     list_remove_element(listaContextos, contexto);
-                    pthead_mutex_unlock(&mutexListaContextos);
+                    pthread_mutex_unlock(&mutexListaContextos);
                     eliminar_contexto(contexto);
 
-                    pthead_mutex_lock(&mutexListaPathsXPID);
+                    pthread_mutex_lock(&mutexListaPathsXPID);
                     t_proceso* proceso = buscar_proceso_por_pid(pid);
                     list_remove_element(listaPathsXPID, proceso);
-                    pthead_mutex_unlock(&mutexListaPathsXPID);
+                    pthread_mutex_unlock(&mutexListaPathsXPID);
                     destruir_proceso(proceso);
 
                     list_destroy_and_destroy_elements(campos, free);
