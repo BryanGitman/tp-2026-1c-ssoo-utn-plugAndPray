@@ -1,5 +1,6 @@
 #include <kernel_planificacion.h>
 #include "utils/estructuras.h"
+#include <kernel_syscalls.h>
 
 // globales
 t_cola_mutex* cola_new;

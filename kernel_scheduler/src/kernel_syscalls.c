@@ -1,5 +1,7 @@
-#include <kernel_syscalls.h>
 #include <string.h>
+#include <kernel_planificacion.h> 
+#include <kernel_syscalls.h>
+
 
 static uint32_t proximo_pid = 1;
 pthread_mutex_t mutex_lista = PTHREAD_MUTEX_INITIALIZER;

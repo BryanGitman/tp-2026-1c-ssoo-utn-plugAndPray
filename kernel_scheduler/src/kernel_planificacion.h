@@ -10,7 +10,6 @@
 #include <stdint.h>
 #include <commons/collections/queue.h>
 #include <kernel_scheduler_desconexion.h>
-#include <kernel_syscalls.h>
 
 typedef enum {
     ESTADO_NEW,
@@ -26,7 +25,6 @@ typedef struct {
     estado estadoActual;
     sem_t sem_cancelado; // q el timer le pertenezca al proceso
 } t_pcb;
-
 typedef enum {
     ALGORITMO_FIFO,
     ALGORITMO_RR,
@@ -60,6 +58,7 @@ extern t_cola_mutex* cola_ready;
 extern t_cola_mutex* cola_execute;
 
 extern sem_t sem_hayNew;
+extern sem_t sem_hayReady;
 
 extern t_list* colaMutex;
 extern t_list* io_stdin;
@@ -86,5 +85,6 @@ const char* estado_a_string(estado e);
 void planificar_por_rr();
 void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms);
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory);
+void replanificar(int pid);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
