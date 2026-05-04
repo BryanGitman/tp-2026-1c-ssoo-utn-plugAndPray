@@ -70,16 +70,6 @@ t_pcb* buscar_pcb_por_pid(uint32_t pid) {
     return NULL;
 }
 
-// ← tipos en los parámetros
-void crear_mutex(uint32_t id_mutex) {
-    t_mutex* mutex = malloc(sizeof(t_mutex));
-    mutex->id = id_mutex;
-    mutex->valor = 1;
-    mutex->procesosBloqueados = list_create();
-    pthread_mutex_init(&mutex->mutex, NULL);  // ← inicializar
-    agregar_mutex_a_lista(mutex);
-}
-
 void destruir_mutex(t_mutex* mutex) {
     pthread_mutex_destroy(&mutex->mutex);  // ← destruir
     list_destroy_and_destroy_elements(mutex->procesosBloqueados, free);
@@ -92,47 +82,68 @@ void agregar_mutex_a_lista(t_mutex* mutex) {
     pthread_mutex_unlock(&mutex_lista);
 }
 
-// ← tipos en los parámetros
-void bloquear_mutex(uint32_t id_mutex, uint32_t pid) {
-    t_mutex* mutex = buscar_mutex_por_id(id_mutex);
-    if (!mutex) {
-        log_error(logger, "No existe el mutex con ID %d", id_mutex);
-        return;
-    }
-
-    pthread_mutex_lock(&mutex);
-
-    if (mutex->valor > 0) {
-        mutex->valor--;
-        log_info(logger, "## (%d) Toma el Mutex %d", pid, id_mutex);
-    } else {
-        log_info(logger, "Proceso %d bloqueado esperando el mutex %d", pid, id_mutex);
-        list_add(mutex->procesosBloqueados, (void*)(uintptr_t)pid);
-        cambiar_estado(pid, cola_block);
-    }
-
-    pthread_mutex_unlock(&mutex);
+void crear_mutex(char* nombre_mutex) {
+    t_mutex* mutex = malloc(sizeof(t_mutex));
+    mutex->nombre = strdup(nombre_mutex);   // ← copiar el string
+    mutex->valor = 1;
+    mutex->procesosBloqueados = list_create();
+    pthread_mutex_init(&mutex->mutex, NULL);
+    agregar_mutex_a_lista(mutex);
+    log_info(logger, "Mutex '%s' creado", nombre_mutex);
 }
 
-// ← tipos en los parámetros
-void desbloquear_mutex(uint32_t id_mutex) {
-    t_mutex* mutex = buscar_mutex_por_id(id_mutex);
+t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
+    pthread_mutex_lock(&mutex_lista);
+    t_mutex* encontrado = NULL;
+    for (int i = 0; i < list_size(colaMutex); i++) {
+        t_mutex* m = list_get(colaMutex, i);
+        if (strcmp(m->nombre, nombre_mutex) == 0) {  // ← strcmp en vez de ==
+            encontrado = m;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_lista);
+    return encontrado;
+}
+
+void bloquear_mutex(char* nombre_mutex, uint32_t pid) {
+    t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
-        log_error(logger, "No existe el mutex con ID %d", id_mutex);
+        log_error(logger, "No existe el mutex '%s'", nombre_mutex);
         return;
     }
+    pthread_mutex_lock(&mutex->mutex);   // ← fix del segfault
+    if (mutex->valor > 0) {
+        mutex->valor--;
+        log_info(logger, "## (%d) Toma el Mutex '%s'", pid, nombre_mutex);
+    } else {
+        log_info(logger, "Proceso %d bloqueado esperando mutex '%s'", pid, nombre_mutex);
+        list_add(mutex->procesosBloqueados, (void*)(uintptr_t)pid);
+        // buscar pcb y moverlo a BLOCK
+        t_pcb* pcb = buscar_pcb_por_pid(pid);
+        if (pcb) {
+            cambiar_estado(pcb, cola_block);
+        }
+    }
+    pthread_mutex_unlock(&mutex->mutex);
+}
 
+void desbloquear_mutex(char* nombre_mutex) {
+    t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
+    if (!mutex) {
+        log_error(logger, "No existe el mutex '%s'", nombre_mutex);
+        return;
+    }
     pthread_mutex_lock(&mutex->mutex);
-
     if (list_is_empty(mutex->procesosBloqueados)) {
         mutex->valor++;
-        log_info(logger, "Mutex %d liberado", id_mutex);
+        log_info(logger, "Mutex '%s' liberado", nombre_mutex);
     } else {
         uint32_t pid_desbloqueado = (uint32_t)(uintptr_t) list_remove(mutex->procesosBloqueados, 0);
-        log_info(logger, "## (%d) Libera el Mutex %d", pid_desbloqueado, id_mutex); // ← comilla extra sacada
-        cambiar_estado(pid_desbloqueado, cola_ready);
+        log_info(logger, "## (%d) Libera el Mutex '%s'", pid_desbloqueado, nombre_mutex);
+        t_pcb* pcb = buscar_pcb_por_pid(pid_desbloqueado);
+        if (pcb) cambiar_estado(pcb, cola_ready);
     }
-
     pthread_mutex_unlock(&mutex->mutex);
 }
 
