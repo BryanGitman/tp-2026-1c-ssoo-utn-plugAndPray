@@ -1,4 +1,5 @@
 #include <kernel_syscalls.h>
+#include <string.h>
 
 static uint32_t proximo_pid = 1;
 pthread_mutex_t mutex_lista = PTHREAD_MUTEX_INITIALIZER;
@@ -6,6 +7,7 @@ t_list* io_stdin = NULL; // ← lista global, se inicializa en una función
 
 void inicializar_syscalls() {
     io_stdin = list_create();
+    colaMutex = list_create();
 }
 
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
@@ -92,20 +94,6 @@ void crear_mutex(char* nombre_mutex) {
     log_info(logger, "Mutex '%s' creado", nombre_mutex);
 }
 
-t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
-    pthread_mutex_lock(&mutex_lista);
-    t_mutex* encontrado = NULL;
-    for (int i = 0; i < list_size(colaMutex); i++) {
-        t_mutex* m = list_get(colaMutex, i);
-        if (strcmp(m->nombre, nombre_mutex) == 0) {  // ← strcmp en vez de ==
-            encontrado = m;
-            break;
-        }
-    }
-    pthread_mutex_unlock(&mutex_lista);
-    return encontrado;
-}
-
 void bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
@@ -148,12 +136,12 @@ void desbloquear_mutex(char* nombre_mutex) {
 }
 
 // ← tipos en los parámetros
-t_mutex* buscar_mutex_por_id(uint32_t id_mutex) {
+t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
     pthread_mutex_lock(&mutex_lista);
     t_mutex* mutex_encontrado = NULL;
     for (int i = 0; i < list_size(colaMutex); i++) {
         t_mutex* mutex = list_get(colaMutex, i);
-        if (mutex->id == id_mutex) {
+        if (strcmp(mutex->nombre, nombre_mutex) == 0) {
             mutex_encontrado = mutex;
             break;
         }

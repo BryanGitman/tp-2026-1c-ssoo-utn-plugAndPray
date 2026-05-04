@@ -72,7 +72,7 @@ struct contexto_ejecucion {
 typedef struct contexto_ejecucion t_contexto_ejecucion;
 
 typedef struct {
-    char* id;
+    char* nombre;
     int valor;
     t_list* procesosBloqueados;
     pthread_mutex_t mutex;  // ← agregar esto

@@ -9,6 +9,7 @@
 
 #include <kernel_scheduler_desconexion.h>
 #include <kernel_planificacion.h>
+#include <kernel_syscalls.h>
 
 t_config *cfg = NULL;
 
@@ -308,8 +309,7 @@ void *atender_cliente(void *arg)
                         }
                         case INSTR_SLEEP: {
                         if (list_size(campos) < 3) break;
-                        uint32_t tiempo = (uint32_t) atoi((char*) list_get(campos, 2));
-                        manejar_IO_SLEEP(tiempo, pid);
+                        manejar_IO_SLEEP(campos, pid);
                         break;
                     }
                     case INSTR_EXIT: {
@@ -412,6 +412,8 @@ int main(int argc, char** argv){
 
     listaCPUsConectados = list_create();
     listaIOs= list_create();
+
+    inicializar_syscalls();
 
     pthread_t hilo_cliente;
     pthread_create(&hilo_cliente, NULL, atender_servidor, (void*)(intptr_t)socket_memory);
