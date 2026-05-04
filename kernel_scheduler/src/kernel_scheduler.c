@@ -2,7 +2,7 @@
 #include <commons/config.h>
 #include <commons/log.h>
 #include <pthread.h>
-#include <utils/hello.h>  // iniciar_servidor, esperar_cliente, recibir_mensaje, crear_conexion, enviar_mensaje, liberar_conexion
+#include <utils/hello.h>
 #include <utils/protocolo.h>
 #include <stdint.h>
 #include <utils/estructuras.h> 
@@ -65,34 +65,25 @@ void cerrar_servidor()
 
     liberar_colas();
 
-    //hay que alamcenar primero el log antes de destruirlo
-    //y el logger se destruye a lo ultimo siempre para que nada mas loguee
     if (logger) {
         log_info(logger, "KERNEL SCHEDULER cerrado correctamente.");
         log_destroy(logger);
         logger = NULL;
     }
-
 }
 
 void sigint(int signum) {
     log_info(logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
-
     correr = 0;
-
-    // --- Cerrar socket del servidor ---
-
     cerrar_servidor();
-
     exit(EXIT_SUCCESS);
 }
 
 void *atender_servidor(void *arg)
 {
     int sock = (intptr_t) arg;
-     // Esperar mensajes/respuestas del Memory
     while(1) {
-        int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
+        int op = recibir_operacion(sock);
         if(op <= 0) {
             if(correr) {
                 log_error(logger, "Conexión cerrada por el Kernel Memory");
@@ -110,8 +101,7 @@ void *atender_servidor(void *arg)
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-
-                char* mensaje = list_get(campos, 0);  // string que mandó el Memory
+                char* mensaje = list_get(campos, 0);
                 log_info(logger, "## Lectura realizada: %s", mensaje);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -127,7 +117,6 @@ void *atender_servidor(void *arg)
         }
     }
 
-    // Liberar recursos si salimos del loop
     liberar_conexion(sock);
     return EXIT_SUCCESS;
 }
@@ -153,7 +142,7 @@ void *atender_cliente(void *arg)
 
             int op2 = recibir_operacion(sock);
             if (op2 != OP_ID_IO) { 
-                log_error(logger, "ERR0R: IO no envió su tipo e ID  (sock=%d)", sock);
+                log_error(logger, "ERR0R: IO no envió su tipo e ID (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
@@ -162,25 +151,18 @@ void *atender_cliente(void *arg)
             t_list* valores = recibir_paquete(sock);
             int      op_tipo = *(int*)      list_get(valores, 0);
             uint32_t id_io   = *(uint32_t*) list_get(valores, 1);
-
             list_destroy_and_destroy_elements(valores, free);
 
             switch (op_tipo) {
-                case OP_TIPO_SLEEP: {
+                case OP_TIPO_SLEEP:
                     log_info(logger, "Me llego un IO de tipo SLEEP (id=%u)", id_io);
                     break;
-                }
-
-                case OP_TIPO_STDIN: {
+                case OP_TIPO_STDIN:
                     log_info(logger, "Me llego un IO de tipo STDIN (id=%u)", id_io);
                     break;
-                }
-
-                case OP_TIPO_STDOUT: {
+                case OP_TIPO_STDOUT:
                     log_info(logger, "Me llego un IO de tipo STDOUT (id=%u)", id_io);
                     break;
-                }
-
                 default:
                     log_error(logger, "Error: tipo de IO inválido (sock=%d)", sock);
                     shutdown(sock, SHUT_RDWR);
@@ -226,11 +208,7 @@ void *atender_cliente(void *arg)
             push_cola_mutex(cola_cpus_libres, cpu);
             sem_post(&sem_cpusDisponibles);
 
-            log_info(logger,"## CPU %d Conectada", id_cpu);
-
-            // Aviso que hay un cpu disponible
-            //sem_post(&semCPUsDisponibles);
-
+            log_info(logger, "## CPU %d Conectada", id_cpu);
             break;
         }
 
@@ -247,13 +225,11 @@ void *atender_cliente(void *arg)
 
         if (op <= 0) {
             log_info(logger, "Cliente desconectado (sock=%d)", sock);
-
             if (esIO) {
                 manejar_desconexion_io(sock);
             } else if (esCPU) {
                 manejar_desconexion_cpu(sock);
             }
-
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
@@ -264,23 +240,22 @@ void *atender_cliente(void *arg)
                 case OP_DEVOLVER_CONTEXTO: {
                     t_list* campos = recibir_paquete(sock);
                     uint32_t pid = *(uint32_t*) list_get(campos, 0);
- 
+
                     if (bsod_activo) {
                         sem_post(&sem_cpus_terminadas);
                     }
- 
+
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
- 
+
                 case OP_SYSCALL_CPU: {
-                    // Recibo la syscall
                     t_list* campos = recibir_paquete(sock);
                     uint32_t pid = *(uint32_t*) list_get(campos, 0);
                     tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
- 
-                    log_info(logger, "PID: %u - Syscall recibida: %d", pid, tipo_syscall);
- 
+
+                    log_info(logger, "## (%u) - Solicitó syscall: %d", pid, tipo_syscall);
+
                     int cod_op_contexto = recibir_operacion(sock);
                     if (cod_op_contexto != OP_DEVOLVER_CONTEXTO) {
                         log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
@@ -288,81 +263,92 @@ void *atender_cliente(void *arg)
                         break;
                     }
                     t_list* campos_contexto = recibir_paquete(sock);
- 
+
                     switch (tipo_syscall) {
                         case INSTR_INIT_PROC: {
-                            if (list_size(campos) < 4) {
-                                break;
-                            }
-                            char* path = (char*) list_get(campos, 2); // ya es string, no desreferenciar
+                            if (list_size(campos) < 4) break;
+                            char* path = (char*) list_get(campos, 2);
                             uint32_t prioridad = *(uint32_t*) list_get(campos, 3);
                             crear_proceso(path, prioridad, socket_memory);
-                            replanificar(pid);
+                            replanificar(pid); // el padre vuelve a ready
                             break;
                         }
                         case INSTR_STDIN: {
                             manejar_IO_STDIN(campos, pid);
+                            // el proceso ya fue movido a BLOCK dentro de manejar_IO_STDIN
                             break;
                         }
                         case INSTR_STDOUT: {
                             manejar_IO_STDOUT(campos, pid);
+                            // el proceso ya fue movido a BLOCK dentro de manejar_IO_STDOUT
                             break;
                         }
                         case INSTR_SLEEP: {
-                        if (list_size(campos) < 3) break;
-                        manejar_IO_SLEEP(campos, pid);
-                        break;
-                    }
-                    case INSTR_EXIT: {
-                        finalizar_proceso(pid, socket_memory);
-                        break;
-                    }
-                    case INSTR_MUTEX_CREATE: {
-                        if (list_size(campos) < 3) {
-                            log_error(logger, "MUTEX_CREATE: faltan operandos (size=%d)", list_size(campos));
+                            if (list_size(campos) < 3) break;
+                            manejar_IO_SLEEP(campos, pid);
+                            // el proceso ya fue movido a BLOCK dentro de manejar_IO_SLEEP
                             break;
                         }
-                        char* nombre_mutex = (char*) list_get(campos, 2); // es string, NO desreferenciar
-                        crear_mutex(nombre_mutex);
-                        replanificar(pid);
-                        break;
-                    }
-                    case INSTR_MUTEX_LOCK: {
-                        if (list_size(campos) < 3) {
-                            log_error(logger, "MUTEX_LOCK: faltan operandos (size=%d)", list_size(campos));
+                        case INSTR_EXIT: {
+                            finalizar_proceso(pid, socket_memory);
+                            // FIX: liberar la CPU para que el planificador pueda asignarla
+                            // La CPU queda libre (sem_post lo hace manejar_desconexion_cpu
+                            // o el propio enviar_a_cpu cuando la recibe de vuelta).
+                            // No replanificamos: EXIT no devuelve el proceso a ninguna cola.
                             break;
                         }
-                        char* nombre_mutex = (char*) list_get(campos, 2); // string
-                        bloquear_mutex(nombre_mutex, pid);
-                        replanificar(pid);
-                        break;
-                    }
-                    case INSTR_MUTEX_UNLOCK: {
-                        if (list_size(campos) < 3) {
-                            log_error(logger, "MUTEX_UNLOCK: faltan operandos (size=%d)", list_size(campos));
+                        case INSTR_MUTEX_CREATE: {
+                            if (list_size(campos) < 3) {
+                                log_error(logger, "MUTEX_CREATE: faltan operandos (size=%d)", list_size(campos));
+                                break;
+                            }
+                            char* nombre_mutex = (char*) list_get(campos, 2);
+                            crear_mutex(nombre_mutex);
+                            replanificar(pid); // crear mutex no bloquea, el proceso vuelve a ready
                             break;
                         }
-                        char* nombre_mutex = (char*) list_get(campos, 2); // string
-                        desbloquear_mutex(nombre_mutex);
-                        replanificar(pid);
-                        break;
-                    }
-                    default: {
-                        log_warning(logger, "Syscall desconocida (%d) en sock=%d", tipo_syscall, sock);
-                        break;
-                    }
-                } // fin switch(tipo_syscall)
+                        case INSTR_MUTEX_LOCK: {
+                            if (list_size(campos) < 3) {
+                                log_error(logger, "MUTEX_LOCK: faltan operandos (size=%d)", list_size(campos));
+                                break;
+                            }
+                            char* nombre_mutex = (char*) list_get(campos, 2);
+                            // FIX: solo replanificar si el proceso NO quedó bloqueado
+                            bool fue_bloqueado = bloquear_mutex(nombre_mutex, pid);
+                            if (!fue_bloqueado) {
+                                replanificar(pid);
+                            }
+                            // si fue_bloqueado == true, el proceso ya está en cola_block,
+                            // no lo mandamos a ready
+                            break;
+                        }
+                        case INSTR_MUTEX_UNLOCK: {
+                            if (list_size(campos) < 3) {
+                                log_error(logger, "MUTEX_UNLOCK: faltan operandos (size=%d)", list_size(campos));
+                                break;
+                            }
+                            char* nombre_mutex = (char*) list_get(campos, 2);
+                            desbloquear_mutex(nombre_mutex);
+                            // FIX: el que libera el mutex también vuelve a ready
+                            replanificar(pid);
+                            break;
+                        }
+                        default: {
+                            log_warning(logger, "Syscall desconocida (%d) en sock=%d", tipo_syscall, sock);
+                            break;
+                        }
+                    } // fin switch(tipo_syscall)
 
-                list_destroy_and_destroy_elements(campos, free);
-                list_destroy_and_destroy_elements(campos_contexto, free);
-                break; 
-            }
+                    list_destroy_and_destroy_elements(campos, free);
+                    list_destroy_and_destroy_elements(campos_contexto, free);
+                    break;
+                }
                 default: {
                     log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                     break;
                 }
             } // fin switch(op)
- 
+
         } else if (esIO) {
             switch(op) {
                 case OP_BYE_IO: {
@@ -376,29 +362,24 @@ void *atender_cliente(void *arg)
             }
         }
     } // fin while(1)
- 
+
     return NULL;
 }
 
 int main(int argc, char** argv){
     if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
 
-    // argv[0] = nombre del programa
-    const char* ruta_cfg   = argv[1]; // archivo de configuración
-    const char* path_proceso0 = argv[2]; // archivo de proceso inicial
+    const char* ruta_cfg      = argv[1];
+    const char* path_proceso0 = argv[2];
 
-    //creamos el config
     cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
-
-    char* ip_memory = config_get_string_value(cfg, "IP_MEMORY");
+    char* ip_memory     = config_get_string_value(cfg, "IP_MEMORY");
     char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
-
 
     logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
 
-    //conexion con Memory
     socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
         log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
@@ -408,12 +389,11 @@ int main(int argc, char** argv){
     }
     log_info(logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
-    // Handshake
     int op = OP_HELLO_SCHEDULER;
     send(socket_memory, &op, sizeof(op), 0);
 
     listaCPUsConectados = list_create();
-    listaIOs= list_create();
+    listaIOs = list_create();
 
     inicializar_syscalls();
 
@@ -445,7 +425,6 @@ int main(int argc, char** argv){
 
         pthread_t hilo;
         pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
-        //planificar(ruta_cfg, path_proceso0); // revisar ubicacion de esta funcion para estar seguras
         pthread_detach(hilo);
     }
 

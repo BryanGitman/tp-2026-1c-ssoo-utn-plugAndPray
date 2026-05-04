@@ -34,7 +34,6 @@ void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int soc
     eliminar_paquete(p);
 }
 
-// ← tipos en los parámetros
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_FINALIZAR_PROCESO;
@@ -56,7 +55,6 @@ t_pcb* buscar_pcb_por_pid(uint32_t pid) {
     for (int c = 0; c < n_colas; c++) {
         t_cola_mutex* cola = colas[c];
         pthread_mutex_lock(&cola->mutex);
-        // t_queue internamente es una t_list
         t_list* lista = cola->cola->elements;
         for (int i = 0; i < list_size(lista); i++) {
             t_pcb* pcb = list_get(lista, i);
@@ -73,7 +71,7 @@ t_pcb* buscar_pcb_por_pid(uint32_t pid) {
 }
 
 void destruir_mutex(t_mutex* mutex) {
-    pthread_mutex_destroy(&mutex->mutex);  // ← destruir
+    pthread_mutex_destroy(&mutex->mutex);
     list_destroy_and_destroy_elements(mutex->procesosBloqueados, free);
     free(mutex);
 }
@@ -86,7 +84,7 @@ void agregar_mutex_a_lista(t_mutex* mutex) {
 
 void crear_mutex(char* nombre_mutex) {
     t_mutex* mutex = malloc(sizeof(t_mutex));
-    mutex->nombre = strdup(nombre_mutex);   // ← copiar el string
+    mutex->nombre = strdup(nombre_mutex);
     mutex->valor = 1;
     mutex->procesosBloqueados = list_create();
     pthread_mutex_init(&mutex->mutex, NULL);
@@ -94,26 +92,33 @@ void crear_mutex(char* nombre_mutex) {
     log_info(logger, "Mutex '%s' creado", nombre_mutex);
 }
 
-void bloquear_mutex(char* nombre_mutex, uint32_t pid) {
+// FIX: retorna true si el proceso fue bloqueado, false si tomó el mutex directamente
+bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
         log_error(logger, "No existe el mutex '%s'", nombre_mutex);
-        return;
+        return false; // no fue bloqueado (error), replanificar igual
     }
-    pthread_mutex_lock(&mutex->mutex);   // ← fix del segfault
+
+    pthread_mutex_lock(&mutex->mutex);
+
     if (mutex->valor > 0) {
+        // mutex libre: el proceso lo toma y sigue ejecutando
         mutex->valor--;
         log_info(logger, "## (%d) Toma el Mutex '%s'", pid, nombre_mutex);
+        pthread_mutex_unlock(&mutex->mutex);
+        return false; // NO fue bloqueado
     } else {
-        log_info(logger, "Proceso %d bloqueado esperando mutex '%s'", pid, nombre_mutex);
+        // mutex tomado: el proceso queda bloqueado
+        log_info(logger, "## (%d) Bloqueado esperando Mutex '%s'", pid, nombre_mutex);
         list_add(mutex->procesosBloqueados, (void*)(uintptr_t)pid);
-        // buscar pcb y moverlo a BLOCK
         t_pcb* pcb = buscar_pcb_por_pid(pid);
         if (pcb) {
             cambiar_estado(pcb, cola_block);
         }
+        pthread_mutex_unlock(&mutex->mutex);
+        return true; // SÍ fue bloqueado
     }
-    pthread_mutex_unlock(&mutex->mutex);
 }
 
 void desbloquear_mutex(char* nombre_mutex) {
@@ -122,20 +127,29 @@ void desbloquear_mutex(char* nombre_mutex) {
         log_error(logger, "No existe el mutex '%s'", nombre_mutex);
         return;
     }
+
     pthread_mutex_lock(&mutex->mutex);
+
     if (list_is_empty(mutex->procesosBloqueados)) {
+        // nadie esperaba, se libera el mutex
         mutex->valor++;
         log_info(logger, "Mutex '%s' liberado", nombre_mutex);
     } else {
+        // hay un proceso esperando: lo despertamos
         uint32_t pid_desbloqueado = (uint32_t)(uintptr_t) list_remove(mutex->procesosBloqueados, 0);
         log_info(logger, "## (%d) Libera el Mutex '%s'", pid_desbloqueado, nombre_mutex);
         t_pcb* pcb = buscar_pcb_por_pid(pid_desbloqueado);
-        if (pcb) cambiar_estado(pcb, cola_ready);
+        if (pcb) {
+            cambiar_estado(pcb, cola_ready);
+            // FIX: avisar al planificador de corto plazo que hay un nuevo proceso listo
+            sem_post(&sem_hayReady);
+        }
+        // el mutex queda tomado por el proceso que acabamos de despertar (valor sigue en 0)
     }
+
     pthread_mutex_unlock(&mutex->mutex);
 }
 
-// ← tipos en los parámetros
 t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
     pthread_mutex_lock(&mutex_lista);
     t_mutex* mutex_encontrado = NULL;
@@ -157,7 +171,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
     if (io == NULL) {
         log_error(logger, "No hay IO de tipo STDOUT conectada");
-        return; // ← return en vez de break
+        return;
     }
 
     t_paquete* paquete_solicitud = crear_paquete();
@@ -171,10 +185,9 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
     int op = recibir_operacion(socket_memory);
     if (op != OP_DATOS_STDOUT) {
         log_error(logger, "Error: operación inesperada del Memory: %d", op);
-        return; // ← return en vez de break
+        return;
     }
 
-    // ← recibir_paquete devuelve t_list*, no t_paquete*
     t_list* campos_respuesta = recibir_paquete(socket_memory);
     int tamanio_respuesta    = *(int*)  list_get(campos_respuesta, 0);
     char* contenido          = (char*)  list_get(campos_respuesta, 1);
@@ -188,8 +201,12 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
 
     list_destroy_and_destroy_elements(campos_respuesta, free);
 
-    cambiar_estado(pid, cola_block);
-} // ← llave que faltaba
+    // FIX: cambiar_estado espera un t_pcb*, no un pid directamente
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_block);
+    }
+}
 
 t_io* buscar_io_por_tipo(int tipo) {
     pthread_mutex_lock(&mutexListaIOs);
@@ -211,7 +228,7 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
     t_io* io = buscar_io_por_tipo(OP_TIPO_SLEEP);
     if (io == NULL) {
         log_error(logger, "No hay IO de tipo SLEEP conectada");
-        return; // ← return en vez de break
+        return;
     }
 
     t_paquete* p = crear_paquete();
@@ -221,7 +238,11 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
     enviar_paquete(p, io->socket);
     eliminar_paquete(p);
 
-    cambiar_estado(pid, cola_block);
+    // FIX: cambiar_estado espera un t_pcb*, no un pid directamente
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_block);
+    }
 }
 
 void manejar_IO_STDIN(t_list* campos, uint32_t pid) {
@@ -235,7 +256,7 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid) {
     }
 
     t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));
-    stdin_info->pid               = pid; // ← era io->pid, debería ser pid del proceso
+    stdin_info->pid               = pid;
     stdin_info->direccion_logica  = dir_logica;
     stdin_info->tamanio           = tamanio;
     list_add(io_stdin, stdin_info);
@@ -247,7 +268,11 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid) {
     enviar_paquete(p, io->socket);
     eliminar_paquete(p);
 
-    cambiar_estado(pid, cola_block);
+    // FIX: cambiar_estado espera un t_pcb*, no un pid directamente
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_block);
+    }
 }
 
 void manejar_chau_io(int socket) {
@@ -260,7 +285,7 @@ void manejar_chau_io(int socket) {
         t_io* io = list_get(listaIOs, i);
         if (io->socket == socket) {
             io_actual = io;
-            break; // ← era return, lo que liberaba el mutex nunca
+            break;
         }
     }
     pthread_mutex_unlock(&mutexListaIOs);
@@ -285,13 +310,12 @@ void manejar_chau_io(int socket) {
         agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
         agregar_a_paquete(p, &stdin_info->tamanio,         sizeof(int));
         agregar_a_paquete(p, &stdin_info->direccion_logica, sizeof(int));
-        enviar_paquete(p, socket_memory); // ← era io->socket que no existe en este scope
+        enviar_paquete(p, socket_memory);
         eliminar_paquete(p);
     }
 
     log_info(logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);
     replanificar(pid);
-    //cambiar_estado(pid, cola_ready); // ← faltaba mover el proceso a ready
     list_destroy_and_destroy_elements(campos, free);
 }
 
