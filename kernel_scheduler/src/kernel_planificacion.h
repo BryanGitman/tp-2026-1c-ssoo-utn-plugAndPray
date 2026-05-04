@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <commons/collections/queue.h>
 #include <kernel_scheduler_desconexion.h>
+#include <kernel_syscalls.h>
 
 typedef enum {
     ESTADO_NEW,

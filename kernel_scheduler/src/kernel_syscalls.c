@@ -234,7 +234,6 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid) {
         return;
     }
 
-    // ← tipo correcto t_ioSTDIN*
     t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));
     stdin_info->pid               = pid; // ← era io->pid, debería ser pid del proceso
     stdin_info->direccion_logica  = dir_logica;
@@ -291,7 +290,8 @@ void manejar_chau_io(int socket) {
     }
 
     log_info(logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);
-    cambiar_estado(pid, cola_ready); // ← faltaba mover el proceso a ready
+    replanificar(pid);
+    //cambiar_estado(pid, cola_ready); // ← faltaba mover el proceso a ready
     list_destroy_and_destroy_elements(campos, free);
 }
 

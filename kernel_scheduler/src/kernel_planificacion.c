@@ -370,3 +370,11 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
     enviar_paquete(paquete, socket_memory);
     eliminar_paquete(paquete);
 }
+
+void replanificar(int pid) {
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_ready);
+        sem_post(&sem_hayReady);
+    }
+}

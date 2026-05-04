@@ -297,6 +297,7 @@ void *atender_cliente(void *arg)
                             char* path = (char*) list_get(campos, 2); // ya es string, no desreferenciar
                             uint32_t prioridad = *(uint32_t*) list_get(campos, 3);
                             crear_proceso(path, prioridad, socket_memory);
+                            replanificar(pid);
                             break;
                         }
                         case INSTR_STDIN: {
@@ -323,6 +324,7 @@ void *atender_cliente(void *arg)
                         }
                         char* nombre_mutex = (char*) list_get(campos, 2); // es string, NO desreferenciar
                         crear_mutex(nombre_mutex);
+                        replanificar(pid);
                         break;
                     }
                     case INSTR_MUTEX_LOCK: {
@@ -332,6 +334,7 @@ void *atender_cliente(void *arg)
                         }
                         char* nombre_mutex = (char*) list_get(campos, 2); // string
                         bloquear_mutex(nombre_mutex, pid);
+                        replanificar(pid);
                         break;
                     }
                     case INSTR_MUTEX_UNLOCK: {
@@ -341,6 +344,7 @@ void *atender_cliente(void *arg)
                         }
                         char* nombre_mutex = (char*) list_get(campos, 2); // string
                         desbloquear_mutex(nombre_mutex);
+                        replanificar(pid);
                         break;
                     }
                     default: {
@@ -353,7 +357,6 @@ void *atender_cliente(void *arg)
                 list_destroy_and_destroy_elements(campos_contexto, free);
                 break; 
             }
-
                 default: {
                     log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                     break;
@@ -379,7 +382,6 @@ void *atender_cliente(void *arg)
 
 int main(int argc, char** argv){
     if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
-
 
     // argv[0] = nombre del programa
     const char* ruta_cfg   = argv[1]; // archivo de configuración
