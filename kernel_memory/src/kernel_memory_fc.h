@@ -1,5 +1,7 @@
 #ifndef KERNEL_MEMORY_ESTRUCTURAS_H_
 #define KERNEL_MEMORY_ESTRUCTURAS_H_
+#include <pthread.h>
+#include <semaphore.h>
 
 #include "utils/estructuras.h"
 struct proceso_nuevo {
@@ -32,6 +34,7 @@ void destruir_stick(void *elem);
 
 t_contexto_ejecucion* buscar_contexto_por_pid(uint32_t pid);
 char* buscar_path_por_pid(uint32_t pid);
+t_proceso* buscar_proceso_por_pid(uint32_t pid);
 
 t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid);
 void inicializar_registros(t_contexto_ejecucion* unContexto);
