@@ -23,8 +23,8 @@ static char* ip_scheduler;
 static char* puerto_scheduler;
 static char* ip_memory;
 static char* puerto_memory;
-static char* ip_memorystick;
-static char* puerto_memorystick;
+static char* ip_memorystick; // borrar linea, si kernel memory me dice a que memory stick conectarme
+static char* puerto_memorystick; // borrar linea, si kernel memory me dice a que memory stick conectarme
 static uint32_t id_cpu;
 static int socket_memory;
 volatile uint32_t motivo_interrupcion = 0;
@@ -182,7 +182,13 @@ void *atender_memory(void *arg)
 
         switch (cod_op) {
             //cases para operaciones 
-            case OP_CONECTATE_A_STICK: {
+            case OP_CONECTATE_A_STICK: { // aca kernel memory deberia mandar la ip y puerto del stick al que quiere que se conecte cpu?
+                /*
+                 // Recibir ip y puerto del stick desde kernel_memory
+                t_list* datos = recibir_paquete(socket_memory);
+                char* ip_memorystick    = (char*) list_get(datos, 0); // ip
+                char* puerto_memorystick = (char*) list_get(datos, 1); // puerto
+                */
                 // Conexion con Memory Stick
                 int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
 
@@ -201,6 +207,9 @@ void *atender_memory(void *arg)
                 pthread_create(&hilo_memorystick, NULL, atender_memorystick, (void*)(intptr_t)socket_memorystick); // esto deberia pasar segun los sticks que entran y salen
                 //por ahora, solo intenta conectarse a un stick cada vez que memory le dice que se conecte
                 pthread_detach(hilo_memorystick);
+                /*
+                list_destroy_and_destroy_elements(datos, free);
+                */
                 break;
             }
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
@@ -275,8 +284,8 @@ int main(int argc, char** argv) {
     puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
     ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
-    ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK");
-    puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK");
+    ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK"); // borrar linea, si kernel memory me dice a que memory stick conectarme
+    puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK"); // borrar linea, si kernel memory me dice a que memory stick conectarme
 
     //logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG); ---antes
     char nombre_log[50];
