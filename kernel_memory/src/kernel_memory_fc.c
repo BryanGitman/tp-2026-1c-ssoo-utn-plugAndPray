@@ -1,15 +1,13 @@
 #include <kernel_memory_fc.h>
 #include <commons/collections/list.h>
 #include <commons/log.h>
-#include <pthread.h>
-#include <semaphore.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <utils/protocolo.h>
 #include <utils/hello.h>
 #include <stdio.h>
 #include <commons/string.h>
-
+//no tan basics
 t_list *listaCPUsConectados;
 pthread_mutex_t mutexCPUsConectados;
 
@@ -134,6 +132,20 @@ char* buscar_path_por_pid(uint32_t pid) {
         t_proceso* proceso = list_get(listaPathsXPID, i);
         if (proceso->pid == pid) {
             resultado = proceso->path_instrucciones;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutexListaPathsXPID);
+    return resultado;
+}
+
+t_proceso* buscar_proceso_por_pid(uint32_t pid) {
+    t_proceso* resultado = NULL;
+    pthread_mutex_lock(&mutexListaPathsXPID);
+    for (int i = 0; i < list_size(listaPathsXPID); ++i) {
+        t_proceso* proceso = list_get(listaPathsXPID, i);
+        if (proceso->pid == pid) {
+            resultado = proceso;
             break;
         }
     }
