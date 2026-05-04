@@ -261,47 +261,43 @@ void *atender_cliente(void *arg)
         if (esCPU) {
             switch(op) {
                 case OP_DEVOLVER_CONTEXTO: {
-                    // recibo el pcb q se estaba ejecutanding
-                t_list* campos = recibir_paquete(sock);
-                uint32_t pid = *(uint32_t*) list_get(campos, 0);
-                
-                if (bsod_activo) {
-                    sem_post(&sem_cpus_terminadas); // aviso q la cpu termino :D
+                    t_list* campos = recibir_paquete(sock);
+                    uint32_t pid = *(uint32_t*) list_get(campos, 0);
+ 
+                    if (bsod_activo) {
+                        sem_post(&sem_cpus_terminadas);
+                    }
+ 
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
                 }
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-                }
+ 
                 case OP_SYSCALL_CPU: {
-                    // recibo la syscall que se estaba ejecutando
+                    // Recibo la syscall
                     t_list* campos = recibir_paquete(sock);
                     uint32_t pid = *(uint32_t*) list_get(campos, 0);
                     tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
-
+ 
                     log_info(logger, "PID: %u - Syscall recibida: %d", pid, tipo_syscall);
-
+ 
                     int cod_op_contexto = recibir_operacion(sock);
                     if (cod_op_contexto != OP_DEVOLVER_CONTEXTO) {
                         log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
+                        list_destroy_and_destroy_elements(campos, free);
                         break;
                     }
-                    t_list* campos_contexto = recibir_paquete(sock); // recibimos el contexto
-
-                    // falta agregar a la cola de syscalls para que el planificador las atienda
-                    // push_cola_mutex(cola_syscalls, syscall); // falta crear esta cola y definir bien la estructura de syscall
-                    switch (tipo_syscall)
-                    {
+                    t_list* campos_contexto = recibir_paquete(sock);
+ 
+                    switch (tipo_syscall) {
                         case INSTR_INIT_PROC: {
                             if (list_size(campos) < 4) {
                                 break;
                             }
                             char* path = (char*) list_get(campos, 2); // ya es string, no desreferenciar
-                            uint32_t prioridad = *(uint32_t*)list_get(campos, 3);
-
-                            crear_proceso(path, prioridad, socket_memory); // el Scheduler arma el PCB
-
+                            uint32_t prioridad = *(uint32_t*) list_get(campos, 3);
+                            crear_proceso(path, prioridad, socket_memory);
                             break;
-                        }     
-
+                        }
                         case INSTR_STDIN: {
                             manejar_IO_STDIN(campos, pid);
                             break;
@@ -309,57 +305,75 @@ void *atender_cliente(void *arg)
                         case INSTR_STDOUT: {
                             manejar_IO_STDOUT(campos, pid);
                             break;
-                            }
                         }
                         case INSTR_SLEEP: {
-                            manejar_IO_SLEEP(campos, pid);
+                        if (list_size(campos) < 3) break;
+                        uint32_t tiempo = (uint32_t) atoi((char*) list_get(campos, 2));
+                        manejar_IO_SLEEP(tiempo, pid);
+                        break;
+                    }
+                    case INSTR_EXIT: {
+                        finalizar_proceso(pid, socket_memory);
+                        break;
+                    }
+                    case INSTR_MUTEX_CREATE: {
+                        if (list_size(campos) < 3) {
+                            log_error(logger, "MUTEX_CREATE: faltan operandos (size=%d)", list_size(campos));
                             break;
                         }
-                        case INSTR_EXIT: {
-                            finalizar_proceso(pid, socket_memory); // falta definir bien esta funcion, no se si le tenemos que mandar el pcb o solo el pid
+                        char* nombre_mutex = (char*) list_get(campos, 2); // es string, NO desreferenciar
+                        crear_mutex(nombre_mutex);
+                        break;
+                    }
+                    case INSTR_MUTEX_LOCK: {
+                        if (list_size(campos) < 3) {
+                            log_error(logger, "MUTEX_LOCK: faltan operandos (size=%d)", list_size(campos));
                             break;
                         }
-                        case INSTR_MUTEX_CREATE: {
-                            //recibimos el id del mutex a crear y el pid del proceso que lo pide
-                            int id_mutex = *(int*) list_get(campos, 2);
+                        char* nombre_mutex = (char*) list_get(campos, 2); // string
+                        bloquear_mutex(nombre_mutex, pid);
+                        break;
+                    }
+                    case INSTR_MUTEX_UNLOCK: {
+                        if (list_size(campos) < 3) {
+                            log_error(logger, "MUTEX_UNLOCK: faltan operandos (size=%d)", list_size(campos));
+                            break;
+                        }
+                        char* nombre_mutex = (char*) list_get(campos, 2); // string
+                        desbloquear_mutex(nombre_mutex);
+                        break;
+                    }
+                    default: {
+                        log_warning(logger, "Syscall desconocida (%d) en sock=%d", tipo_syscall, sock);
+                        break;
+                    }
+                } // fin switch(tipo_syscall)
 
-                            crear_mutex(id_mutex); // falta definir esta funcion, no se si le tenemos que mandar el pcb o solo el id del mutex
+                list_destroy_and_destroy_elements(campos, free);
+                list_destroy_and_destroy_elements(campos_contexto, free);
+                break; 
+            }
 
-                            break;
-                        }
-                        case INSTR_MUTEX_LOCK: {
-                            //recibimos el id del mutex a bloquear y el pid del proceso que lo pide
-                            int id_mutex = *(int*) list_get(campos, 2);
-
-                            bloquear_mutex(id_mutex, pid);
-                            break;
-                        }
-                        case INSTR_MUTEX_UNLOCK: {
-                            //recibimos el id del mutex a desbloquear y el pid del proceso que lo pide
-                            int id_mutex = *(int*) list_get(campos, 2);
-
-                            desbloquear_mutex(id_mutex);
-                            break;
-                        }
-                        default: {
-                            log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
-                            break;
-                        }
-                    list_destroy_and_destroy_elements(campos, free);
-                    list_destroy_and_destroy_elements(campos_contexto, free);
+                default: {
+                    log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                     break;
                 }
-            }
-        }
-        else if (esIO){
-            switch(op){
+            } // fin switch(op)
+ 
+        } else if (esIO) {
+            switch(op) {
                 case OP_BYE_IO: {
                     manejar_chau_io(sock);
                     break;
                 }
+                default: {
+                    log_warning(logger, "Operación IO desconocida (%d) en sock=%d", op, sock);
+                    break;
+                }
             }
         }
-    }
+    } // fin while(1)
+ 
     return NULL;
 }
 
