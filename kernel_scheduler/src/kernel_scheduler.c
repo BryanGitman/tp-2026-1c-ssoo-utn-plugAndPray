@@ -208,6 +208,11 @@ void *atender_cliente(void *arg)
             push_cola_mutex(cola_cpus_libres, cpu);
             sem_post(&sem_cpusDisponibles);
 
+            //si hay procesos esperando, despertar al planificador de corto plazo
+            if (queue_size(cola_ready->cola) > 0) {
+                sem_post(&sem_hayReady);
+            }
+
             log_info(logger, "## CPU %d Conectada", id_cpu);
             break;
         }
@@ -273,6 +278,8 @@ void *atender_cliente(void *arg)
                     }
                     t_list* campos_contexto = recibir_paquete(sock);
 
+                    enviar_contexto_a_memory(campos_contexto);
+
                     t_pcb* pcb = buscar_pcb_por_pid(pid);
 
                     // La CPU ya devolvió el contexto: queda libre para recibir otro proceso
@@ -312,11 +319,7 @@ void *atender_cliente(void *arg)
                             break;
                         }
                         case INSTR_EXIT: {
-                            finalizar_proceso(pid, socket_memory);
-                            // FIX: liberar la CPU para que el planificador pueda asignarla
-                            // La CPU queda libre (sem_post lo hace manejar_desconexion_cpu
-                            // o el propio enviar_a_cpu cuando la recibe de vuelta).
-                            // No replanificamos: EXIT no devuelve el proceso a ninguna cola.
+                            finalizar_proceso_syscall(pid, socket_memory);
                             break;
                         }
                         case INSTR_MUTEX_CREATE: {
@@ -337,8 +340,7 @@ void *atender_cliente(void *arg)
                                 log_error(logger, "MUTEX_LOCK: faltan operandos (size=%d)", list_size(campos));
                                 break;
                             }
-                            char* nombre_mutex = (char*) list_get(campos, 2);
-                            // FIX: solo replanificar si el proceso NO quedó bloqueado
+                            char* nombre_mutex = (char*) list_get(campos, 2); 
                             bool fue_bloqueado = bloquear_mutex(nombre_mutex, pid);
                             if (!fue_bloqueado) {
                                 replanificar(pid);
@@ -354,7 +356,6 @@ void *atender_cliente(void *arg)
                             }
                             char* nombre_mutex = (char*) list_get(campos, 2);
                             desbloquear_mutex(nombre_mutex);
-                            // FIX: el que libera el mutex también vuelve a ready
                             replanificar(pid);
                             break;
                         }
@@ -362,7 +363,7 @@ void *atender_cliente(void *arg)
                             log_warning(logger, "Syscall desconocida (%d) en sock=%d", tipo_syscall, sock);
                             break;
                         }
-                    } // fin switch(tipo_syscall)
+                    }
 
                     list_destroy_and_destroy_elements(campos, free);
                     list_destroy_and_destroy_elements(campos_contexto, free);

@@ -50,19 +50,42 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
     }
 }
 
+void enviar_contexto_a_memory(t_list* campos_contexto) {
+    if (!campos_contexto) return;
+
+    t_paquete* paquete_contexto = crear_paquete();
+    paquete_contexto->codigo_operacion = OP_DEVOLVER_CONTEXTO;
+    agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 0), sizeof(uint32_t));
+    agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 1), sizeof(t_registros));
+
+    int cant_segmentos = *(int*) list_get(campos_contexto, 2);
+    agregar_a_paquete(paquete_contexto, &cant_segmentos, sizeof(int));
+    for (int i = 0; i < cant_segmentos; i++) {
+        agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 3 + i), sizeof(t_segmento));
+    }
+
+    enviar_paquete(paquete_contexto, socket_memory);
+    eliminar_paquete(paquete_contexto);
+}
+
+
 t_pcb* buscar_pcb_por_pid(uint32_t pid) {
-    t_cola_mutex* colas[] = { cola_new, cola_ready, cola_execute };
-    int n_colas = 3;
+    t_cola_mutex* colas[] = { cola_new, cola_ready, cola_execute, cola_block, cola_exit };
+    int n_colas = sizeof(colas) / sizeof(colas[0]);
 
     for (int c = 0; c < n_colas; c++) {
         t_cola_mutex* cola = colas[c];
+        if (!cola || !cola->cola) continue;
+
         pthread_mutex_lock(&cola->mutex);
         t_list* lista = cola->cola->elements;
-        for (int i = 0; i < list_size(lista); i++) {
-            t_pcb* pcb = list_get(lista, i);
-            if (pcb->id == pid) {
-                pthread_mutex_unlock(&cola->mutex);
-                return pcb;
+        if (lista) {
+            for (int i = 0; i < list_size(lista); i++) {
+                t_pcb* pcb = list_get(lista, i);
+                if (pcb && pcb->id == pid) {
+                    pthread_mutex_unlock(&cola->mutex);
+                    return pcb;
+                }
             }
         }
         pthread_mutex_unlock(&cola->mutex);
@@ -94,7 +117,6 @@ void crear_mutex(char* nombre_mutex) {
     log_info(logger, "Mutex '%s' creado", nombre_mutex);
 }
 
-// FIX: retorna true si el proceso fue bloqueado, false si tomó el mutex directamente
 bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
@@ -143,7 +165,6 @@ void desbloquear_mutex(char* nombre_mutex) {
         t_pcb* pcb = buscar_pcb_por_pid(pid_desbloqueado);
         if (pcb) {
             cambiar_estado(pcb, cola_ready);
-            // FIX: avisar al planificador de corto plazo que hay un nuevo proceso listo
             sem_post(&sem_hayReady);
         }
         // el mutex queda tomado por el proceso que acabamos de despertar (valor sigue en 0)
@@ -203,7 +224,6 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
 
     list_destroy_and_destroy_elements(campos_respuesta, free);
 
-    // FIX: cambiar_estado espera un t_pcb*, no un pid directamente
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb) {
         cambiar_estado(pcb, cola_block);
@@ -240,7 +260,6 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
     enviar_paquete(p, io->socket);
     eliminar_paquete(p);
 
-    // FIX: cambiar_estado espera un t_pcb*, no un pid directamente
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb) {
         cambiar_estado(pcb, cola_block);
@@ -270,7 +289,6 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid) {
     enviar_paquete(p, io->socket);
     eliminar_paquete(p);
 
-    // FIX: cambiar_estado espera un t_pcb*, no un pid directamente
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb) {
         cambiar_estado(pcb, cola_block);

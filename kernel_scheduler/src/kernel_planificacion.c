@@ -51,7 +51,6 @@ void *planificador_largo_plazo(void* arg) {
 
 void *planificador_corto_plazo(void* config) {
     char* algoritmo = config_get_string_value(config, "PLANIFICATION_ALGORITHM");
-    // FIX: config_get_int_value devuelve int, no char*
     int quantum = config_get_int_value(config, "RR_QUANTUM");
 
     int algorithm_type;
@@ -163,7 +162,25 @@ void enviar_a_cpu(t_pcb* pcb, t_cpu* cpu) {
     eliminar_paquete(p);
 }
 
+void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb) {
+    if (!cola || !pcb) return;
+
+    pthread_mutex_lock(&cola->mutex);
+    list_remove_element(cola->cola->elements, pcb);
+    pthread_mutex_unlock(&cola->mutex);
+}
+
 void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
+    t_cola_mutex* cola_origen = obtener_cola_por_estado(proceso->estadoActual);
+    
+    //esto es para el caso en donde el pcb no se encuentre al comienzo de la cola
+    //mas que nada cuando tengamos que pasarlo de block a ready y puede que no este al comienzo
+    //pero como esta ahora podria generar una condicion de carrera si dos hilos tratan de acceder a la cola... 
+    //asi que hay que ver de una mejor solucion, esta es provisoria xd
+    if (cola_origen && cola_origen != cola_destino) {
+        sacar_pcb_de_cola(cola_origen, proceso);
+    }
+
     log_info(logger, "## (%d) Pasa del estado %s al estado %s",
         proceso->id,
         estado_a_string(proceso->estadoActual),
@@ -346,7 +363,6 @@ const char* estado_a_string(estado e) {
 
 void planificar(const char* ruta_config, const char* path_proceso, int socket_memory) {
 
-    // FIX: usaba cfg (global) en vez de la variable local config
     t_config* config = config_create((char*)ruta_config);
     if(!config){ fprintf(stderr, "No pude abrir %s\n", ruta_config); exit(EXIT_FAILURE); }
 
@@ -355,7 +371,6 @@ void planificar(const char* ruta_config, const char* path_proceso, int socket_me
     pthread_t hilo_plp, hilo_pcp;
 
     pthread_create(&hilo_plp, NULL, planificador_largo_plazo, NULL);
-    // FIX: pasaba cfg en vez de config
     pthread_create(&hilo_pcp, NULL, planificador_corto_plazo, (void*) config);
 
     pthread_detach(hilo_plp);
