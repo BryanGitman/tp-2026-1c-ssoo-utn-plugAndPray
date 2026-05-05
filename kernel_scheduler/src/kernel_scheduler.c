@@ -273,6 +273,8 @@ void *atender_cliente(void *arg)
                     }
                     t_list* campos_contexto = recibir_paquete(sock);
 
+                    t_pcb* pcb = buscar_pcb_por_pid(pid);
+
                     // La CPU ya devolvió el contexto: queda libre para recibir otro proceso
                     t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
                     if (cpu_liberada) {
@@ -287,7 +289,10 @@ void *atender_cliente(void *arg)
                             char* path = (char*) list_get(campos, 2);
                             uint32_t prioridad = *(uint32_t*) list_get(campos, 3);
                             crear_proceso(path, prioridad, socket_memory);
-                            replanificar(pid); // el padre vuelve a ready
+                            if (pcb) {
+                                cambiar_estado(pcb, cola_ready);
+                                sem_post(&sem_hayReady);
+                            }
                             break;
                         }
                         case INSTR_STDIN: {
@@ -321,7 +326,10 @@ void *atender_cliente(void *arg)
                             }
                             char* nombre_mutex = (char*) list_get(campos, 2);
                             crear_mutex(nombre_mutex);
-                            replanificar(pid); // crear mutex no bloquea, el proceso vuelve a ready
+                            if (pcb) {
+                                cambiar_estado(pcb, cola_ready);
+                                sem_post(&sem_hayReady);
+                            }
                             break;
                         }
                         case INSTR_MUTEX_LOCK: {

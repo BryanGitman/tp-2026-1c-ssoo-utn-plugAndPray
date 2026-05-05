@@ -71,7 +71,7 @@ t_cola_mutex* inicializar_cola_mutex();
 void push_cola_mutex(t_cola_mutex* cola_mutex , void* info);
 void* pop_cola_mutex(t_cola_mutex* cola_mutex);
 void planificar_por_fifo();
-void enviar_a_cpu(t_pcb* pcb);
+void enviar_a_cpu(t_pcb* pcb, t_cpu* cpu);
 void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino);
 void inicializar_colas();
 void iniciarSemaforos();
@@ -83,7 +83,7 @@ t_cola_mutex* obtener_cola_por_estado(estado estado);
 void finalizar_proceso(t_pcb* pcb, int socket);
 const char* estado_a_string(estado e);
 void planificar_por_rr();
-void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms);
+void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms);
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory);
 void replanificar(int pid);
 

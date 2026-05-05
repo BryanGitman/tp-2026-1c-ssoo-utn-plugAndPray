@@ -379,17 +379,3 @@ void replanificar(int pid) {
         sem_post(&sem_hayReady);
     }
 }
-
-t_cpu* buscar_cpu_por_socket(int socket) {
-    pthread_mutex_lock(&mutexCPUsConectados);
-    t_cpu* encontrada = NULL;
-    for (int i = 0; i < list_size(listaCPUsConectados); i++) {
-        t_cpu* cpu = list_get(listaCPUsConectados, i);
-        if (cpu->socket == socket) {
-            encontrada = cpu;
-            break;
-        }
-    }
-    pthread_mutex_unlock(&mutexCPUsConectados);
-    return encontrada;
-}
