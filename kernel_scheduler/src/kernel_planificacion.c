@@ -85,13 +85,14 @@ void planificar_por_fifo() {
     while (1) {
         sem_wait(&sem_hayReady);
         if (bsod_activo) return;
-
-        t_pcb* proceso = pop_cola_mutex(cola_ready);
         sem_wait(&sem_cpusDisponibles);
         if (bsod_activo) return;
 
+        t_pcb* proceso = pop_cola_mutex(cola_ready);
+        t_cpu* cpu     = pop_cola_mutex(cola_cpus_libres);
+
         cambiar_estado(proceso, cola_execute);
-        enviar_a_cpu(proceso);
+        enviar_a_cpu(proceso, cpu);
     }
 }
 
@@ -99,13 +100,14 @@ void planificar_por_rr(int quantum_ms) {
     while (1) {
         sem_wait(&sem_hayReady);
         if (bsod_activo) return;
-
-        t_pcb* proceso = pop_cola_mutex(cola_ready);
         sem_wait(&sem_cpusDisponibles);
         if (bsod_activo) return;
 
+        t_pcb* proceso = pop_cola_mutex(cola_ready);
+        t_cpu* cpu     = pop_cola_mutex(cola_cpus_libres);
+
         cambiar_estado(proceso, cola_execute);
-        enviar_a_cpu_rr(proceso, quantum_ms);
+        enviar_a_cpu_rr(proceso, cpu, quantum_ms);
     }
 }
 
@@ -128,10 +130,7 @@ void* hilo_timer(void* arg) {
     return NULL;
 }
 
-void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms) {
-    t_cpu* cpu = pop_cola_mutex(cola_cpus_libres);
-    if (!cpu) return;
-
+void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
@@ -153,10 +152,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms) {
     pthread_detach(tid);
 }
 
-void enviar_a_cpu(t_pcb* pcb) {
-    t_cpu* cpu = pop_cola_mutex(cola_cpus_libres);
-    if (!cpu) return;
-
+void enviar_a_cpu(t_pcb* pcb, t_cpu* cpu) {
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
