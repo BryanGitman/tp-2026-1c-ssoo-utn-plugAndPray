@@ -53,19 +53,36 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
 void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     if (!campos_contexto) return;
 
+    int total = list_size(campos_contexto);
+    if (total < 3) {
+        log_error(logger, "campos_contexto incompleto: %d elementos", total);
+        list_destroy_and_destroy_elements(campos_contexto, free);
+        return;
+    }
+
+    int cant_segmentos = *(int*) list_get(campos_contexto, 2);
+
+    if (cant_segmentos < 0 || (3 + cant_segmentos) > total) {
+        log_error(logger, "cant_segmentos inválido: %d (total campos: %d)", cant_segmentos, total);
+        list_destroy_and_destroy_elements(campos_contexto, free);
+        return;
+    }
+
     t_paquete* paquete_contexto = crear_paquete();
     paquete_contexto->codigo_operacion = OP_DEVOLVER_CONTEXTO;
     agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 0), sizeof(uint32_t));
     agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 1), sizeof(t_registros));
-
-    int cant_segmentos = *(int*) list_get(campos_contexto, 2);
     agregar_a_paquete(paquete_contexto, &cant_segmentos, sizeof(int));
+
     for (int i = 0; i < cant_segmentos; i++) {
         agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 3 + i), sizeof(t_segmento));
     }
 
     enviar_paquete(paquete_contexto, socket_memory);
     eliminar_paquete(paquete_contexto);
+
+    // Liberar campos_contexto acá o en el caller, pero debe liberarse
+    list_destroy_and_destroy_elements(campos_contexto, free);
 }
 
 

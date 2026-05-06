@@ -386,9 +386,40 @@ void *atender_cliente(void *arg)
 
                 case OP_DEVOLVER_CONTEXTO: {
                     t_list* campos = recibir_paquete(sock);
+                    if (!campos || list_size(campos) < 3) {
+                        log_error(logger, "Paquete OP_DEVOLVER_CONTEXTO inválido");
+                        if (campos) list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
+
+                    // Deserializar campos
                     uint32_t pid = *(uint32_t*) list_get(campos, 0);
-                    t_contexto_ejecucion* contextoNuevo = (t_contexto_ejecucion*) list_get(campos, 1);
-                    
+
+                    t_registros* registros = malloc(sizeof(t_registros));
+                    memcpy(registros, list_get(campos, 1), sizeof(t_registros));
+
+                    int cant_segmentos = *(int*) list_get(campos, 2);
+
+                    if ((3 + cant_segmentos) > list_size(campos)) {
+                        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+                        free(registros);
+                        list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
+
+                    // Reconstruir tabla de segmentos
+                    t_list* tabla_segmentos = list_create();
+                    for (int i = 0; i < cant_segmentos; i++) {
+                        t_segmento* seg = malloc(sizeof(t_segmento));
+                        memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
+                        list_add(tabla_segmentos, seg);
+                    }
+
+                    // Armar contexto nuevo
+                    t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
+                    contextoNuevo->pid            = pid;
+                    contextoNuevo->registros      = registros;
+                    contextoNuevo->tabla_segmentos = tabla_segmentos;
                     pthread_mutex_lock(&mutexListaContextos);
                     t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid);
                     if (contextoViejo) {

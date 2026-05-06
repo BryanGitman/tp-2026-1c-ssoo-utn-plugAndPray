@@ -227,6 +227,7 @@ void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
 }
 
 void eliminar_contexto(t_contexto_ejecucion* unContexto) {
+    if (!unContexto) return;
     free(unContexto->registros);
     list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
     free(unContexto);
