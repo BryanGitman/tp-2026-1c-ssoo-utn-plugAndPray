@@ -46,9 +46,13 @@ enum op_code {
     OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso
     OP_BSOD = 5002, // Scheduler -> scheduler le envia a cpu que desaloje todas las cpus
     OP_FINALIZAR_PROCESO = 5003, // Scheduler -> Memory => scheduler le envia la notif a memory para que finalice el proceso
-    OP_INTERRUPT =  5004, // Scheduler -> Cpu => scheduler le envia la interrupcion a CPU
+    OP_INTERRUPTION =  5004, // Scheduler -> Cpu => scheduler le envia la interrupcion a CPU (general)
     OP_ENVIAR_PROCESO_NUEVO = 5005, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones del proceso nuevo :D
-    
+    OP_INT_QUANTUM = 5006, // Scheduler -> CPU le enviamos que hay una interrupcion de quantum
+    OP_INT_BSOD = 5007, // Scheduler -> CPU le enviamos que hay una interrupcion de BOSD (bluee screen)
+    OP_SOLICITAR_ESCRITURA_STDIN = 5008, // scheduler -> memory le solicitamos los datos a memory para stdin
+    OP_SOLICITAR_DATOS_STDOUT = 5009, // scheduler -> memory solicitamos datos stdout
+
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
 
@@ -56,6 +60,8 @@ enum op_code {
     OP_ENVIAR_CONTEXTO = 7001, // Memory -> CPU: envía contexto de ejecucion (same para CPU -> Memory)
     OP_ENVIAR_INSTRUCCION = 7002, // Memory -> CPU: envía siguiente intrucción
     OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
+    OP_DATOS_STDOUT = 7004, // Memory -> Scheduler: solicita los datos para una syscall de STDOUT (bry no lo cambies AHRE deja mi expresividad en paz)
+    OP_ESCRITURA_STDIN = 7005, // Memory -> scheduler nos envia los datos de STDIN
 };
 
 
