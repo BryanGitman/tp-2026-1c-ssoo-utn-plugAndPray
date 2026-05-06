@@ -22,7 +22,7 @@ void manejar_chau_io(int socket);
 void destruir_mutex(t_mutex* mutex);
 t_ioSTDIN* buscar_stdin_info_por_pid(int pid);
 t_pcb* buscar_pcb_por_pid(uint32_t pid);
-void enviar_contexto_a_memory(t_list* campos_contexto);
+void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory);
 void crear_mutex(char* nombre_mutex);
 bool bloquear_mutex(char* nombre_mutex, uint32_t pid);
 void desbloquear_mutex(char* nombre_mutex);

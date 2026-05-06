@@ -278,7 +278,7 @@ void *atender_cliente(void *arg)
                     }
                     t_list* campos_contexto = recibir_paquete(sock);
 
-                    enviar_contexto_a_memory(campos_contexto);
+                    enviar_contexto_a_memory(campos_contexto, socket_memory);
 
                     t_pcb* pcb = buscar_pcb_por_pid(pid);
 
@@ -294,7 +294,7 @@ void *atender_cliente(void *arg)
                         case INSTR_INIT_PROC: {
                             if (list_size(campos) < 4) break;
                             char* path = (char*) list_get(campos, 2);
-                            uint32_t prioridad = *(uint32_t*) list_get(campos, 3);
+                            uint32_t prioridad = (uint32_t) atoi((char*) list_get(campos, 3));
                             crear_proceso(path, prioridad, socket_memory);
                             if (pcb) {
                                 cambiar_estado(pcb, cola_ready);

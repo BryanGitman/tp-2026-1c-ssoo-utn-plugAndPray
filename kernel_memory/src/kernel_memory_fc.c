@@ -222,6 +222,7 @@ void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
     p->buffer->stream = buffer;
 
     enviar_paquete(p, sock);
+    log_info(logger, "Contexto enviado a CPU (PID:%d)", unContexto->pid);
     eliminar_paquete(p);
 }
 

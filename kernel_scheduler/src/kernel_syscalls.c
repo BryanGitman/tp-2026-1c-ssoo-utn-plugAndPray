@@ -50,7 +50,7 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
     }
 }
 
-void enviar_contexto_a_memory(t_list* campos_contexto) {
+void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     if (!campos_contexto) return;
 
     t_paquete* paquete_contexto = crear_paquete();

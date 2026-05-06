@@ -308,6 +308,7 @@ void *atender_cliente(void *arg)
                     t_list* valores = recibir_paquete(sock);
                     uint32_t pid = *(uint32_t*) list_get(valores, 0);
                     char* path_instrucciones = (char*) list_get(valores, 1);
+                    log_info("Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
 
                     //lo agrego a la lista de paths por PID
                     t_proceso *proceso = malloc(sizeof(t_proceso));
@@ -370,7 +371,7 @@ void *atender_cliente(void *arg)
 
                     int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
 
-                    log_info(logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, strlen(contenido));
+                    log_info(logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
 
                     t_paquete* resp = crear_paquete();
                     resp->codigo_operacion = OP_ESCRITURA_STDIN;
@@ -402,6 +403,8 @@ void *atender_cliente(void *arg)
 
                     list_remove_element(campos, contextoNuevo);
                     list_destroy_and_destroy_elements(campos, free);
+
+                    log_info(logger, "Contexto actualizado para PID=%d", pid);
                     break;
                 }
 
