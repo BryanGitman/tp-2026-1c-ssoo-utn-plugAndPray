@@ -366,7 +366,6 @@ void *atender_cliente(void *arg)
                     }
 
                     list_destroy_and_destroy_elements(campos, free);
-                    list_destroy_and_destroy_elements(campos_contexto, free);
                     break;
                 }
                 default: {

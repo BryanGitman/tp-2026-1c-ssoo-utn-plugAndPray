@@ -1,4 +1,5 @@
 #include <kernel_planificacion.h>
+#include <kernel_syscalls.h>
 #include "utils/estructuras.h"
 
 // globales
@@ -378,7 +379,7 @@ void planificar(const char* ruta_config, const char* path_proceso, int socket_me
 }
 
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory) {
-    log_debug(logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);
+    log_info(logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
     agregar_a_paquete(paquete, &id_proceso, sizeof(uint32_t));
