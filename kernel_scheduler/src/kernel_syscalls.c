@@ -19,7 +19,7 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->prioridadActual   = prioridad;
     pcb->estadoActual      = ESTADO_NEW;
 
-    notificar_creacion_proceso_a_memory(pcb->id, path, socket_memory);
+    enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
 
     push_cola_mutex(cola_new, pcb);
     sem_post(&sem_hayNew);
@@ -27,6 +27,7 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
 }
 
+//esta funcion creeo que no es necesaria, en planificacion ya tenemos una
 void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int socket_memory) {
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;

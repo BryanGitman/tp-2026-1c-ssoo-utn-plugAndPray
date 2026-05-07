@@ -27,5 +27,6 @@ void crear_mutex(char* nombre_mutex);
 bool bloquear_mutex(char* nombre_mutex, uint32_t pid);
 void desbloquear_mutex(char* nombre_mutex);
 t_mutex* buscar_mutex_por_id(char* nombre_mutex);
+void inicializar_syscalls(); 
 
 #endif //KERNEL_SCHEDULER_SYSCALLS_H_
