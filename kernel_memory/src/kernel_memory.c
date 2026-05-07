@@ -308,7 +308,7 @@ void *atender_cliente(void *arg)
                     t_list* valores = recibir_paquete(sock);
                     uint32_t pid = *(uint32_t*) list_get(valores, 0);
                     char* path_instrucciones = (char*) list_get(valores, 1);
-                    log_info("Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
+                    log_info(logger,"Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
 
                     //lo agrego a la lista de paths por PID
                     t_proceso *proceso = malloc(sizeof(t_proceso));
@@ -420,19 +420,18 @@ void *atender_cliente(void *arg)
                     contextoNuevo->pid            = pid;
                     contextoNuevo->registros      = registros;
                     contextoNuevo->tabla_segmentos = tabla_segmentos;
-                    pthread_mutex_lock(&mutexListaContextos);
                     t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid);
                     if (contextoViejo) {
+                        pthread_mutex_lock(&mutexListaContextos);
                         list_remove_element(listaContextos, contextoViejo);
                         eliminar_contexto(contextoViejo);
                         list_add(listaContextos, contextoNuevo);
+                        pthread_mutex_unlock(&mutexListaContextos);
                     }
                     else {
                         log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
                     }
-                    pthread_mutex_unlock(&mutexListaContextos);
 
-                    list_remove_element(campos, contextoNuevo);
                     list_destroy_and_destroy_elements(campos, free);
 
                     log_info(logger, "Contexto actualizado para PID=%d", pid);
