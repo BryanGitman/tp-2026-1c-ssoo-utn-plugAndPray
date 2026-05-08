@@ -5,6 +5,7 @@
 
 static uint32_t proximo_pid = 1;
 pthread_mutex_t mutex_lista = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
 t_list* io_stdin = NULL; // ← lista global, se inicializa en una función
 
 void inicializar_syscalls() {
@@ -20,21 +21,17 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->estadoActual      = ESTADO_NEW;
 
     enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
+    pthread_mutex_lock(&mutex_socket_memory);
+    int ack = recibir_operacion(socket_memory);
+    if (ack != OP_CONTEXTO_CREADO) {
+        log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
+    }
+    pthread_mutex_unlock(&mutex_socket_memory); 
 
     push_cola_mutex(cola_new, pcb);
     sem_post(&sem_hayNew);
 
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
-}
-
-//esta funcion creeo que no es necesaria, en planificacion ya tenemos una
-void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int socket_memory) {
-    t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
-    agregar_a_paquete(p, &pid, sizeof(uint32_t));
-    agregar_a_paquete(p, (void*) path, strlen(path) + 1);
-    enviar_paquete(p, socket_memory);
-    eliminar_paquete(p);
 }
 
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
@@ -79,11 +76,17 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
         agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 3 + i), sizeof(t_segmento));
     }
 
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(paquete_contexto, socket_memory);
     eliminar_paquete(paquete_contexto);
-
-    // Liberar campos_contexto acá o en el caller, pero debe liberarse
     list_destroy_and_destroy_elements(campos_contexto, free);
+        
+    int ack = recibir_operacion(socket_memory);
+    if (ack != OP_CONTEXTO_ACTUALIZADO) {
+        log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
+    }
+
+    pthread_mutex_unlock(&mutex_socket_memory);
 }
 
 
