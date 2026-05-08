@@ -20,17 +20,17 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->prioridadActual   = prioridad;
     pcb->estadoActual      = ESTADO_NEW;
 
-    enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
+    // ← mutex debe cubrir tanto el envío como la recepción del ACK
     pthread_mutex_lock(&mutex_socket_memory);
+    enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
     int ack = recibir_operacion(socket_memory);
     if (ack != OP_CONTEXTO_CREADO) {
         log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
     }
-    pthread_mutex_unlock(&mutex_socket_memory); 
+    pthread_mutex_unlock(&mutex_socket_memory);
 
     push_cola_mutex(cola_new, pcb);
     sem_post(&sem_hayNew);
-
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
 }
 
