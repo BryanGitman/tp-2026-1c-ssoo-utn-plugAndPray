@@ -197,37 +197,38 @@ void *atender_memory(void *arg)
                 break;
             }
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
-                int size = 0;
-                void* buffer = recibir_buffer(&size, socket_memory);
-                int offset = 0; // variable para caminar el buffer byte a byte
+                    t_list* campos = recibir_paquete(socket_memory);
+                    if (!campos || list_size(campos) < 3) {
+                        log_error(logger, "Paquete OP_ENVIAR_CONTEXTO inválido");
+                        if (campos) list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
 
-                // crear struct para contexto que recibes
-                t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
-                contexto->registros = malloc(sizeof(t_registros)); // reservas memoria para registros
-                contexto->tabla_segmentos = list_create(); // se crea lista vacia para segmentos
+                    t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
+                    contexto->registros = malloc(sizeof(t_registros));
+                    contexto->tabla_segmentos = list_create();
 
-                // copio pid del buffer a nuestro struct
-                memcpy(&contexto->pid, buffer + offset, sizeof(uint32_t));
-                offset += sizeof(uint32_t); // avanzo cursor
+                    contexto->pid = *(uint32_t*) list_get(campos, 0);
 
-                // copio todo struct registros
-                memcpy(contexto->registros, buffer + offset, sizeof(t_registros));
-                offset += sizeof(t_registros);
+                    memcpy(contexto->registros, list_get(campos, 1), sizeof(t_registros));
 
-                // copio el numero, la cantidad de segmentos
-                int cant_segmentos;
-                memcpy(&cant_segmentos, buffer + offset, sizeof(int));
-                offset += sizeof(int);
+                    int cant_segmentos = *(int*) list_get(campos, 2);
 
-                // loop por cada segmento
-                for (int i = 0; i < cant_segmentos; i++) {
-                    t_segmento* seg = malloc(sizeof(t_segmento)); // reserva memoria para un segmento
-                    memcpy(seg, buffer + offset, sizeof(t_segmento)); // copio datos del buffer
-                    offset += sizeof(t_segmento);
-                    list_add(contexto->tabla_segmentos, seg); // lo agrego a la lista
-                }
+                    if ((3 + cant_segmentos) > list_size(campos)) {
+                        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+                        free(contexto->registros);
+                        list_destroy(contexto->tabla_segmentos);
+                        free(contexto);
+                        list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
+                    for (int i = 0; i < cant_segmentos; i++) {
+                        t_segmento* seg = malloc(sizeof(t_segmento));
+                        memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
+                        list_add(contexto->tabla_segmentos, seg);
+                    }
 
-                free(buffer);
+                    list_destroy_and_destroy_elements(campos, free);
 
                 contexto_compartido = contexto;
                 sem_post(&sem_contexto_listo); // avisa a pedir_contexto que ya tiene el contexto
