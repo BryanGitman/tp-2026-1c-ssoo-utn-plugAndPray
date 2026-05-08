@@ -111,6 +111,15 @@ void *atender_servidor(void *arg)
                 cerrar_servidor();
                 break;
             }
+            case OP_CONTEXTO_ACTUALIZADO: {
+                // Memory confirma que procesó el contexto, no hay nada que hacer acá
+                // porque el ACK lo consume recibir_operacion en enviar_contexto_a_memory
+                break;
+            }
+            case OP_CONTEXTO_CREADO: {
+                // porque el ACK lo consume recibir_operacion en enviar_contexto_a_memory
+                break;
+            }
             default:
                 log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;

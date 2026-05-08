@@ -339,6 +339,8 @@ void *atender_cliente(void *arg)
                     list_destroy_and_destroy_elements(valores, free);
 
                     log_info(logger, "## PID: %u - Proceso Creado", pid);
+                    int ack = OP_CONTEXTO_CREADO;
+                    send(sock, &ack, sizeof(ack), 0);
                     break;
                 }
 
@@ -435,6 +437,10 @@ void *atender_cliente(void *arg)
                     list_destroy_and_destroy_elements(campos, free);
 
                     log_info(logger, "Contexto actualizado para PID=%d", pid);
+
+                    // Agregar esto:
+                    int ack = OP_CONTEXTO_ACTUALIZADO;
+                    send(sock, &ack, sizeof(ack), 0);
                     break;
                 }
 
