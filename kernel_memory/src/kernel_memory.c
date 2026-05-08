@@ -339,9 +339,11 @@ void *atender_cliente(void *arg)
                     list_destroy_and_destroy_elements(valores, free);
 
                     log_info(logger, "## PID: %u - Proceso Creado", pid);
-                    int ack = OP_CONTEXTO_CREADO;
-                    send(sock, &ack, sizeof(ack), 0);
-                    break;
+                    t_paquete* ack = crear_paquete();
+                    ack->codigo_operacion = OP_CONTEXTO_CREADO;
+                    agregar_a_paquete(ack, &pid, sizeof(uint32_t));
+                    enviar_paquete(ack, sock);
+                    eliminar_paquete(ack);
                 }
 
                 case OP_SOLICITAR_DATOS_STDOUT: {

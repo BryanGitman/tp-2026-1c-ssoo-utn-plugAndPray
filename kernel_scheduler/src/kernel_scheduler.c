@@ -112,12 +112,22 @@ void *atender_servidor(void *arg)
                 break;
             }
             case OP_CONTEXTO_ACTUALIZADO: {
-                // Memory confirma que procesó el contexto, no hay nada que hacer acá
-                // porque el ACK lo consume recibir_operacion en enviar_contexto_a_memory
+                // Memory confirmó que guardó el contexto — no necesitamos hacer nada,
+                // el proceso ya fue replanificado antes de que llegara este ACK
                 break;
             }
             case OP_CONTEXTO_CREADO: {
-                // porque el ACK lo consume recibir_operacion en enviar_contexto_a_memory
+                // Memory terminó de cargar un proceso nuevo — recibimos el PID y lo
+                // movemos de pendientes a cola_new para que el planificador lo tome
+                t_list* campos = recibir_paquete(sock);
+                if (!campos || list_size(campos) < 1) {
+                    log_error(logger, "OP_CONTEXTO_CREADO sin payload");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                uint32_t pid_creado = *(uint32_t*) list_get(campos, 0);
+                list_destroy_and_destroy_elements(campos, free);
+                confirmar_proceso_creado(pid_creado);
                 break;
             }
             default:

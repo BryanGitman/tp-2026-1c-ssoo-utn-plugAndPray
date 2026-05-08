@@ -31,11 +31,13 @@ void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
     pcb0->estadoActual = ESTADO_NEW;
     pcb0->sem_cancelado = (sem_t) {0};
 
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_path_proceso_a_memoria(path_proceso0, pcb0->id, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
 
-    push_cola_mutex(cola_new, pcb0);
-    sem_post(&sem_hayNew);
-    log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb0->id);
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    list_add(procesos_pendientes_memory, pcb0);
+    pthread_mutex_unlock(&mutex_pendientes_memory);
 }
 
 void *planificador_largo_plazo(void* arg) {

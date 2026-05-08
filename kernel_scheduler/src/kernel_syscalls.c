@@ -7,10 +7,13 @@ static uint32_t proximo_pid = 1;
 pthread_mutex_t mutex_lista = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
 t_list* io_stdin = NULL; // ← lista global, se inicializa en una función
+t_list*         procesos_pendientes_memory;
+pthread_mutex_t mutex_pendientes_memory = PTHREAD_MUTEX_INITIALIZER;
 
 void inicializar_syscalls() {
     io_stdin = list_create();
     colaMutex = list_create();
+    procesos_pendientes_memory = list_create();  // ← agregar esta línea
 }
 
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
@@ -20,17 +23,14 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->prioridadActual   = prioridad;
     pcb->estadoActual      = ESTADO_NEW;
 
-    // ← mutex debe cubrir tanto el envío como la recepción del ACK
     pthread_mutex_lock(&mutex_socket_memory);
     enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
-    int ack = recibir_operacion(socket_memory);
-    if (ack != OP_CONTEXTO_CREADO) {
-        log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
-    }
     pthread_mutex_unlock(&mutex_socket_memory);
 
-    push_cola_mutex(cola_new, pcb);
-    sem_post(&sem_hayNew);
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    list_add(procesos_pendientes_memory, pcb);
+    pthread_mutex_unlock(&mutex_pendientes_memory);
+
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
 }
 
@@ -48,6 +48,27 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
     }
 }
 
+void confirmar_proceso_creado(uint32_t pid) {
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    t_pcb* pcb = NULL;
+    for (int i = 0; i < list_size(procesos_pendientes_memory); i++) {
+        t_pcb* p = list_get(procesos_pendientes_memory, i);
+        if (p->id == pid) {
+            pcb = list_remove(procesos_pendientes_memory, i);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_pendientes_memory);
+
+    if (pcb) {
+        push_cola_mutex(cola_new, pcb);
+        sem_post(&sem_hayNew);
+        log_info(logger, "## %d confirmado por Memory - ingresa a cola NEW", pcb->id);
+    } else {
+        log_error(logger, "confirmar_proceso_creado: no se encontró PID %u en pendientes", pid);
+    }
+}
+
 void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     if (!campos_contexto) return;
 
@@ -59,7 +80,6 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     }
 
     int cant_segmentos = *(int*) list_get(campos_contexto, 2);
-
     if (cant_segmentos < 0 || (3 + cant_segmentos) > total) {
         log_error(logger, "cant_segmentos inválido: %d (total campos: %d)", cant_segmentos, total);
         list_destroy_and_destroy_elements(campos_contexto, free);
@@ -71,22 +91,17 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 0), sizeof(uint32_t));
     agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 1), sizeof(t_registros));
     agregar_a_paquete(paquete_contexto, &cant_segmentos, sizeof(int));
-
     for (int i = 0; i < cant_segmentos; i++) {
         agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 3 + i), sizeof(t_segmento));
     }
 
     pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(paquete_contexto, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
+    // No esperamos OP_CONTEXTO_ACTUALIZADO — lo recibe atender_servidor y lo descarta
     eliminar_paquete(paquete_contexto);
     list_destroy_and_destroy_elements(campos_contexto, free);
-        
-    int ack = recibir_operacion(socket_memory);
-    if (ack != OP_CONTEXTO_ACTUALIZADO) {
-        log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
-    }
-
-    pthread_mutex_unlock(&mutex_socket_memory);
 }
 
 
