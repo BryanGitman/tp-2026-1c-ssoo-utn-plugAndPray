@@ -12,9 +12,11 @@
 
 extern t_list*          procesos_pendientes_memory;
 extern pthread_mutex_t  mutex_pendientes_memory;
+extern uint32_t pid_stdout_pendiente;
+extern pthread_mutex_t mutex_stdout_pendiente;
+
 
 void confirmar_proceso_creado(uint32_t pid);
-void confirmar_proceso_creado(uint32_t pid); 
 void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int socket_memory);
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory);
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory);

@@ -112,13 +112,20 @@ void *atender_servidor(void *arg)
                 break;
             }
             case OP_CONTEXTO_ACTUALIZADO: {
-                // Memory confirmó que guardó el contexto — no necesitamos hacer nada,
-                // el proceso ya fue replanificado antes de que llegara este ACK
+                t_list* campos = recibir_paquete(sock);
+                if (!campos || list_size(campos) < 1) {
+                    log_error(logger, "OP_CONTEXTO_ACTUALIZADO sin payload");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                uint32_t pid_actualizado = *(uint32_t*) list_get(campos, 0);
+                list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_CONTEXTO_CREADO: {
                 // Memory terminó de cargar un proceso nuevo — recibimos el PID y lo
                 // movemos de pendientes a cola_new para que el planificador lo tome
+                log_info(logger, "DEBUG: recibí OP_CONTEXTO_CREADO");
                 t_list* campos = recibir_paquete(sock);
                 if (!campos || list_size(campos) < 1) {
                     log_error(logger, "OP_CONTEXTO_CREADO sin payload");
@@ -128,6 +135,31 @@ void *atender_servidor(void *arg)
                 uint32_t pid_creado = *(uint32_t*) list_get(campos, 0);
                 list_destroy_and_destroy_elements(campos, free);
                 confirmar_proceso_creado(pid_creado);
+                break;
+            }
+            case OP_DATOS_STDOUT: {
+                t_list* campos_respuesta = recibir_paquete(sock);
+                // Memory te devuelve tamaño y contenido
+                int tamanio_respuesta = *(int*)  list_get(campos_respuesta, 0);
+                char* contenido       = (char*) list_get(campos_respuesta, 1);
+
+                // Necesitás saber a qué PID y a qué IO mandarle esto
+                // → guardá el pid pendiente cuando mandás el pedido
+                pthread_mutex_lock(&mutex_stdout_pendiente);
+                uint32_t pid = pid_stdout_pendiente;
+                pthread_mutex_unlock(&mutex_stdout_pendiente);
+
+                t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
+                if (io) {
+                    t_paquete* p = crear_paquete();
+                    p->codigo_operacion = OP_TIPO_STDOUT;
+                    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+                    agregar_a_paquete(p, contenido, tamanio_respuesta);
+                    enviar_paquete(p, io->socket);
+                    eliminar_paquete(p);
+                }
+
+                list_destroy_and_destroy_elements(campos_respuesta, free);
                 break;
             }
             default:
@@ -274,6 +306,10 @@ void *atender_cliente(void *arg)
                             cpu_liberada->estaOcupada = false;
                             push_cola_mutex(cola_cpus_libres, cpu_liberada);
                             sem_post(&sem_cpusDisponibles);
+                            // despertar al planificador si hay procesos esperando en ready
+                            if (queue_size(cola_ready->cola) > 0) {
+                                sem_post(&sem_hayReady);
+                            }
                         }
                         replanificar(pid);
                     }
@@ -338,7 +374,7 @@ void *atender_cliente(void *arg)
                             break;
                         }
                         case INSTR_EXIT: {
-                            finalizar_proceso_syscall(pid, socket_memory);
+                            finalizar_proceso_syscall(pid, socket_memory); 
                             break;
                         }
                         case INSTR_MUTEX_CREATE: {

@@ -9,6 +9,8 @@ pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
 t_list* io_stdin = NULL; // ← lista global, se inicializa en una función
 t_list*         procesos_pendientes_memory;
 pthread_mutex_t mutex_pendientes_memory = PTHREAD_MUTEX_INITIALIZER;
+uint32_t pid_stdout_pendiente = 0;
+pthread_mutex_t mutex_stdout_pendiente = PTHREAD_MUTEX_INITIALIZER;
 
 void inicializar_syscalls() {
     io_stdin = list_create();
@@ -43,9 +45,11 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
 
     t_pcb* pcb = buscar_pcb_por_pid(pid);  
     if (pcb) {
+        sacar_pcb_de_cola(cola_execute, pcb); // sacarlo de execute primero
         cambiar_estado(pcb, cola_exit);
         free(pcb);
     }
+    // NO hacer sem_post acá
 }
 
 void confirmar_proceso_creado(uint32_t pid) {
@@ -99,7 +103,6 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     enviar_paquete(paquete_contexto, socket_memory);
     pthread_mutex_unlock(&mutex_socket_memory);
 
-    // No esperamos OP_CONTEXTO_ACTUALIZADO — lo recibe atender_servidor y lo descarta
     eliminar_paquete(paquete_contexto);
     list_destroy_and_destroy_elements(campos_contexto, free);
 }
@@ -233,33 +236,25 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
         return;
     }
 
+    // Solo mandar el pedido a Memory, NO leer la respuesta acá
     t_paquete* paquete_solicitud = crear_paquete();
     paquete_solicitud->codigo_operacion = OP_DATOS_STDOUT;
     agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));
     agregar_a_paquete(paquete_solicitud, &dir_logica, sizeof(int));
     agregar_a_paquete(paquete_solicitud, &tamanio, sizeof(int));
+
+    pthread_mutex_lock(&mutex_stdout_pendiente);
+    pid_stdout_pendiente = pid;
+    pthread_mutex_unlock(&mutex_stdout_pendiente);
+
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(paquete_solicitud, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
     eliminar_paquete(paquete_solicitud);
 
-    int op = recibir_operacion(socket_memory);
-    if (op != OP_DATOS_STDOUT) {
-        log_error(logger, "Error: operación inesperada del Memory: %d", op);
-        return;
-    }
-
-    t_list* campos_respuesta = recibir_paquete(socket_memory);
-    int tamanio_respuesta    = *(int*)  list_get(campos_respuesta, 0);
-    char* contenido          = (char*)  list_get(campos_respuesta, 1);
-
-    t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_TIPO_STDOUT;
-    agregar_a_paquete(p, &pid,      sizeof(uint32_t));
-    agregar_a_paquete(p, contenido, tamanio_respuesta);
-    enviar_paquete(p, io->socket);
-    eliminar_paquete(p);
-
-    list_destroy_and_destroy_elements(campos_respuesta, free);
-
+    // Bloquear el proceso y listo — atender_servidor va a recibir
+    // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb) {
         cambiar_estado(pcb, cola_block);

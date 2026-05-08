@@ -344,6 +344,7 @@ void *atender_cliente(void *arg)
                     agregar_a_paquete(ack, &pid, sizeof(uint32_t));
                     enviar_paquete(ack, sock);
                     eliminar_paquete(ack);
+                    break;
                 }
 
                 case OP_SOLICITAR_DATOS_STDOUT: {

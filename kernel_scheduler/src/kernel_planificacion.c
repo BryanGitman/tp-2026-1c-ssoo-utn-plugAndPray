@@ -48,6 +48,10 @@ void *planificador_largo_plazo(void* arg) {
         t_pcb* pcb = pop_cola_mutex(cola_new);
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
+
+        // Si hay CPU disponible pero el corto plazo ya consumió sem_cpusDisponibles
+        // antes de que este proceso llegara a ready, hay que re-señalizar
+        // Esto lo resolvemos desde el otro lado: ver abajo
     }
     return NULL;
 }
