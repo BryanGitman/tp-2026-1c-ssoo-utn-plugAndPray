@@ -49,9 +49,9 @@ void *planificador_largo_plazo(void* arg) {
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
 
-        // Si hay CPU disponible pero el corto plazo ya consumió sem_cpusDisponibles
-        // antes de que este proceso llegara a ready, hay que re-señalizar
-        // Esto lo resolvemos desde el otro lado: ver abajo
+        // Si hay una CPU disponible pero el planificador corto plazo ya consumió sem_cpusDisponibles
+        // antes de que este proceso llegara a ready, hay que reseñalizar porque
+        // tomara la cpu como tomada y no le enviara nada. Esto lo resolvemos desde el otro lado
     }
     return NULL;
 }

@@ -341,11 +341,11 @@ void *atender_cliente(void *arg)
                     list_destroy_and_destroy_elements(valores, free);
 
                     log_info(logger, "## PID: %u - Proceso Creado", pid);
-                    t_paquete* ack = crear_paquete();
-                    ack->codigo_operacion = OP_CONTEXTO_CREADO;
-                    agregar_a_paquete(ack, &pid, sizeof(uint32_t));
-                    enviar_paquete(ack, sock);
-                    eliminar_paquete(ack);
+                    t_paquete* op_avisar = crear_paquete();
+                    op_avisar->codigo_operacion = OP_CONTEXTO_CREADO;
+                    agregar_a_paquete(op_avisar, &pid, sizeof(uint32_t));
+                    enviar_paquete(op_avisar, sock);
+                    eliminar_paquete(op_avisar);
                     break;
                 }
 
@@ -452,9 +452,9 @@ void *atender_cliente(void *arg)
 
                     log_info(logger, "Contexto actualizado para PID=%d", pid);
 
-                    // Agregar esto:
-                    int ack = OP_CONTEXTO_ACTUALIZADO;
-                    send(sock, &ack, sizeof(ack), 0); 
+                    //avisar a scheduler que el contexto fue actualizado
+                    int op_avisar = OP_CONTEXTO_ACTUALIZADO;
+                    send(sock, &op_avisar, sizeof(op_avisar), 0); 
 
                     break;
                 }

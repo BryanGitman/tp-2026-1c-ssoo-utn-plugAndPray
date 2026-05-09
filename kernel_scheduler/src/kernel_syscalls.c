@@ -6,7 +6,7 @@
 static uint32_t proximo_pid = 1;
 pthread_mutex_t mutex_lista = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
-t_list* io_stdin = NULL; // ← lista global, se inicializa en una función
+t_list* io_stdin = NULL; 
 t_list*         procesos_pendientes_memory;
 pthread_mutex_t mutex_pendientes_memory = PTHREAD_MUTEX_INITIALIZER;
 uint32_t pid_stdout_pendiente = 0;
@@ -15,7 +15,7 @@ pthread_mutex_t mutex_stdout_pendiente = PTHREAD_MUTEX_INITIALIZER;
 void inicializar_syscalls() {
     io_stdin = list_create();
     colaMutex = list_create();
-    procesos_pendientes_memory = list_create();  // ← agregar esta línea
+    procesos_pendientes_memory = list_create(); //lista de procesos q necesitan confirmacion de memory  
 }
 
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
@@ -54,6 +54,7 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
     }
 }
 
+//PREGUNTAR A DAMIAN, NO VAYA A SER QUE HICE CAGADA (SOY AYE)
 void confirmar_proceso_creado(uint32_t pid) {
     pthread_mutex_lock(&mutex_pendientes_memory);
     t_pcb* pcb = NULL;
@@ -182,7 +183,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
             cambiar_estado(pcb, cola_block);
         }
         pthread_mutex_unlock(&mutex->mutex);
-        return true; // SÍ fue bloqueado
+        return true; // fue bloqueado
     }
 }
 
@@ -238,7 +239,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
         return;
     }
 
-    // Solo mandar el pedido a Memory, NO leer la respuesta acá
+    // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
     t_paquete* paquete_solicitud = crear_paquete();
     paquete_solicitud->codigo_operacion = OP_DATOS_STDOUT;
     agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));

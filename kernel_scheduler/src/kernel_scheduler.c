@@ -82,9 +82,9 @@ void sigint(int signum) {
 void *atender_servidor(void *arg){
     int sock = (intptr_t) arg;
     while(1) {
-        log_info(logger, "DEBUG atender_servidor: esperando operacion...");  // ← agregá esto
+        log_info(logger, "DEBUG atender_servidor: esperando operacion...");  
         int op = recibir_operacion(sock);
-        log_info(logger, "DEBUG atender_servidor: recibi op=%d", op);       // ← y esto
+        log_info(logger, "DEBUG atender_servidor: recibi op=%d", op);   
         if(op <= 0) {
             if(correr) {
                 log_error(logger, "Conexión cerrada por el Kernel Memory");
@@ -140,12 +140,11 @@ void *atender_servidor(void *arg){
             }
             case OP_DATOS_STDOUT: {
                 t_list* campos_respuesta = recibir_paquete(sock);
-                // Memory te devuelve tamaño y contenido
+                // memory devuelve tamaño y contenido
                 int tamanio_respuesta = *(int*)  list_get(campos_respuesta, 0);
                 char* contenido       = (char*) list_get(campos_respuesta, 1);
 
-                // Necesitás saber a qué PID y a qué IO mandarle esto
-                // → guardá el pid pendiente cuando mandás el pedido
+                // guardar el pid del stdout oendiente oara cuando llegue la respuesta
                 pthread_mutex_lock(&mutex_stdout_pendiente);
                 uint32_t pid = pid_stdout_pendiente;
                 pthread_mutex_unlock(&mutex_stdout_pendiente);

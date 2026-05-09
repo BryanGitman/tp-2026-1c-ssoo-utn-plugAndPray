@@ -2,7 +2,7 @@
 #define KERNEL_SCHEDULER_SYSCALLS_H_
 
 #include <stdint.h>
-#include <utils/estructuras.h>   // ← acá está t_pcb, t_mutex, etc.
+#include <utils/estructuras.h>  
 #include <utils/protocolo.h>
 #include <commons/log.h>
 #include <signal.h>

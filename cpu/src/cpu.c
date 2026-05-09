@@ -163,7 +163,7 @@ void *atender_memory(void *arg)
  
     // solicitarle contexto de ejecucion al Kernel Memory
     while(1) {
-        log_info(logger, "DEBUG atender_memory: esperando operacion...");  // ← agregá
+        log_info(logger, "DEBUG atender_memory: esperando operacion..."); 
         int cod_op = recibir_operacion(socket_memory);
         log_info(logger, "DEBUG atender_memory: recibi op=%d", cod_op);
 
