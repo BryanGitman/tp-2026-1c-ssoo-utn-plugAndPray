@@ -253,6 +253,8 @@ void *atender_cliente(void *arg)
                 uint32_t pid = *(uint32_t*) list_get(valores, 0);
                 list_destroy_and_destroy_elements(valores, free);
 
+                log_info(logger, "DEBUG OP_PEDIR_CONTEXTO para PID=%u", pid);
+
                 //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
                 t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);
                 if (!unContexto) {
@@ -348,7 +350,9 @@ void *atender_cliente(void *arg)
                 }
 
                 case OP_SOLICITAR_DATOS_STDOUT: {
-                    t_list* campos  = recibir_paquete(socket_scheduler);
+                    t_list* campos  = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                    //esto generara que se envie mal la info
                     int pid         = *(int*)  list_get(campos, 0);
                     int dir_logica         = *(int*)  list_get(campos, 1);
                     int tamanio             = *(int*)  list_get(campos, 2);
@@ -361,7 +365,9 @@ void *atender_cliente(void *arg)
                     resp->codigo_operacion = OP_DATOS_STDOUT;
                     char* contenido = "OK, ya leí y no hay nada xd"; // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
                     agregar_a_paquete(resp, contenido, strlen(contenido) + 1);
-                    enviar_paquete(resp, socket_scheduler);
+                    enviar_paquete(resp, sock); //aca cambio el socket_scheduler por el sock porque
+                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                    //esto generara que se envie mal la info
                     eliminar_paquete(resp);
 
                     list_destroy_and_destroy_elements(campos, free);
@@ -369,7 +375,9 @@ void *atender_cliente(void *arg)
                 }
 
                 case OP_SOLICITAR_ESCRITURA_STDIN: {
-                    t_list* campos  = recibir_paquete(socket_scheduler);
+                    t_list* campos  = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                    //esto generara que se envie mal la info
                     int pid         = *(int*)  list_get(campos, 0);
                     int dir_logica         = *(int*)  list_get(campos, 1);
                     char* contenido = (char*) list_get(campos, 2);
@@ -382,15 +390,19 @@ void *atender_cliente(void *arg)
                     resp->codigo_operacion = OP_ESCRITURA_STDIN;
                     char* contenido_respuesta = string_from_format("OK, escribí %s", contenido); // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
                     agregar_a_paquete(resp, contenido_respuesta, strlen(contenido_respuesta) + 1);
-                    enviar_paquete(resp, socket_scheduler);
-                    eliminar_paquete(resp);
+                    enviar_paquete(resp, sock);
+                    eliminar_paquete(resp); //aca cambio el socket_scheduler por el sock porque
+                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                    //esto generara que se envie mal la info
 
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
 
                 case OP_DEVOLVER_CONTEXTO: {
-                    t_list* campos = recibir_paquete(sock);
+                    t_list* campos = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                    //esto generara que se envie mal la info
                     if (!campos || list_size(campos) < 3) {
                         log_error(logger, "Paquete OP_DEVOLVER_CONTEXTO inválido");
                         if (campos) list_destroy_and_destroy_elements(campos, free);
@@ -425,15 +437,14 @@ void *atender_cliente(void *arg)
                     contextoNuevo->pid            = pid;
                     contextoNuevo->registros      = registros;
                     contextoNuevo->tabla_segmentos = tabla_segmentos;
-                    t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid);
+                    t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid); // busca con su propio lock
                     if (contextoViejo) {
-                        pthread_mutex_lock(&mutexListaContextos);
+                        pthread_mutex_lock(&mutexListaContextos);   // ahora sí, lock para modificar
                         list_remove_element(listaContextos, contextoViejo);
-                        eliminar_contexto(contextoViejo);
                         list_add(listaContextos, contextoNuevo);
                         pthread_mutex_unlock(&mutexListaContextos);
-                    }
-                    else {
+                        eliminar_contexto(contextoViejo);           // free fuera del lock
+                    } else {
                         log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
                     }
 
@@ -443,24 +454,28 @@ void *atender_cliente(void *arg)
 
                     // Agregar esto:
                     int ack = OP_CONTEXTO_ACTUALIZADO;
-                    send(sock, &ack, sizeof(ack), 0);
+                    send(sock, &ack, sizeof(ack), 0); 
+
                     break;
                 }
 
                 case OP_FINALIZAR_PROCESO: {
-                    t_list* campos  = recibir_paquete(socket_scheduler);
-                    int pid         = *(int*)  list_get(campos, 0);
-
+                    t_list* campos = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                    //esto generara que se envie mal la info
+                    int pid        = *(int*) list_get(campos, 0);
                     log_info(logger, "PID: %d - Finalizar Proceso", pid);
 
-                    pthread_mutex_lock(&mutexListaContextos);
+                    // buscar_contexto_por_pid ya toma su propio mutex internamente
                     t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
+                    pthread_mutex_lock(&mutexListaContextos);
                     list_remove_element(listaContextos, contexto);
                     pthread_mutex_unlock(&mutexListaContextos);
                     eliminar_contexto(contexto);
 
-                    pthread_mutex_lock(&mutexListaPathsXPID);
+                    // buscar_proceso_por_pid también toma su propio mutex
                     t_proceso* proceso = buscar_proceso_por_pid(pid);
+                    pthread_mutex_lock(&mutexListaPathsXPID);
                     list_remove_element(listaPathsXPID, proceso);
                     pthread_mutex_unlock(&mutexListaPathsXPID);
                     destruir_proceso(proceso);
@@ -468,7 +483,6 @@ void *atender_cliente(void *arg)
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-
                 default:{
                     log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
                     //shutdown(sock, SHUT_RDWR);

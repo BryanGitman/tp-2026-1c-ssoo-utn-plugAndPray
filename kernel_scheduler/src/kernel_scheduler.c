@@ -79,11 +79,12 @@ void sigint(int signum) {
     exit(EXIT_SUCCESS);
 }
 
-void *atender_servidor(void *arg)
-{
+void *atender_servidor(void *arg){
     int sock = (intptr_t) arg;
     while(1) {
+        log_info(logger, "DEBUG atender_servidor: esperando operacion...");  // ← agregá esto
         int op = recibir_operacion(sock);
+        log_info(logger, "DEBUG atender_servidor: recibi op=%d", op);       // ← y esto
         if(op <= 0) {
             if(correr) {
                 log_error(logger, "Conexión cerrada por el Kernel Memory");
@@ -112,14 +113,14 @@ void *atender_servidor(void *arg)
                 break;
             }
             case OP_CONTEXTO_ACTUALIZADO: {
-                t_list* campos = recibir_paquete(sock);
+                /*t_list* campos = recibir_paquete(sock);
                 if (!campos || list_size(campos) < 1) {
                     log_error(logger, "OP_CONTEXTO_ACTUALIZADO sin payload");
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
                 uint32_t pid_actualizado = *(uint32_t*) list_get(campos, 0);
-                list_destroy_and_destroy_elements(campos, free);
+                list_destroy_and_destroy_elements(campos, free);*/
                 break;
             }
             case OP_CONTEXTO_CREADO: {
@@ -300,18 +301,21 @@ void *atender_cliente(void *arg)
                     if (bsod_activo) {
                         sem_post(&sem_cpus_terminadas);
                     } else {
-                        // Desalojo por quantum: la CPU queda libre y el proceso vuelve a ready
                         t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
                         if (cpu_liberada) {
                             cpu_liberada->estaOcupada = false;
                             push_cola_mutex(cola_cpus_libres, cpu_liberada);
                             sem_post(&sem_cpusDisponibles);
-                            // despertar al planificador si hay procesos esperando en ready
                             if (queue_size(cola_ready->cola) > 0) {
                                 sem_post(&sem_hayReady);
                             }
                         }
-                        replanificar(pid);
+
+                        // Solo replanificar si el proceso no terminó
+                        t_pcb* pcb = buscar_pcb_por_pid(pid);
+                        if (pcb && pcb->estadoActual != ESTADO_EXIT) {
+                            replanificar(pid);
+                        }
                     }
 
                     list_destroy_and_destroy_elements(campos, free);

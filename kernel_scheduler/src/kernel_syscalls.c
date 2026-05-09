@@ -37,19 +37,21 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
 }
 
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
+    log_info(logger, "DEBUG: mandando OP_FINALIZAR_PROCESO para PID=%u", pid);
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_FINALIZAR_PROCESO;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(p, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
     eliminar_paquete(p);
 
     t_pcb* pcb = buscar_pcb_por_pid(pid);  
     if (pcb) {
         sacar_pcb_de_cola(cola_execute, pcb); // sacarlo de execute primero
         cambiar_estado(pcb, cola_exit);
-        free(pcb);
+        //free(pcb);
     }
-    // NO hacer sem_post acá
 }
 
 void confirmar_proceso_creado(uint32_t pid) {
