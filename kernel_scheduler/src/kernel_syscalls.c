@@ -229,7 +229,7 @@ t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
     return mutex_encontrado;
 }
 
-void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
+void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
     int dir_logica = *(int*) list_get(campos, 2);
     int tamanio    = *(int*) list_get(campos, 3);
 
@@ -300,7 +300,7 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
     }
 }
 
-void manejar_IO_STDIN(t_list* campos, uint32_t pid) {
+void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     int dir_logica = *(int*) list_get(campos, 2);
     int tamanio    = *(int*) list_get(campos, 3);
 
@@ -364,7 +364,7 @@ void manejar_chau_io(int socket) {
         agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
         agregar_a_paquete(p, &stdin_info->tamanio,         sizeof(int));
         agregar_a_paquete(p, &stdin_info->direccion_logica, sizeof(int));
-        enviar_paquete(p, socket_memory);
+        enviar_paquete(p, socket);
         eliminar_paquete(p);
     }
 
