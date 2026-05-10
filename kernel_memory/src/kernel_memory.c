@@ -546,6 +546,15 @@ void *atender_cliente(void *arg)
             int op_stick = OP_CONECTATE_A_STICK;
             send(sock, &op_stick, sizeof(op_stick), 0);
 
+            //provisorio xd
+            t_paquete* p = crear_paquete();
+            p->codigo_operacion = OP_CONECTATE_A_STICK; 
+            char* ip_stick = "127.0.0.1"; 
+            agregar_a_paquete(p, ip_stick, strlen(ip_stick) + 1);
+            agregar_a_paquete(p, stick->puerto, strlen(stick->puerto) + 1);
+            enviar_paquete(p, sock);
+            eliminar_paquete(p);
+
             // Aviso que hay un cpu disponible
             //sem_post(&semCPUsDisponibles);
 
