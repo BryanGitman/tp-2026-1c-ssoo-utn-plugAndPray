@@ -543,10 +543,16 @@ void *atender_cliente(void *arg)
             log_info(logger,"## CPU %d Conectada", id_cpu);
 
             //provisorio, no lo hace aca pero por ahora le dice al cpu que pruebe conectarse a stick solo una vez cuando se conecta con memory
-            int op_stick = OP_CONECTATE_A_STICK;
-            send(sock, &op_stick, sizeof(op_stick), 0);
 
-            //provisorio xd
+            pthread_mutex_lock(&mutexListaSticks);
+            t_stick* stick = list_size(listaSticks) > 0 ? list_get(listaSticks, 0) : NULL;
+            pthread_mutex_unlock(&mutexListaSticks);
+
+            if (!stick) {
+                log_warning(logger, "No hay Memory Sticks conectados todavía para CPU %u", id_cpu);
+                break;
+            }
+
             t_paquete* p = crear_paquete();
             p->codigo_operacion = OP_CONECTATE_A_STICK; 
             char* ip_stick = "127.0.0.1"; 
