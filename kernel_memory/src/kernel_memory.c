@@ -9,10 +9,14 @@
 
 int fd_servidor;
 t_config *cfg = NULL;
-uint32_t size_swap = NULL; 
-uint32_t size_block_swap = NULL;
-int socket_scheduler = 0;
-int socket_swap = 0;
+
+// FIX: dos variables separadas para los dos sockets del Scheduler
+int socket_scheduler_peticiones = -1;
+int socket_scheduler_avisos     = -1;
+
+uint32_t size_swap       = 0;
+uint32_t size_block_swap = 0;
+int socket_swap = -1;
 
 static int correr = 1;
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
@@ -38,6 +42,25 @@ void cerrar_servidor()
         fd_servidor = -1;
     }
 
+    // FIX: cerrar ambos sockets del Scheduler por separado
+    if (socket_scheduler_peticiones > 0) {
+        shutdown(socket_scheduler_peticiones, SHUT_RDWR);
+        close(socket_scheduler_peticiones);
+        socket_scheduler_peticiones = -1;
+    }
+
+    if (socket_scheduler_avisos > 0) {
+        shutdown(socket_scheduler_avisos, SHUT_RDWR);
+        close(socket_scheduler_avisos);
+        socket_scheduler_avisos = -1;
+    }
+
+    if (socket_swap > 0) {
+        shutdown(socket_swap, SHUT_RDWR);
+        close(socket_swap);
+        socket_swap = -1;
+    }
+
     if (listaCPUsConectados) {
         list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
         listaCPUsConectados = NULL;
@@ -49,21 +72,20 @@ void cerrar_servidor()
     }
     if (listaContextos){
         list_destroy_and_destroy_elements(listaContextos, eliminar_contexto);
-        listaContextos =NULL;
+        listaContextos = NULL;
     }
     if (listaPathsXPID){
         list_destroy_and_destroy_elements(listaPathsXPID, destruir_proceso);
-        listaPathsXPID =NULL;
+        listaPathsXPID = NULL;
     }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
     log_info(logger, "KERNEL MEMORY cerrado correctamente.");
 
-    free(scripts_basepath);
-    config_destroy(cfg);
-    if (logger)
-        log_destroy(logger);
+    if (scripts_basepath) { free(scripts_basepath); scripts_basepath = NULL; }
+    if (cfg)    { config_destroy(cfg); cfg = NULL; }
+    if (logger) { log_destroy(logger); logger = NULL; }
 }
 
 static void uso(const char* prog){
@@ -77,13 +99,377 @@ void sigint(int signum) {
     exit(EXIT_SUCCESS);
 }
 
+// -----------------------------------------------------------------------
+// Notificar al Scheduler por el canal de AVISOS (proactivo desde Memory)
+// Usar este socket para todo lo que Memory inicia: corrupciones, BSOD, etc.
+// -----------------------------------------------------------------------
+void notificar_corrupcion(uint32_t pid) {
+    if (socket_scheduler_avisos < 0) {
+        log_error(logger, "No hay socket de avisos del Scheduler activo");
+        return;
+    }
+    int op = OP_ATENDER_CORRUPCION;
+    send(socket_scheduler_avisos, &op, sizeof(op), 0);
+    // Agregar paquete con PID si es necesario
+}
+
+// -----------------------------------------------------------------------
+// Canal de PETICIONES del Scheduler:
+// Atiende todo lo que el Scheduler le pide a Memory
+// (crear proceso, devolver contexto, stdout, stdin, finalizar, etc.)
+// -----------------------------------------------------------------------
+void* atender_cliente_scheduler_peticiones(void* arg) {
+    int sock = (intptr_t) arg;
+
+    while (1) {
+        int op = recibir_operacion(sock);
+        if (op <= 0) {
+            log_info(logger, "Scheduler desconectado (peticiones, sock=%d)", sock);
+            socket_scheduler_peticiones = -1;
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+
+        switch (op) {
+            case OP_ENVIAR_PROCESO_NUEVO:
+            {
+                //recibe el PID y el path del archivo de instrucciones
+                t_list* valores = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                char* path_instrucciones = (char*) list_get(valores, 1);
+                log_info(logger,"Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
+
+                //lo agrego a la lista de paths por PID
+                t_proceso *proceso = malloc(sizeof(t_proceso));
+                proceso->pid = pid;
+
+                char* path_completo;
+                if (path_instrucciones[0] == '/' || path_instrucciones[0] == '\\') {
+                    if (strstr(path_instrucciones, ".") != NULL)
+                        path_completo = strdup(path_instrucciones);
+                    else
+                        path_completo = string_from_format("%s.txt", path_instrucciones);
+                } 
+                else {
+                    char* sep = (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) ? "" : "/";
+                    if (strstr(path_instrucciones, ".") != NULL)
+                        path_completo = string_from_format("%s%s%s", scripts_basepath, sep, path_instrucciones);
+                    else
+                        path_completo = string_from_format("%s%s%s.txt", scripts_basepath, sep, path_instrucciones);
+                }
+                proceso->path_instrucciones = path_completo;
+                
+                proceso->instrucciones = cargar_instrucciones(path_completo);
+
+                pthread_mutex_lock(&mutexListaPathsXPID);
+                list_add(listaPathsXPID, proceso);
+                pthread_mutex_unlock(&mutexListaPathsXPID);
+
+                list_destroy_and_destroy_elements(valores, free);
+
+                log_info(logger, "## PID: %u - Proceso Creado", pid);
+                t_paquete* op_avisar = crear_paquete();
+                op_avisar->codigo_operacion = OP_CONTEXTO_CREADO;
+                agregar_a_paquete(op_avisar, &pid, sizeof(uint32_t));
+                enviar_paquete(op_avisar, sock);
+                eliminar_paquete(op_avisar);
+                break;
+            }
+
+            case OP_SOLICITAR_DATOS_STDOUT: {
+                t_list* campos  = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                //esto generara que se envie mal la info
+                int pid        = *(int*)  list_get(campos, 0);
+                int dir_logica = *(int*)  list_get(campos, 1);
+                int tamanio    = *(int*)  list_get(campos, 2);
+
+                int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
+
+                log_info(logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
+
+                t_paquete* resp = crear_paquete();
+                resp->codigo_operacion = OP_DATOS_STDOUT;
+                char* contenido = "OK, ya leí y no hay nada xd"; // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
+                agregar_a_paquete(resp, contenido, strlen(contenido) + 1);
+                enviar_paquete(resp, sock); //aca cambio el socket_scheduler por el sock porque
+                //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                //esto generara que se envie mal la info
+                eliminar_paquete(resp);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+
+            case OP_SOLICITAR_ESCRITURA_STDIN: {
+                t_list* campos  = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                //esto generara que se envie mal la info
+                int pid         = *(int*)  list_get(campos, 0);
+                int dir_logica  = *(int*)  list_get(campos, 1);
+                char* contenido = (char*)  list_get(campos, 2);
+
+                int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
+
+                log_info(logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
+
+                t_paquete* resp = crear_paquete();
+                resp->codigo_operacion = OP_ESCRITURA_STDIN;
+                char* contenido_respuesta = string_from_format("OK, escribí %s", contenido); // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
+                agregar_a_paquete(resp, contenido_respuesta, strlen(contenido_respuesta) + 1);
+                enviar_paquete(resp, sock);
+                eliminar_paquete(resp); //aca cambio el socket_scheduler por el sock porque
+                //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                //esto generara que se envie mal la info
+                free(contenido_respuesta);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+
+            case OP_DEVOLVER_CONTEXTO: {
+                t_list* campos = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                //esto generara que se envie mal la info
+                if (!campos || list_size(campos) < 3) {
+                    log_error(logger, "Paquete OP_DEVOLVER_CONTEXTO inválido");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                // Deserializar campos
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+
+                t_registros* registros = malloc(sizeof(t_registros));
+                memcpy(registros, list_get(campos, 1), sizeof(t_registros));
+
+                int cant_segmentos = *(int*) list_get(campos, 2);
+
+                if ((3 + cant_segmentos) > list_size(campos)) {
+                    log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+                    free(registros);
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+
+                // Reconstruir tabla de segmentos
+                t_list* tabla_segmentos = list_create();
+                for (int i = 0; i < cant_segmentos; i++) {
+                    t_segmento* seg = malloc(sizeof(t_segmento));
+                    memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
+                    list_add(tabla_segmentos, seg);
+                }
+
+                // Armar contexto nuevo
+                t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
+                contextoNuevo->pid             = pid;
+                contextoNuevo->registros       = registros;
+                contextoNuevo->tabla_segmentos = tabla_segmentos;
+
+                t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid); // busca con su propio lock
+                if (contextoViejo) {
+                    pthread_mutex_lock(&mutexListaContextos);   // ahora sí, lock para modificar
+                    list_remove_element(listaContextos, contextoViejo);
+                    list_add(listaContextos, contextoNuevo);
+                    pthread_mutex_unlock(&mutexListaContextos);
+                    eliminar_contexto(contextoViejo);           // free fuera del lock
+                } else {
+                    log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
+                }
+
+                list_destroy_and_destroy_elements(campos, free);
+
+                log_info(logger, "Contexto actualizado para PID=%d", pid);
+
+                //avisar a scheduler que el contexto fue actualizado
+                int op_avisar = OP_CONTEXTO_ACTUALIZADO;
+                send(sock, &op_avisar, sizeof(op_avisar), 0); 
+
+                break;
+            }
+
+            case OP_FINALIZAR_PROCESO: {
+                t_list* campos = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
+                //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
+                //esto generara que se envie mal la info
+                int pid = *(int*) list_get(campos, 0);
+                log_info(logger, "PID: %d - Finalizar Proceso", pid);
+
+                // buscar_contexto_por_pid ya toma su propio mutex internamente
+                t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
+                pthread_mutex_lock(&mutexListaContextos);
+                list_remove_element(listaContextos, contexto);
+                pthread_mutex_unlock(&mutexListaContextos);
+                eliminar_contexto(contexto);
+
+                // buscar_proceso_por_pid también toma su propio mutex
+                t_proceso* proceso = buscar_proceso_por_pid(pid);
+                pthread_mutex_lock(&mutexListaPathsXPID);
+                list_remove_element(listaPathsXPID, proceso);
+                pthread_mutex_unlock(&mutexListaPathsXPID);
+                destruir_proceso(proceso);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+
+            default:{
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                //shutdown(sock, SHUT_RDWR);
+                //close(sock);
+                //return NULL;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+// -----------------------------------------------------------------------
+// Canal de AVISOS del Scheduler:
+// Memory usa este socket para notificar proactivamente al Scheduler.
+// El Scheduler normalmente no envía nada por acá.
+// -----------------------------------------------------------------------
+void* atender_cliente_scheduler_avisos(void* arg) {
+    int sock = (intptr_t) arg;
+
+    while (1) {
+        int op = recibir_operacion(sock);
+        if (op <= 0) {
+            log_info(logger, "Scheduler desconectado (avisos, sock=%d)", sock);
+            socket_scheduler_avisos = -1;
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+
+        // Este canal es unidireccional: Memory → Scheduler.
+        // Si llega algo inesperado, solo se loguea.
+        log_warning(logger, "Operación inesperada en canal de avisos (%d) sock=%d", op, sock);
+    }
+
+    return NULL;
+}
+
+void* atender_cliente_cpu(void* arg) {
+    int sock = (intptr_t) arg;
+
+    while (1) {
+        int op = recibir_operacion(sock);
+        if (op <= 0) {
+            log_info(logger, "CPU desconectada (sock=%d)", sock);
+            manejar_desconexion_cpu(sock);
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+
+        switch (op)
+        {
+            case OP_PEDIR_CONTEXTO:
+            {
+                //recibe el PID ((pero también el path de un archivo de instrucciones? -->NO, scheduler lo manda!!))
+                /*uint32_t pid;
+                recv(sock, &pid, sizeof(pid), MSG_WAITALL);*/
+                t_list* valores = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                list_destroy_and_destroy_elements(valores, free);
+
+                log_info(logger, "DEBUG OP_PEDIR_CONTEXTO para PID=%u", pid);
+
+                //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
+                t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);
+                if (!unContexto) {
+                    unContexto = crear_contexto_inicializado(pid);
+                }
+                //y envía el contexto de ejecución
+                enviar_contexto(unContexto, sock);
+
+                break;
+            }
+            case OP_FETCH:
+            {
+                //desempaquetar pid y pc
+                t_list* valores = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(valores, 0);
+                uint32_t pc  = *(uint32_t*) list_get(valores, 1);
+                list_destroy_and_destroy_elements(valores, free);
+
+                //buscar instrucción de acuerdo al pid y pc
+                char* linea = buscar_instruccion_por_pid(pid, pc);
+                if (!linea) {
+                    log_error(logger, "No se encontró línea %u para PID %u", pc, pid);
+                    break;
+                }
+
+                //y finalmente enviar instrucción a cpu :)
+                t_paquete* p = crear_paquete();
+                p->codigo_operacion = OP_ENVIAR_INSTRUCCION;
+                agregar_a_paquete(p, linea, strlen(linea) + 1);
+                enviar_paquete(p, sock);
+                eliminar_paquete(p);
+
+                log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
+                
+                break;
+            }
+            
+            default:{
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                //shutdown(sock, SHUT_RDWR);
+                //close(sock);
+                //return NULL;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+void* atender_cliente_stick(void* arg) {
+    int sock = (intptr_t) arg;
+
+    while (1) {
+        int op = recibir_operacion(sock);
+        if (op <= 0) {
+            log_info(logger, "Memory Stick desconectado (sock=%d)", sock);
+            manejar_desconexion_stick(sock);
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+
+        // Agregar cases según protocolo con Stick
+        log_warning(logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
+    }
+
+    return NULL;
+}
+
+void* atender_cliente_swap(void* arg) {
+    int sock = (intptr_t) arg;
+
+    while (1) {
+        int op = recibir_operacion(sock);
+        if (op <= 0) {
+            log_info(logger, "Swap desconectada (sock=%d)", sock);
+            socket_swap = -1;
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+
+        // Agregar cases según protocolo con Swap
+        log_warning(logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
+    }
+
+    return NULL;
+}
+
 void *atender_cliente(void *arg)
 {
     int sock = (intptr_t) arg;
-    bool esScheduler = false;
-    bool esCPU = false;
-    bool esStick = false;
-    bool esSwap = false;
 
     int op = recibir_operacion(sock);
     if (op <= 0) {
@@ -96,25 +482,41 @@ void *atender_cliente(void *arg)
     // ------------- HANDSHAKE INICIAL -------------
     //identifica quien es el cliente y agrega a una lista (si pueden ser varios: cpus y sticks)
     switch (op) {
-        case OP_HELLO_SCHEDULER:{
-            esScheduler = true;
 
-            if (socket_scheduler > 0) {
-                log_error(logger, "ERR0R: Ya existe una instancia activa de KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler);
+        // FIX: dos cases separados, uno por cada socket del Scheduler
+        case OP_HELLO_SCHEDULER_PETICIONES: {
+            if (socket_scheduler_peticiones > 0) {
+                log_error(logger, "ERR0R: Ya existe un socket de peticiones activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_peticiones);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
             }
-            else 
-            {
-                socket_scheduler = sock;
+
+            socket_scheduler_peticiones = sock;
+            log_info(logger, "## Kernel Scheduler - socket PETICIONES conectado (fd=%d)", sock);
+
+            // El hilo se queda atendiendo las peticiones del Scheduler
+            atender_cliente_scheduler_peticiones((void*)(intptr_t) sock);
+            break;
+        }
+
+        case OP_HELLO_SCHEDULER_AVISOS: {
+            if (socket_scheduler_avisos > 0) {
+                log_error(logger, "ERR0R: Ya existe un socket de avisos activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_avisos);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
             }
- 
-            log_info(logger,"## Kernel Scheduler Conectado - FD del socket: %d", sock);
-            break;}
+
+            socket_scheduler_avisos = sock;
+            log_info(logger, "## Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
+
+            // El hilo se queda atendiendo el canal de avisos
+            atender_cliente_scheduler_avisos((void*)(intptr_t) sock);
+            break;
+        }
 
         case OP_HELLO_CPU:{
-            esCPU = true;
 
             uint32_t op2 = recibir_operacion(sock);
             if (op2 != OP_CPU_ID) {
@@ -147,14 +549,16 @@ void *atender_cliente(void *arg)
             // Aviso que hay un cpu disponible
             //sem_post(&semCPUsDisponibles);
 
-            break;}
+            // El hilo se queda atendiendo esta CPU
+            atender_cliente_cpu((void*)(intptr_t) sock);
+            break;
+        }
         
         case OP_HELLO_STICK:{
-            esStick = true;
 
             uint32_t op2 = recibir_operacion(sock);
             if (op2 != OP_STICK_CONFIG) { 
-                log_error(logger, "ERR0R: emory Stick no envió tamaño ni puerto (sock=%d)", sock);
+                log_error(logger, "ERR0R: Memory Stick no envió tamaño ni puerto (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
@@ -162,13 +566,13 @@ void *atender_cliente(void *arg)
                 
             t_list* valores = recibir_paquete(sock);
             uint32_t size_stick = *(uint32_t*) list_get(valores, 0);
-            char* puerto_stick = (char*) list_get(valores, 1);
+            char* puerto_stick  = (char*)      list_get(valores, 1);
 
             //agregar? verificar que el memory stick tiene tamaño > 0 o lo hace directamente stick al inicializarse
             t_stick *stick = malloc(sizeof(t_stick));
             stick->socket = sock;
             stick->puerto = strdup(puerto_stick);
-            stick->size = size_stick;
+            stick->size   = size_stick;
 
             pthread_mutex_lock(&mutexListaSticks);
             list_add(listaSticks, stick);
@@ -179,10 +583,13 @@ void *atender_cliente(void *arg)
             log_info(logger,"## Memory Stick de %d bytes Conectada", size_stick);
             log_info(logger, "Puerto del Memory Stick: %s", stick->puerto);
             //falta: aumentar tamaño máximo de la memoria total y notificar al Scheduler
-            break;}
+
+            // El hilo se queda atendiendo este Stick
+            atender_cliente_stick((void*)(intptr_t) sock);
+            break;
+        }
 
         case OP_HELLO_SWAP:{
-            esSwap = true;
 
             if (socket_swap > 0) {
                 log_error(logger, "ERR0R: Ya existe una instancia activa de SWAP (sock=%d, sock original=%d)", sock, socket_swap);
@@ -190,319 +597,46 @@ void *atender_cliente(void *arg)
                 close(sock);
                 return NULL;
             }
-            else 
-            {
-                uint32_t op2 = recibir_operacion(sock);
-                if (op2 != OP_SWAP_SIZES) { 
-                    log_error(logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
-                    shutdown(sock, SHUT_RDWR);
-                    close(sock);
-                    return NULL;
-                }
-                socket_swap = sock;
-                t_list* valores = recibir_paquete(sock);
-                size_block_swap = *(uint32_t*) list_get(valores, 0);
-                size_swap = *(uint32_t*) list_get(valores, 1);
-                list_destroy_and_destroy_elements(valores, free);
+
+            uint32_t op2 = recibir_operacion(sock);
+            if (op2 != OP_SWAP_SIZES) { 
+                log_error(logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
             }
 
-            
+            t_list* valores  = recibir_paquete(sock);
+            size_block_swap  = *(uint32_t*) list_get(valores, 0);
+            size_swap        = *(uint32_t*) list_get(valores, 1);
+            list_destroy_and_destroy_elements(valores, free);
 
+            socket_swap = sock;
             log_info(logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", size_swap, size_block_swap);
-            break;}
 
-        default:
-            {log_warning(logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
-            shutdown(sock, SHUT_RDWR);
-            close(sock);
-            return NULL;}
-    }
-            
-    // ------------- LOOP PRINCIPAL -------------
-    while (1) {
-        op = recibir_operacion(sock);
-
-        if (op <= 0) {
-            log_info(logger, "Cliente desconectado (sock=%d)", sock);
-
-            if (esStick) {
-                manejar_desconexion_stick(sock);
-            } else if (esCPU) {
-                manejar_desconexion_cpu(sock);
-            } else if (esScheduler) {
-                log_info(logger, "Kernel Scheduler desconectado (sock=%d)", sock);
-                socket_scheduler = 0;
-            } else if (esSwap) {
-                log_info(logger, "Swap desconectado (sock=%d)", sock);
-                socket_swap = 0;
-            }
-            shutdown(sock, SHUT_RDWR);
-            close(sock);
+            // El hilo se queda atendiendo Swap
+            atender_cliente_swap((void*)(intptr_t) sock);
             break;
         }
-        if(esCPU)
+
+        default:
         {
-            switch (op)
-            {
-            case OP_PEDIR_CONTEXTO:
-            {
-                //recibe el PID ((pero también el path de un archivo de instrucciones? -->NO, scheduler lo manda!!))
-                /*uint32_t pid;
-                recv(sock, &pid, sizeof(pid), MSG_WAITALL);*/
-                t_list* valores = recibir_paquete(sock);
-                uint32_t pid = *(uint32_t*) list_get(valores, 0);
-                list_destroy_and_destroy_elements(valores, free);
-
-                log_info(logger, "DEBUG OP_PEDIR_CONTEXTO para PID=%u", pid);
-
-                //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
-                t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);
-                if (!unContexto) {
-                    unContexto = crear_contexto_inicializado(pid);
-                }
-                //y envía el contexto de ejecución
-                enviar_contexto(unContexto,sock);
-
-                break;
-            }
-            case OP_FETCH:
-            {
-                //desempaquetar pid y pc
-                t_list* valores = recibir_paquete(sock);
-                uint32_t pid = *(uint32_t*) list_get(valores, 0);
-                uint32_t pc = *(uint32_t*) list_get(valores, 1);
-                list_destroy_and_destroy_elements(valores, free);
-
-                //buscar instrucción de acuerdo al pid y pc
-                char* linea = buscar_instruccion_por_pid(pid, pc);
-                if (!linea) {
-                    log_error(logger, "No se encontró línea %u para PID %u", pc, pid);
-                    break;
-                }
-
-                //y finalmente enviar instrucción a cpu :)
-                t_paquete* p = crear_paquete();
-                p->codigo_operacion = OP_ENVIAR_INSTRUCCION;
-                agregar_a_paquete(p, linea, strlen(linea) + 1);
-                enviar_paquete(p, sock);
-                eliminar_paquete(p);
-
-                log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
-                
-                break;
-            }
-            
-            default:{
-                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
-                //shutdown(sock, SHUT_RDWR);
-                //close(sock);
-                //return NULL;
-                }
-            }
+            log_warning(logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            return NULL;
         }
-        if(esScheduler)
-        {
-            switch (op)
-            {
-                case OP_ENVIAR_PROCESO_NUEVO:
-                {
-                    //recibe el PID y el path del archivo de instrucciones
-                    t_list* valores = recibir_paquete(sock);
-                    uint32_t pid = *(uint32_t*) list_get(valores, 0);
-                    char* path_instrucciones = (char*) list_get(valores, 1);
-                    log_info(logger,"Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
-
-                    //lo agrego a la lista de paths por PID
-                    t_proceso *proceso = malloc(sizeof(t_proceso));
-                    proceso->pid = pid;
-
-                    char* path_completo;
-                    if (path_instrucciones[0] == '/' || path_instrucciones[0] == '\\') {
-                        if (strstr(path_instrucciones, ".") != NULL)
-                            path_completo = strdup(path_instrucciones);
-                        else
-                            path_completo = string_from_format("%s.txt", path_instrucciones);
-                    } 
-                    else {
-                        char* sep = (string_ends_with(scripts_basepath, "/") || string_ends_with(scripts_basepath, "\\")) ? "" : "/";
-                        if (strstr(path_instrucciones, ".") != NULL)
-                            path_completo = string_from_format("%s%s%s", scripts_basepath, sep, path_instrucciones);
-                        else
-                            path_completo = string_from_format("%s%s%s.txt", scripts_basepath, sep, path_instrucciones);
-                    }
-                    proceso->path_instrucciones = path_completo;
-                    
-                    proceso->instrucciones = cargar_instrucciones(path_completo);
-
-                    pthread_mutex_lock(&mutexListaPathsXPID);
-                    list_add(listaPathsXPID, proceso);
-                    pthread_mutex_unlock(&mutexListaPathsXPID);
-
-                    list_destroy_and_destroy_elements(valores, free);
-
-                    log_info(logger, "## PID: %u - Proceso Creado", pid);
-                    t_paquete* op_avisar = crear_paquete();
-                    op_avisar->codigo_operacion = OP_CONTEXTO_CREADO;
-                    agregar_a_paquete(op_avisar, &pid, sizeof(uint32_t));
-                    enviar_paquete(op_avisar, sock);
-                    eliminar_paquete(op_avisar);
-                    break;
-                }
-
-                case OP_SOLICITAR_DATOS_STDOUT: {
-                    t_list* campos  = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
-                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
-                    //esto generara que se envie mal la info
-                    int pid         = *(int*)  list_get(campos, 0);
-                    int dir_logica         = *(int*)  list_get(campos, 1);
-                    int tamanio             = *(int*)  list_get(campos, 2);
-
-                    int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
-
-                    log_info(logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
-
-                    t_paquete* resp = crear_paquete();
-                    resp->codigo_operacion = OP_DATOS_STDOUT;
-                    char* contenido = "OK, ya leí y no hay nada xd"; // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
-                    agregar_a_paquete(resp, contenido, strlen(contenido) + 1);
-                    enviar_paquete(resp, sock); //aca cambio el socket_scheduler por el sock porque
-                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
-                    //esto generara que se envie mal la info
-                    eliminar_paquete(resp);
-
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-
-                case OP_SOLICITAR_ESCRITURA_STDIN: {
-                    t_list* campos  = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
-                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
-                    //esto generara que se envie mal la info
-                    int pid         = *(int*)  list_get(campos, 0);
-                    int dir_logica         = *(int*)  list_get(campos, 1);
-                    char* contenido = (char*) list_get(campos, 2);
-
-                    int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
-
-                    log_info(logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
-
-                    t_paquete* resp = crear_paquete();
-                    resp->codigo_operacion = OP_ESCRITURA_STDIN;
-                    char* contenido_respuesta = string_from_format("OK, escribí %s", contenido); // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
-                    agregar_a_paquete(resp, contenido_respuesta, strlen(contenido_respuesta) + 1);
-                    enviar_paquete(resp, sock);
-                    eliminar_paquete(resp); //aca cambio el socket_scheduler por el sock porque
-                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
-                    //esto generara que se envie mal la info
-
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-
-                case OP_DEVOLVER_CONTEXTO: {
-                    t_list* campos = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
-                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
-                    //esto generara que se envie mal la info
-                    if (!campos || list_size(campos) < 3) {
-                        log_error(logger, "Paquete OP_DEVOLVER_CONTEXTO inválido");
-                        if (campos) list_destroy_and_destroy_elements(campos, free);
-                        break;
-                    }
-
-                    // Deserializar campos
-                    uint32_t pid = *(uint32_t*) list_get(campos, 0);
-
-                    t_registros* registros = malloc(sizeof(t_registros));
-                    memcpy(registros, list_get(campos, 1), sizeof(t_registros));
-
-                    int cant_segmentos = *(int*) list_get(campos, 2);
-
-                    if ((3 + cant_segmentos) > list_size(campos)) {
-                        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
-                        free(registros);
-                        list_destroy_and_destroy_elements(campos, free);
-                        break;
-                    }
-
-                    // Reconstruir tabla de segmentos
-                    t_list* tabla_segmentos = list_create();
-                    for (int i = 0; i < cant_segmentos; i++) {
-                        t_segmento* seg = malloc(sizeof(t_segmento));
-                        memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
-                        list_add(tabla_segmentos, seg);
-                    }
-
-                    // Armar contexto nuevo
-                    t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
-                    contextoNuevo->pid            = pid;
-                    contextoNuevo->registros      = registros;
-                    contextoNuevo->tabla_segmentos = tabla_segmentos;
-                    t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid); // busca con su propio lock
-                    if (contextoViejo) {
-                        pthread_mutex_lock(&mutexListaContextos);   // ahora sí, lock para modificar
-                        list_remove_element(listaContextos, contextoViejo);
-                        list_add(listaContextos, contextoNuevo);
-                        pthread_mutex_unlock(&mutexListaContextos);
-                        eliminar_contexto(contextoViejo);           // free fuera del lock
-                    } else {
-                        log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
-                    }
-
-                    list_destroy_and_destroy_elements(campos, free);
-
-                    log_info(logger, "Contexto actualizado para PID=%d", pid);
-
-                    //avisar a scheduler que el contexto fue actualizado
-                    int op_avisar = OP_CONTEXTO_ACTUALIZADO;
-                    send(sock, &op_avisar, sizeof(op_avisar), 0); 
-
-                    break;
-                }
-
-                case OP_FINALIZAR_PROCESO: {
-                    t_list* campos = recibir_paquete(sock); //aca cambio el socket_scheduler por el sock porque
-                    //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
-                    //esto generara que se envie mal la info
-                    int pid        = *(int*) list_get(campos, 0);
-                    log_info(logger, "PID: %d - Finalizar Proceso", pid);
-
-                    // buscar_contexto_por_pid ya toma su propio mutex internamente
-                    t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
-                    pthread_mutex_lock(&mutexListaContextos);
-                    list_remove_element(listaContextos, contexto);
-                    pthread_mutex_unlock(&mutexListaContextos);
-                    eliminar_contexto(contexto);
-
-                    // buscar_proceso_por_pid también toma su propio mutex
-                    t_proceso* proceso = buscar_proceso_por_pid(pid);
-                    pthread_mutex_lock(&mutexListaPathsXPID);
-                    list_remove_element(listaPathsXPID, proceso);
-                    pthread_mutex_unlock(&mutexListaPathsXPID);
-                    destruir_proceso(proceso);
-
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-                default:{
-                    log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
-                    //shutdown(sock, SHUT_RDWR);
-                    //close(sock);
-                    //return NULL;
-                }
-            }
-        }
-        //a continuación van los if(es..) y los switch de las operaciones
     }
 
+    // El socket se cierra dentro de cada función de atención al desconectarse
     return NULL;
 }
-
 
 int main(int argc, char* argv[]) {
     if(argc < 2){ uso(argv[0]); return EXIT_FAILURE; }
 
     // argv[0] = ./bin/kernel_memory
-    const char* ruta_cfg   = argv[1]; // archivo de configuración
+    const char* ruta_cfg = argv[1]; // archivo de configuración
 
     //creamos el config
     cfg = config_create((char*)ruta_cfg);
@@ -512,9 +646,9 @@ int main(int argc, char* argv[]) {
 
     //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
     listaCPUsConectados = list_create();
-    listaSticks = list_create();
-    listaContextos = list_create();
-    listaPathsXPID = list_create();
+    listaSticks         = list_create();
+    listaContextos      = list_create();
+    listaPathsXPID      = list_create();
 
     log_info(logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");

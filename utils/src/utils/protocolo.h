@@ -19,10 +19,11 @@ enum op_code {
     OP_RESP_TAM_BLOQUE  = 5,   // Storage -> Worker: responde BLOCK_SIZE (int)
 
     // Handshakes de identidad
-    OP_HELLO_SCHEDULER      = 10,  // cliente avisa que es Kernel Scheduler
-    OP_HELLO_IO     = 11,  // cliente avisa que es IO
-    OP_HELLO_CPU    =12, //cliente avisa que es CPU
-    OP_BYE_IO = 13, // cliente avisa al kernel que IO termino
+    OP_HELLO_SCHEDULER_AVISOS      = 10,  // cliente avisa que es Kernel Scheduler
+    OP_HELLO_SCHEDULER_PETICIONES = 11,  // cliente avisa que es Kernel Scheduler
+    OP_HELLO_IO     = 12,  // cliente avisa que es IO
+    OP_HELLO_CPU    =13, //cliente avisa que es CPU
+    OP_BYE_IO = 14, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
     OP_CONECTATE_A_STICK,

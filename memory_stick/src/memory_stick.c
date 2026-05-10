@@ -13,6 +13,15 @@ int fd_servidor;
 t_config* cfg = NULL;
 void* memoria = NULL;
 
+// tamanio global para que atender_cliente y futuros handlers puedan validar rangos
+static uint32_t tamanio_memoria = 0;
+
+// socket hacia Kernel Memory (global para poder notificarle eventos desde atender_cliente)
+static int socket_memory_global = -1;
+
+// mutex para proteger accesos concurrentes al buffer de memoria entre múltiples CPUs
+static pthread_mutex_t mutex_memoria = PTHREAD_MUTEX_INITIALIZER;
+
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <memory_stick.config> <tamaño>\n", prog);
 }
@@ -169,6 +178,8 @@ void *atender_cliente(void *arg)
     }
 
     // ------------- LOOP PRINCIPAL -------------
+    // cada CPU conectada queda en este loop; cuando lleguen operaciones
+    // (lectura, escritura, etc.) se agregan como cases acá
     while (1) {
         op = recibir_operacion(sock);
 
@@ -178,6 +189,15 @@ void *atender_cliente(void *arg)
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
+        }
+
+        // agregar cases según las operaciones que defina el protocolo CPU <-> Memory Stick
+        // por ej: OP_LEER_MEMORIA, OP_ESCRIBIR_MEMORIA, etc.
+        // el acceso al buffer 'memoria' siempre debe hacerse con pthread_mutex_lock(&mutex_memoria)
+        switch (op) {
+            default:
+                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                break;
         }
     }
 
@@ -193,8 +213,8 @@ int main(int argc, char** argv){
     //const int* tamanio = argv[2]; // tamaño de memoria
 
     //reservamos memoria
-    uint32_t tamanio = (uint32_t) atoi(argv[2]);  //convierte string a entero
-    memoria = malloc(tamanio);
+    tamanio_memoria = (uint32_t) atoi(argv[2]);  //convierte string a entero
+    memoria = malloc(tamanio_memoria);
 
     //creamos el config
     cfg = config_create((char*)ruta_cfg);
@@ -217,6 +237,9 @@ int main(int argc, char** argv){
     }
     log_info(logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
+    // guardar socket global para poder notificar eventos a Memory desde atender_cliente
+    socket_memory_global = socket_memory;
+
     // Handshake
     int op = OP_HELLO_STICK;
     send(socket_memory, &op, sizeof(op), 0);
@@ -225,7 +248,7 @@ int main(int argc, char** argv){
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_STICK_CONFIG;
-    agregar_a_paquete(p, &tamanio, sizeof(tamanio));
+    agregar_a_paquete(p, &tamanio_memoria, sizeof(tamanio_memoria));
     agregar_a_paquete(p, puerto, strlen(puerto) + 1);
     enviar_paquete(p, socket_memory);
     eliminar_paquete(p);
@@ -248,6 +271,8 @@ int main(int argc, char** argv){
     log_info(logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
+    // loop principal: acepta conexiones de cualquier CPU que Memory le indique conectarse
+    // cada CPU conectada queda atendida en su propio hilo (atender_cliente)
     while (correr) {
         int socket_cliente = esperar_cliente(fd_servidor);
         if (socket_cliente < 0) {

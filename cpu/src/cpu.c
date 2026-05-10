@@ -23,8 +23,7 @@ static char* ip_scheduler;
 static char* puerto_scheduler;
 static char* ip_memory;
 static char* puerto_memory;
-static char* ip_memorystick;
-static char* puerto_memorystick;
+// FIX: ya no se usan ip/puerto fijos de memorystick; los manda Memory en tiempo de ejecución
 static uint32_t id_cpu;
 static int socket_memory;
 
@@ -178,21 +177,38 @@ void *atender_memory(void *arg)
         switch (cod_op) {
             //cases para operaciones 
             case OP_CONECTATE_A_STICK: {
+                // FIX: Memory ahora manda la IP y puerto del stick al que conectarse,
+                // en vez de usar una IP/puerto fija del config.
+                // Así cada CPU puede conectarse al stick que Memory le indique.
+                t_list* campos = recibir_paquete(socket_memory);
+                if (!campos || list_size(campos) < 2) {
+                    log_error(logger, "OP_CONECTATE_A_STICK: no se recibió ip/puerto del stick");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                char* ip_stick     = strdup((char*) list_get(campos, 0));
+                char* puerto_stick = strdup((char*) list_get(campos, 1));
+                list_destroy_and_destroy_elements(campos, free);
+
                 // Conexion con Memory Stick
-                int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
+                int socket_memorystick = crear_conexion(ip_stick, puerto_stick);
 
                 if(socket_memorystick < 0){
-                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
-                    return NULL; //EXIT_FAILURE;
+                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_stick, puerto_stick);
+                    free(ip_stick);
+                    free(puerto_stick);
+                    break;
                 }
-                log_info(logger, "Conectado a Memory Stick");
+                log_info(logger, "Conectado a Memory Stick %s:%s", ip_stick, puerto_stick);
 
                 // Handshake Memory Stick
                 enviar_handshake_id_cpu(socket_memorystick, id_cpu);
-                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_memorystick, id_cpu);
+                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_stick, id_cpu);
+
+                free(ip_stick);
+                free(puerto_stick);
 
                 pthread_t hilo_memorystick;
-
                 pthread_create(&hilo_memorystick, NULL, atender_memorystick, (void*)(intptr_t)socket_memorystick); // esto deberia pasar segun los sticks que entran y salen
                 //por ahora, solo intenta conectarse a un stick cada vez que memory le dice que se conecte
                 pthread_detach(hilo_memorystick);
@@ -271,8 +287,8 @@ int main(int argc, char** argv) {
     puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
     ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
-    ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK");
-    puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK");
+    // FIX: se eliminan ip_memorystick y puerto_memorystick del config;
+    // ahora los manda Memory dinámicamente por OP_CONECTATE_A_STICK
 
     //logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG); ---antes
     char nombre_log[50];
