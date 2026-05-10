@@ -2,7 +2,7 @@
 #define KERNEL_SCHEDULER_SYSCALLS_H_
 
 #include <stdint.h>
-#include <utils/estructuras.h>   // ← acá está t_pcb, t_mutex, etc.
+#include <utils/estructuras.h>  
 #include <utils/protocolo.h>
 #include <commons/log.h>
 #include <signal.h>
@@ -10,6 +10,13 @@
 #include <commons/collections/queue.h>
 #include <kernel_scheduler_desconexion.h>
 
+extern t_list*          procesos_pendientes_memory;
+extern pthread_mutex_t  mutex_pendientes_memory;
+extern uint32_t pid_stdout_pendiente;
+extern pthread_mutex_t mutex_stdout_pendiente;
+
+
+void confirmar_proceso_creado(uint32_t pid);
 void notificar_creacion_proceso_a_memory(uint32_t pid, const char* path, int socket_memory);
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory);
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory);

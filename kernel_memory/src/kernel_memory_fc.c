@@ -64,7 +64,7 @@ void manejar_desconexion_cpu(int socket) {
 void manejar_desconexion_stick(int socket) {
     pthread_mutex_lock(&mutexListaSticks);
 
-    t_stick* stick = buscar_stick_por_socket(socket); // ← adentro del mutex
+    t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
         log_warning(logger, "Stick con socket %d no encontrado", socket);
         pthread_mutex_unlock(&mutexListaSticks);
@@ -76,9 +76,9 @@ void manejar_desconexion_stick(int socket) {
 
     pthread_mutex_unlock(&mutexListaSticks);
 
-    // Liberar correctamente
-    free(stick->puerto);  // ← primero el strdup
-    free(stick);          // ← luego la estructura
+    // liberar porque todos merecemos ser felices
+    free(stick->puerto);  
+    free(stick);          
 }
 
 void destruir_cpu(void *elem) {

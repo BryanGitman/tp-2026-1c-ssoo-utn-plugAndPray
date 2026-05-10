@@ -6,11 +6,16 @@
 static uint32_t proximo_pid = 1;
 pthread_mutex_t mutex_lista = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
-t_list* io_stdin = NULL; // ← lista global, se inicializa en una función
+t_list* io_stdin = NULL; 
+t_list*         procesos_pendientes_memory;
+pthread_mutex_t mutex_pendientes_memory = PTHREAD_MUTEX_INITIALIZER;
+uint32_t pid_stdout_pendiente = 0;
+pthread_mutex_t mutex_stdout_pendiente = PTHREAD_MUTEX_INITIALIZER;
 
 void inicializar_syscalls() {
     io_stdin = list_create();
     colaMutex = list_create();
+    procesos_pendientes_memory = list_create(); //lista de procesos q necesitan confirmacion de memory  
 }
 
 void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
@@ -20,31 +25,54 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->prioridadActual   = prioridad;
     pcb->estadoActual      = ESTADO_NEW;
 
-    // ← mutex debe cubrir tanto el envío como la recepción del ACK
     pthread_mutex_lock(&mutex_socket_memory);
     enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
-    int ack = recibir_operacion(socket_memory);
-    if (ack != OP_CONTEXTO_CREADO) {
-        log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
-    }
     pthread_mutex_unlock(&mutex_socket_memory);
 
-    push_cola_mutex(cola_new, pcb);
-    sem_post(&sem_hayNew);
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    list_add(procesos_pendientes_memory, pcb);
+    pthread_mutex_unlock(&mutex_pendientes_memory);
+
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
 }
 
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
+    log_info(logger, "DEBUG: mandando OP_FINALIZAR_PROCESO para PID=%u", pid);
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_FINALIZAR_PROCESO;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(p, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
     eliminar_paquete(p);
 
     t_pcb* pcb = buscar_pcb_por_pid(pid);  
     if (pcb) {
+        sacar_pcb_de_cola(cola_execute, pcb); // sacarlo de execute primero
         cambiar_estado(pcb, cola_exit);
-        free(pcb);
+        //free(pcb);
+    }
+}
+
+//PREGUNTAR A DAMIAN, NO VAYA A SER QUE HICE CAGADA (SOY AYE)
+void confirmar_proceso_creado(uint32_t pid) {
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    t_pcb* pcb = NULL;
+    for (int i = 0; i < list_size(procesos_pendientes_memory); i++) {
+        t_pcb* p = list_get(procesos_pendientes_memory, i);
+        if (p->id == pid) {
+            pcb = list_remove(procesos_pendientes_memory, i);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_pendientes_memory);
+
+    if (pcb) {
+        push_cola_mutex(cola_new, pcb);
+        sem_post(&sem_hayNew);
+        log_info(logger, "## %d confirmado por Memory - ingresa a cola NEW", pcb->id);
+    } else {
+        log_error(logger, "confirmar_proceso_creado: no se encontró PID %u en pendientes", pid);
     }
 }
 
@@ -59,7 +87,6 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     }
 
     int cant_segmentos = *(int*) list_get(campos_contexto, 2);
-
     if (cant_segmentos < 0 || (3 + cant_segmentos) > total) {
         log_error(logger, "cant_segmentos inválido: %d (total campos: %d)", cant_segmentos, total);
         list_destroy_and_destroy_elements(campos_contexto, free);
@@ -71,22 +98,16 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
     agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 0), sizeof(uint32_t));
     agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 1), sizeof(t_registros));
     agregar_a_paquete(paquete_contexto, &cant_segmentos, sizeof(int));
-
     for (int i = 0; i < cant_segmentos; i++) {
         agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 3 + i), sizeof(t_segmento));
     }
 
     pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(paquete_contexto, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
     eliminar_paquete(paquete_contexto);
     list_destroy_and_destroy_elements(campos_contexto, free);
-        
-    int ack = recibir_operacion(socket_memory);
-    if (ack != OP_CONTEXTO_ACTUALIZADO) {
-        log_error(logger, "Se esperaba ACK de Memory, llegó: %d", ack);
-    }
-
-    pthread_mutex_unlock(&mutex_socket_memory);
 }
 
 
@@ -162,7 +183,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
             cambiar_estado(pcb, cola_block);
         }
         pthread_mutex_unlock(&mutex->mutex);
-        return true; // SÍ fue bloqueado
+        return true; // fue bloqueado
     }
 }
 
@@ -218,33 +239,25 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid) {
         return;
     }
 
+    // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
     t_paquete* paquete_solicitud = crear_paquete();
     paquete_solicitud->codigo_operacion = OP_DATOS_STDOUT;
     agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));
     agregar_a_paquete(paquete_solicitud, &dir_logica, sizeof(int));
     agregar_a_paquete(paquete_solicitud, &tamanio, sizeof(int));
+
+    pthread_mutex_lock(&mutex_stdout_pendiente);
+    pid_stdout_pendiente = pid;
+    pthread_mutex_unlock(&mutex_stdout_pendiente);
+
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(paquete_solicitud, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
     eliminar_paquete(paquete_solicitud);
 
-    int op = recibir_operacion(socket_memory);
-    if (op != OP_DATOS_STDOUT) {
-        log_error(logger, "Error: operación inesperada del Memory: %d", op);
-        return;
-    }
-
-    t_list* campos_respuesta = recibir_paquete(socket_memory);
-    int tamanio_respuesta    = *(int*)  list_get(campos_respuesta, 0);
-    char* contenido          = (char*)  list_get(campos_respuesta, 1);
-
-    t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_TIPO_STDOUT;
-    agregar_a_paquete(p, &pid,      sizeof(uint32_t));
-    agregar_a_paquete(p, contenido, tamanio_respuesta);
-    enviar_paquete(p, io->socket);
-    eliminar_paquete(p);
-
-    list_destroy_and_destroy_elements(campos_respuesta, free);
-
+    // Bloquear el proceso y listo — atender_servidor va a recibir
+    // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb) {
         cambiar_estado(pcb, cola_block);

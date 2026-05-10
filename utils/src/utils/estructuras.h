@@ -75,7 +75,7 @@ typedef struct {
     char* nombre;
     int valor;
     t_list* procesosBloqueados;
-    pthread_mutex_t mutex;  // ← agregar esto
+    pthread_mutex_t mutex; 
 } t_mutex;
 
 typedef enum {

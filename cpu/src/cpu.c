@@ -162,8 +162,10 @@ void *atender_memory(void *arg)
     int socket_memory = (intptr_t) arg;
  
     // solicitarle contexto de ejecucion al Kernel Memory
-    while(1){
-        int cod_op=recibir_operacion(socket_memory);
+    while(1) {
+        log_info(logger, "DEBUG atender_memory: esperando operacion..."); 
+        int cod_op = recibir_operacion(socket_memory);
+        log_info(logger, "DEBUG atender_memory: recibi op=%d", cod_op);
 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Memory");
