@@ -25,7 +25,7 @@ void agregar_mutex_a_lista(t_mutex* mutex);
 t_io* buscar_io_por_tipo(int tipo);
 void manejar_IO_SLEEP(t_list* campos, uint32_t pid);
 void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory);
-void manejar_chau_io(int socket);
+void manejar_chau_io(int socket_io, int socket_memory_peticiones);
 void destruir_mutex(t_mutex* mutex);
 t_ioSTDIN* buscar_stdin_info_por_pid(int pid);
 t_pcb* buscar_pcb_por_pid(uint32_t pid);

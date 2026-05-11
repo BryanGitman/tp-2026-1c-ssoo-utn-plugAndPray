@@ -93,6 +93,8 @@ void sigint(int signum) {
 // Hilo que atiende el socket de PETICIONES hacia Memory
 // (respuestas a solicitudes que el scheduler inicia: contextos, stdout, etc.)
 // -----------------------------------------------------------------------
+uint32_t pid_stdin_pendiente = 0;
+pthread_mutex_t mutex_stdin_pendiente = PTHREAD_MUTEX_INITIALIZER;
 void *atender_servidor_peticiones(void *arg) {
     int sock = (intptr_t) arg;
 
@@ -148,6 +150,20 @@ void *atender_servidor_peticiones(void *arg) {
                 }
 
                 list_destroy_and_destroy_elements(campos_respuesta, free);
+                break;
+            }
+            case OP_ESCRITURA_STDIN: {
+                t_list* campos = recibir_paquete(sock);
+                //km manda solo un string de confirmación, no necesitamos el contenido :c bue pero lo podrían leer
+                pthread_mutex_lock(&mutex_stdin_pendiente);
+                uint32_t pid = pid_stdin_pendiente;
+                pid_stdin_pendiente = 0;
+                pthread_mutex_unlock(&mutex_stdin_pendiente);
+
+                log_info(logger, "## (%u) STDIN escrito en Memory - pasa a READY", pid);
+                replanificar(pid);
+
+                list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             default:
@@ -369,7 +385,7 @@ void* atender_cliente_io(void* arg) {
         }
 
         if (op == OP_BYE_IO) {
-            manejar_chau_io(sock);
+            manejar_chau_io(sock, socket_memory_peticiones);
         } else {
             log_warning(logger, "Operación IO desconocida (%d) en sock=%d", op, sock);
         }

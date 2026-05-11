@@ -241,7 +241,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
 
     // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
     t_paquete* paquete_solicitud = crear_paquete();
-    paquete_solicitud->codigo_operacion = OP_DATOS_STDOUT;
+    paquete_solicitud->codigo_operacion = OP_SOLICITAR_DATOS_STDOUT;
     agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));
     agregar_a_paquete(paquete_solicitud, &dir_logica, sizeof(int));
     agregar_a_paquete(paquete_solicitud, &tamanio, sizeof(int));
@@ -329,15 +329,15 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     }
 }
 
-void manejar_chau_io(int socket) {
-    t_list* campos = recibir_paquete(socket);
+void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
+    t_list* campos = recibir_paquete(socket_io);
     int pid        = *(int*) list_get(campos, 0);
 
     pthread_mutex_lock(&mutexListaIOs);
     t_io* io_actual = NULL;
     for (int i = 0; i < list_size(listaIOs); i++) {
         t_io* io = list_get(listaIOs, i);
-        if (io->socket == socket) {
+        if (io->socket == socket_io) {
             io_actual = io;
             break;
         }
@@ -345,7 +345,7 @@ void manejar_chau_io(int socket) {
     pthread_mutex_unlock(&mutexListaIOs);
 
     if (io_actual == NULL) {
-        log_error(logger, "No se encontró IO con socket %d", socket);
+        log_error(logger, "No se encontró IO con socket %d", socket_io);
         list_destroy_and_destroy_elements(campos, free);
         return;
     }
@@ -364,7 +364,7 @@ void manejar_chau_io(int socket) {
         agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
         agregar_a_paquete(p, &stdin_info->tamanio,         sizeof(int));
         agregar_a_paquete(p, &stdin_info->direccion_logica, sizeof(int));
-        enviar_paquete(p, socket);
+        enviar_paquete(p, socket_memory_peticiones);
         eliminar_paquete(p);
     }
 
