@@ -23,8 +23,7 @@ static char* ip_scheduler;
 static char* puerto_scheduler;
 static char* ip_memory;
 static char* puerto_memory;
-static char* ip_memorystick; // borrar linea, si kernel memory me dice a que memory stick conectarme
-static char* puerto_memorystick; // borrar linea, si kernel memory me dice a que memory stick conectarme
+// FIX: ya no se usan ip/puerto fijos de memorystick; los manda Memory en tiempo de ejecución
 static uint32_t id_cpu;
 static int socket_memory;
 volatile uint32_t motivo_interrupcion = 0;
@@ -169,8 +168,10 @@ void *atender_memory(void *arg)
     int socket_memory = (intptr_t) arg;
  
     // solicitarle contexto de ejecucion al Kernel Memory
-    while(1){
-        int cod_op=recibir_operacion(socket_memory);
+    while(1) {
+        log_info(logger, "DEBUG atender_memory: esperando operacion..."); 
+        int cod_op = recibir_operacion(socket_memory);
+        log_info(logger, "DEBUG atender_memory: recibi op=%d", cod_op);
 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Memory");
@@ -182,28 +183,39 @@ void *atender_memory(void *arg)
 
         switch (cod_op) {
             //cases para operaciones 
-            case OP_CONECTATE_A_STICK: { // aca kernel memory deberia mandar la ip y puerto del stick al que quiere que se conecte cpu?
-                /*
-                 // Recibir ip y puerto del stick desde kernel_memory
-                t_list* datos = recibir_paquete(socket_memory);
-                char* ip_memorystick    = (char*) list_get(datos, 0); // ip
-                char* puerto_memorystick = (char*) list_get(datos, 1); // puerto
-                */
+            case OP_CONECTATE_A_STICK: {
+                // FIX: Memory ahora manda la IP y puerto del stick al que conectarse,
+                // en vez de usar una IP/puerto fija del config.
+                // Así cada CPU puede conectarse al stick que Memory le indique.
+                t_list* campos = recibir_paquete(socket_memory);
+                if (!campos || list_size(campos) < 2) {
+                    log_error(logger, "OP_CONECTATE_A_STICK: no se recibió ip/puerto del stick");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                char* ip_stick     = strdup((char*) list_get(campos, 0));
+                char* puerto_stick = strdup((char*) list_get(campos, 1));
+                list_destroy_and_destroy_elements(campos, free);
+
                 // Conexion con Memory Stick
-                int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
+                int socket_memorystick = crear_conexion(ip_stick, puerto_stick);
 
                 if(socket_memorystick < 0){
-                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
-                    return NULL; //EXIT_FAILURE;
+                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_stick, puerto_stick);
+                    free(ip_stick);
+                    free(puerto_stick);
+                    break;
                 }
-                log_info(logger, "Conectado a Memory Stick");
+                log_info(logger, "Conectado a Memory Stick %s:%s", ip_stick, puerto_stick);
 
                 // Handshake Memory Stick
                 enviar_handshake_id_cpu(socket_memorystick, id_cpu);
-                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_memorystick, id_cpu);
+                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_stick, id_cpu);
+
+                free(ip_stick);
+                free(puerto_stick);
 
                 pthread_t hilo_memorystick;
-
                 pthread_create(&hilo_memorystick, NULL, atender_memorystick, (void*)(intptr_t)socket_memorystick); // esto deberia pasar segun los sticks que entran y salen
                 //por ahora, solo intenta conectarse a un stick cada vez que memory le dice que se conecte
                 pthread_detach(hilo_memorystick);
@@ -213,37 +225,38 @@ void *atender_memory(void *arg)
                 break;
             }
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
-                int size = 0;
-                void* buffer = recibir_buffer(&size, socket_memory);
-                int offset = 0; // variable para caminar el buffer byte a byte
+                    t_list* campos = recibir_paquete(socket_memory);
+                    if (!campos || list_size(campos) < 3) {
+                        log_error(logger, "Paquete OP_ENVIAR_CONTEXTO inválido");
+                        if (campos) list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
 
-                // crear struct para contexto que recibes
-                t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
-                contexto->registros = malloc(sizeof(t_registros)); // reservas memoria para registros
-                contexto->tabla_segmentos = list_create(); // se crea lista vacia para segmentos
+                    t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
+                    contexto->registros = malloc(sizeof(t_registros));
+                    contexto->tabla_segmentos = list_create();
 
-                // copio pid del buffer a nuestro struct
-                memcpy(&contexto->pid, buffer + offset, sizeof(uint32_t));
-                offset += sizeof(uint32_t); // avanzo cursor
+                    contexto->pid = *(uint32_t*) list_get(campos, 0);
 
-                // copio todo struct registros
-                memcpy(contexto->registros, buffer + offset, sizeof(t_registros));
-                offset += sizeof(t_registros);
+                    memcpy(contexto->registros, list_get(campos, 1), sizeof(t_registros));
 
-                // copio el numero, la cantidad de segmentos
-                int cant_segmentos;
-                memcpy(&cant_segmentos, buffer + offset, sizeof(int));
-                offset += sizeof(int);
+                    int cant_segmentos = *(int*) list_get(campos, 2);
 
-                // loop por cada segmento
-                for (int i = 0; i < cant_segmentos; i++) {
-                    t_segmento* seg = malloc(sizeof(t_segmento)); // reserva memoria para un segmento
-                    memcpy(seg, buffer + offset, sizeof(t_segmento)); // copio datos del buffer
-                    offset += sizeof(t_segmento);
-                    list_add(contexto->tabla_segmentos, seg); // lo agrego a la lista
-                }
+                    if ((3 + cant_segmentos) > list_size(campos)) {
+                        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+                        free(contexto->registros);
+                        list_destroy(contexto->tabla_segmentos);
+                        free(contexto);
+                        list_destroy_and_destroy_elements(campos, free);
+                        break;
+                    }
+                    for (int i = 0; i < cant_segmentos; i++) {
+                        t_segmento* seg = malloc(sizeof(t_segmento));
+                        memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
+                        list_add(contexto->tabla_segmentos, seg);
+                    }
 
-                free(buffer);
+                    list_destroy_and_destroy_elements(campos, free);
 
                 contexto_compartido = contexto;
                 sem_post(&sem_contexto_listo); // avisa a pedir_contexto que ya tiene el contexto
@@ -284,8 +297,8 @@ int main(int argc, char** argv) {
     puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
     ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
-    ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK"); // borrar linea, si kernel memory me dice a que memory stick conectarme
-    puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK"); // borrar linea, si kernel memory me dice a que memory stick conectarme
+    // FIX: se eliminan ip_memorystick y puerto_memorystick del config;
+    // ahora los manda Memory dinámicamente por OP_CONECTATE_A_STICK
 
     //logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG); ---antes
     char nombre_log[50];

@@ -1,4 +1,5 @@
 #include <kernel_planificacion.h>
+#include <kernel_syscalls.h>
 #include "utils/estructuras.h"
 
 // globales
@@ -30,11 +31,13 @@ void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
     pcb0->estadoActual = ESTADO_NEW;
     pcb0->sem_cancelado = (sem_t) {0};
 
+    pthread_mutex_lock(&mutex_socket_memory);
     enviar_path_proceso_a_memoria(path_proceso0, pcb0->id, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
 
-    push_cola_mutex(cola_new, pcb0);
-    sem_post(&sem_hayNew);
-    log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb0->id);
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    list_add(procesos_pendientes_memory, pcb0);
+    pthread_mutex_unlock(&mutex_pendientes_memory);
 }
 
 void *planificador_largo_plazo(void* arg) {
@@ -45,6 +48,10 @@ void *planificador_largo_plazo(void* arg) {
         t_pcb* pcb = pop_cola_mutex(cola_new);
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
+
+        // Si hay una CPU disponible pero el planificador corto plazo ya consumió sem_cpusDisponibles
+        // antes de que este proceso llegara a ready, hay que reseñalizar porque
+        // tomara la cpu como tomada y no le enviara nada. Esto lo resolvemos desde el otro lado
     }
     return NULL;
 }
@@ -378,7 +385,7 @@ void planificar(const char* ruta_config, const char* path_proceso, int socket_me
 }
 
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory) {
-    log_debug(logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);
+    log_info(logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
     agregar_a_paquete(paquete, &id_proceso, sizeof(uint32_t));

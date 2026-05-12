@@ -423,6 +423,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         // EXECUTE
         if(es_syscall(instr.tipo)) {
             syscall_avisar_scheduler(pid, instr, socket_scheduler);
+            contexto->registros->PC++;
             devolver_contexto(socket_scheduler, contexto);
             destruir_instruccion(&instr);
             break; // corta el ciclo y espera nuevo PID del KS

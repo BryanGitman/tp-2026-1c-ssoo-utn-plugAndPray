@@ -19,10 +19,11 @@ enum op_code {
     OP_RESP_TAM_BLOQUE  = 5,   // Storage -> Worker: responde BLOCK_SIZE (int)
 
     // Handshakes de identidad
-    OP_HELLO_SCHEDULER      = 10,  // cliente avisa que es Kernel Scheduler
-    OP_HELLO_IO     = 11,  // cliente avisa que es IO
-    OP_HELLO_CPU    =12, //cliente avisa que es CPU
-    OP_BYE_IO = 13, // cliente avisa al kernel que IO termino
+    OP_HELLO_SCHEDULER_AVISOS      = 10,  // cliente avisa que es Kernel Scheduler
+    OP_HELLO_SCHEDULER_PETICIONES = 11,  // cliente avisa que es Kernel Scheduler
+    OP_HELLO_IO     = 12,  // cliente avisa que es IO
+    OP_HELLO_CPU    =13, //cliente avisa que es CPU
+    OP_BYE_IO = 14, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
     OP_CONECTATE_A_STICK,
@@ -62,6 +63,8 @@ enum op_code {
     OP_ATENDER_CORRUPCION = 7003, // Memory -> Scheduler => memory le envia a scheduler de atender corrupcion de memoria
     OP_DATOS_STDOUT = 7004, // Memory -> Scheduler: solicita los datos para una syscall de STDOUT (bry no lo cambies AHRE deja mi expresividad en paz)
     OP_ESCRITURA_STDIN = 7005, // Memory -> scheduler nos envia los datos de STDIN
+    OP_CONTEXTO_ACTUALIZADO = 7006, //Memory -> Scheduler: memory le avisa a scheduler que el contexto fue actualizado de modo que KS pueda seguir
+    OP_CONTEXTO_CREADO = 7007, //Memory -> Scheduler: memory le avisa a scheduler que el contexto para un nuevo proceso fue creado de modo que KS pueda seguir
 };
 
 
