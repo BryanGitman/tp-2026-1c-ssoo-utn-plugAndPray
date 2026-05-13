@@ -30,7 +30,7 @@ void destruir_instruccion(t_instruccion_decodificada* instr);
 // EXECUTE
 bool es_syscall(tipo_instruccion tipo);
 
-void syscall_avisar_scheduler(uint32_t pid, t_instruccion_decodificada instr, int socket_scheduler);
+void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler);
 
 // funciones 
 uint32_t leer_registro(char* nombre, t_registros* registros);
@@ -47,8 +47,8 @@ void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid);
 
 void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid);
 
-void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto);
-void interrupcion_avisar_scheduler(int socket_scheduler, uint32_t pid, uint32_t motivo);
+void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto, uint32_t motivo);
+
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler);
 
 #endif

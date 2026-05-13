@@ -32,10 +32,8 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_DEVOLVER_PID = 2002, // SChdeuler -> CPU: cpu que le devuelva el PID a scheduler en caso de syscall/interrupcion
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
-    OP_SYSCALL_CPU = 2004, // cpu -> scheduler: cpu le manda la instruccion del proceso a scheduler
-    OP_DEVOLVER_CONTEXTO = 2005, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
-    OP_INTERRUPTION = 2006, // Kernel Scheduler -> CPU
-    OP_FETCH = 2007, // CPU -> Kernel Memory: pide siguiente instruccion
+    OP_SYSCALL_MAS_CONTEXTO = 2004, // CPU -> Kernel Scheduler: en caso de syscall, CPU le manda pid, tipo de syscall con sus operandos y devuelve el contexto a Scheduler (antes: OP_SYSCALL_CPU y OP_DEVOLVER_CONTEXTO)
+    OP_FETCH = 2005, // CPU -> Kernel Memory: pide siguiente instruccion
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
