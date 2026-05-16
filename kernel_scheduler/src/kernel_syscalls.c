@@ -358,6 +358,11 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
             list_destroy_and_destroy_elements(campos, free);
             return;
         }
+
+        pthread_mutex_lock(&mutex_stdin_pendiente);
+        pid_stdin_pendiente = pid;
+        pthread_mutex_unlock(&mutex_stdin_pendiente);
+
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_SOLICITAR_ESCRITURA_STDIN;
         agregar_a_paquete(p, &pid, sizeof(uint32_t));
@@ -366,6 +371,11 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
         agregar_a_paquete(p, &stdin_info->direccion_logica, sizeof(int));
         enviar_paquete(p, socket_memory_peticiones);
         eliminar_paquete(p);
+
+        list_destroy_and_destroy_elements(campos, free);
+        //aca retorna para que memory despues confirme que esta todo ok y ahi es cuando se 
+        //desbloquea y replanifica el proceso
+        return; 
     }
 
     log_info(logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);

@@ -14,6 +14,8 @@ extern t_list*          procesos_pendientes_memory;
 extern pthread_mutex_t  mutex_pendientes_memory;
 extern uint32_t pid_stdout_pendiente;
 extern pthread_mutex_t mutex_stdout_pendiente;
+extern uint32_t pid_stdin_pendiente;
+extern pthread_mutex_t mutex_stdin_pendiente;
 
 
 void confirmar_proceso_creado(uint32_t pid);

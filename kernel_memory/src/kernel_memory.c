@@ -192,7 +192,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 t_paquete* resp = crear_paquete();
                 resp->codigo_operacion = OP_DATOS_STDOUT;
                 char* contenido = "OK, ya leí y no hay nada xd"; // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
-                agregar_a_paquete(resp, contenido, strlen(contenido) + 1);
+                int tamanioContenido = strlen(contenido) + 1; 
+                agregar_a_paquete(resp, &tamanioContenido, sizeof(int));
+                agregar_a_paquete(resp, contenido, tamanioContenido);
                 enviar_paquete(resp, sock); //aca cambio el socket_scheduler por el sock porque
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
