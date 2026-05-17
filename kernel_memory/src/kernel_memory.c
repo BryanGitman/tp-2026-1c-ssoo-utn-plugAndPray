@@ -14,6 +14,7 @@ t_config *cfg = NULL;
 int socket_scheduler_peticiones = -1;
 int socket_scheduler_avisos     = -1;
 
+uint32_t tamanio_memoria = 0;
 uint32_t size_swap       = 0;
 uint32_t size_block_swap = 0;
 int socket_swap = -1;
@@ -243,50 +244,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 // Deserializar campos
                 uint32_t pid = *(uint32_t*) list_get(campos, 0);
 
-                t_registros* registros = malloc(sizeof(t_registros));
-                memcpy(registros, list_get(campos, 1), sizeof(t_registros));
-
-                int cant_segmentos = *(int*) list_get(campos, 2);
-
-                if ((3 + cant_segmentos) > list_size(campos)) {
-                    log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
-                    free(registros);
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-
-                // Reconstruir tabla de segmentos
-                t_list* tabla_segmentos = list_create();
-                for (int i = 0; i < cant_segmentos; i++) {
-                    t_segmento* seg = malloc(sizeof(t_segmento));
-                    memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
-                    list_add(tabla_segmentos, seg);
-                }
-
-                // Armar contexto nuevo
-                t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
-                contextoNuevo->pid             = pid;
-                contextoNuevo->registros       = registros;
-                contextoNuevo->tabla_segmentos = tabla_segmentos;
-
-                t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid); // busca con su propio lock
-                if (contextoViejo) {
-                    pthread_mutex_lock(&mutexListaContextos);   // ahora sí, lock para modificar
-                    list_remove_element(listaContextos, contextoViejo);
-                    list_add(listaContextos, contextoNuevo);
-                    pthread_mutex_unlock(&mutexListaContextos);
-                    eliminar_contexto(contextoViejo);           // free fuera del lock
-                } else {
-                    log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
-                }
+                actualizar_contexto_por_pid(pid, campos, sock, 1); //index_contexto=1 porque el contexto empieza en el índice 1 del paquete
 
                 list_destroy_and_destroy_elements(campos, free);
-
-                log_info(logger, "Contexto actualizado para PID=%d", pid);
-
-                //avisar a scheduler que el contexto fue actualizado
-                int op_avisar = OP_CONTEXTO_ACTUALIZADO;
-                send(sock, &op_avisar, sizeof(op_avisar), 0); 
 
                 break;
             }
@@ -311,6 +271,66 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 list_remove_element(listaPathsXPID, proceso);
                 pthread_mutex_unlock(&mutexListaPathsXPID);
                 destruir_proceso(proceso);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+            case OP_BLOQUEAR_PROCESO: {
+                t_list* campos = recibir_paquete(sock);
+                int pid = *(int*) list_get(campos, 0);
+                log_info(logger, "PID: %d - Bloquear Proceso", pid);
+
+                // Implementar lógica de bloqueo aquí (mandar a swap)
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+            case OP_MEM_ALLOC: {
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
+                uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
+                uint32_t tamanio = (uint32_t) atoi((char*) list_get(campos, 2));
+
+                actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
+
+                // Implementar lógica de malloc aquí
+                if(tamanio > tamanio_memoria) { //en realidad es si no podemos crear un segmento (si no hay hueco disponible)
+                    log_warning(logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
+                    int op_notificar = OP_MEM_ALLOC_FAIL;
+                    send(sock, &op_notificar, sizeof(op_notificar), 0);
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                log_info(logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
+                int op_notificar = OP_MEM_ALLOC_OK;
+                send(sock, &op_notificar, sizeof(op_notificar), 0);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+            case OP_MEM_FREE: {
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
+                uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
+
+                actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
+                // Implementar lógica de free aquí
+                t_list* tabla_segmentos = buscar_contexto_por_pid(pid)->tabla_segmentos;
+                t_segmento* segmento = buscar_segmento_por_id(tabla_segmentos, id_segmento);
+                if (!segmento) {
+                    log_warning(logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
+                    int op_notificar = OP_MEM_FREE_FAIL;
+                    send(sock, &op_notificar, sizeof(op_notificar), 0);
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                list_remove_element(tabla_segmentos, segmento);
+                //buscar el segmento en memoria y liberarlo y marcarlo como libre (aún no implementado)
+                int op_notificar = OP_MEM_FREE_OK;
+                send(sock, &op_notificar, sizeof(op_notificar), 0);
+                log_info(logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -437,6 +457,10 @@ void* atender_cliente_stick(void* arg) {
         if (op <= 0) {
             log_info(logger, "Memory Stick desconectado (sock=%d)", sock);
             manejar_desconexion_stick(sock);
+
+            int op_ayuda = OP_ATENDER_CORRUPCION;
+            send(socket_scheduler_avisos, &op_ayuda, sizeof(op_ayuda), 0);
+
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
@@ -599,7 +623,12 @@ void *atender_cliente(void *arg)
 
             log_info(logger,"## Memory Stick de %d bytes Conectada", size_stick);
             log_info(logger, "Puerto del Memory Stick: %s", stick->puerto);
-            //falta: aumentar tamaño máximo de la memoria total y notificar al Scheduler
+            
+            //aumentar tamaño máximo de la memoria total y notificar al Scheduler
+            tamanio_memoria += size_stick;
+            int op_notificar = OP_TAMANIO_MEMORIA_ACTUALIZADO;
+            send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+            log_info(logger, "Tamaño de la memoria actualizado de %d a %d bytes", tamanio_memoria - size_stick, tamanio_memoria);
 
             // El hilo se queda atendiendo este Stick
             atender_cliente_stick((void*)(intptr_t) sock);
