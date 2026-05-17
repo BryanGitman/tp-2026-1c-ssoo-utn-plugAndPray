@@ -297,14 +297,14 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 if(tamanio > tamanio_memoria) { //en realidad es si no podemos crear un segmento (si no hay hueco disponible)
                     log_warning(logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
-                    send(sock, &op_notificar, sizeof(op_notificar), 0);
+                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
                 log_info(logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
-                send(sock, &op_notificar, sizeof(op_notificar), 0);
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -321,7 +321,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 if (!segmento) {
                     log_warning(logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
                     int op_notificar = OP_MEM_FREE_FAIL;
-                    send(sock, &op_notificar, sizeof(op_notificar), 0);
+                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
                     list_destroy_and_destroy_elements(campos, free);
                     break;
@@ -329,7 +329,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 list_remove_element(tabla_segmentos, segmento);
                 //buscar el segmento en memoria y liberarlo y marcarlo como libre (aún no implementado)
                 int op_notificar = OP_MEM_FREE_OK;
-                send(sock, &op_notificar, sizeof(op_notificar), 0);
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
                 log_info(logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
 
                 list_destroy_and_destroy_elements(campos, free);
