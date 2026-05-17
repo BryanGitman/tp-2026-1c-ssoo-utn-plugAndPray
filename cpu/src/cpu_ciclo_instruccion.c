@@ -443,6 +443,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
 
         // EXECUTE
         if(es_syscall(instr.tipo)) {
+            contexto->registros->PC++;
             //syscall_avisar_scheduler(pid, instr, socket_scheduler);
             syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler);
             contexto->registros->PC++;

@@ -51,6 +51,7 @@ enum op_code {
     OP_INT_BSOD = 5007, // Scheduler -> CPU le enviamos que hay una interrupcion de BOSD (bluee screen)
     OP_SOLICITAR_ESCRITURA_STDIN = 5008, // scheduler -> memory le solicitamos los datos a memory para stdin
     OP_SOLICITAR_DATOS_STDOUT = 5009, // scheduler -> memory solicitamos datos stdout
+    OP_DEVOLVER_CONTEXTO = 5010, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO

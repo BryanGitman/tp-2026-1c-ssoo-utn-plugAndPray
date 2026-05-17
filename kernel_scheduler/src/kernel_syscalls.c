@@ -25,6 +25,10 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->prioridadActual   = prioridad;
     pcb->estadoActual      = ESTADO_NEW;
 
+    pthread_mutex_lock(&mutex_pendientes_memory);
+    list_add(procesos_pendientes_memory, pcb);
+    pthread_mutex_unlock(&mutex_pendientes_memory);
+
     pthread_mutex_lock(&mutex_socket_memory);
     enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
     pthread_mutex_unlock(&mutex_socket_memory);
