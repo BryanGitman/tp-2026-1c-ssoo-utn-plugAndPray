@@ -211,7 +211,7 @@ void notificar_bloqueo_a_memory(uint32_t pid) {
     p->codigo_operacion = OP_BLOQUEAR_PROCESO;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
     pthread_mutex_lock(&mutex_socket_memory);
-    enviar_paquete(p, socket_memory);
+    enviar_paquete(p, socket_memory_avisos);
     pthread_mutex_unlock(&mutex_socket_memory);
     eliminar_paquete(p);
 }

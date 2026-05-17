@@ -46,7 +46,8 @@ typedef struct {
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
 extern t_config* cfg;
-extern int socket_memory;
+extern int socket_memory_avisos;
+extern int socket_memory_peticiones;
 extern volatile int bsod_activo;
 extern pthread_mutex_t mutex_bsod;
 extern sem_t sem_cpus_terminadas;
