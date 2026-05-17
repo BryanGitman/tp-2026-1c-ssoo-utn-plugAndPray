@@ -19,10 +19,11 @@ enum op_code {
     OP_RESP_TAM_BLOQUE  = 5,   // Storage -> Worker: responde BLOCK_SIZE (int)
 
     // Handshakes de identidad
-    OP_HELLO_SCHEDULER      = 10,  // cliente avisa que es Kernel Scheduler
-    OP_HELLO_IO     = 11,  // cliente avisa que es IO
-    OP_HELLO_CPU    =12, //cliente avisa que es CPU
-    OP_BYE_IO = 13, // cliente avisa al kernel que IO termino
+    OP_HELLO_SCHEDULER_AVISOS      = 10,  // cliente avisa que es Kernel Scheduler
+    OP_HELLO_SCHEDULER_PETICIONES = 11,  // cliente avisa que es Kernel Scheduler
+    OP_HELLO_IO     = 12,  // cliente avisa que es IO
+    OP_HELLO_CPU    =13, //cliente avisa que es CPU
+    OP_BYE_IO = 14, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
     OP_CONECTATE_A_STICK,
@@ -31,10 +32,8 @@ enum op_code {
     OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_DEVOLVER_PID = 2002, // SChdeuler -> CPU: cpu que le devuelva el PID a scheduler en caso de syscall/interrupcion
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
-    OP_SYSCALL_CPU = 2004, // cpu -> scheduler: cpu le manda la instruccion del proceso a scheduler
-    OP_DEVOLVER_CONTEXTO = 2005, // CPU -> Kernel Scheduler: devuelve contexto en caso de interrupcion
-    OP_INTERRUPCION = 2006, // Kernel Scheduler -> CPU
-    OP_FETCH = 2007, // CPU -> Kernel Memory: pide siguiente instruccion
+    OP_SYSCALL_MAS_CONTEXTO = 2004, // CPU -> Kernel Scheduler: en caso de syscall, CPU le manda pid, tipo de syscall con sus operandos y devuelve el contexto a Scheduler (antes: OP_SYSCALL_CPU y OP_DEVOLVER_CONTEXTO)
+    OP_FETCH = 2005, // CPU -> Kernel Memory: pide siguiente instruccion
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
@@ -52,6 +51,10 @@ enum op_code {
     OP_INT_BSOD = 5007, // Scheduler -> CPU le enviamos que hay una interrupcion de BOSD (bluee screen)
     OP_SOLICITAR_ESCRITURA_STDIN = 5008, // scheduler -> memory le solicitamos los datos a memory para stdin
     OP_SOLICITAR_DATOS_STDOUT = 5009, // scheduler -> memory solicitamos datos stdout
+    OP_DEVOLVER_CONTEXTO = 5010, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
+    OP_BLOQUEAR_PROCESO = 5011, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
+    OP_MEM_ALLOC = 5012, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
+    OP_MEM_FREE = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
@@ -64,6 +67,10 @@ enum op_code {
     OP_ESCRITURA_STDIN = 7005, // Memory -> scheduler nos envia los datos de STDIN
     OP_CONTEXTO_ACTUALIZADO = 7006, //Memory -> Scheduler: memory le avisa a scheduler que el contexto fue actualizado de modo que KS pueda seguir
     OP_CONTEXTO_CREADO = 7007, //Memory -> Scheduler: memory le avisa a scheduler que el contexto para un nuevo proceso fue creado de modo que KS pueda seguir
+    OP_MEM_ALLOC_OK = 7008, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC se realizo con exito
+    OP_MEM_ALLOC_FAIL = 7009, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC fallo por falta de memoria
+    OP_MEM_FREE_OK = 7010, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE se realizo con exito
+    OP_MEM_FREE_FAIL = 7011, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE fallo porque el proceso no tenia ese bloque asignado o no existe
 };
 
 

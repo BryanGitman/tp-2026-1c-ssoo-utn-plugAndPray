@@ -129,18 +129,47 @@ t_instruccion_decodificada decode(char* instruccion_string) {
 
 // funciones para EXECUTE: -si es syscall->kernel scheduler, sino -ejecutar instruccion
 
-// si la instruccion es una syscall -> Kernel Scheduler
-void syscall_avisar_scheduler(uint32_t pid, t_instruccion_decodificada instr, int socket_scheduler) {
+// si la instruccion es una syscall -> Kernel Scheduler-----------------------------------------------------
+void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler) {
     t_paquete* paquete = crear_paquete();
-    paquete->codigo_operacion = OP_SYSCALL_CPU;
-    agregar_a_paquete(paquete, &pid, sizeof(uint32_t));
-    agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion)); // que tipo de syscall es
-    if(instr.operando1) // si existe, lo agrega
+    paquete->codigo_operacion = OP_SYSCALL_MAS_CONTEXTO;
+
+    // avisar tipo de syscall -----
+    agregar_a_paquete(paquete, &pid, sizeof(uint32_t)); // pid
+    agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion));// que tipo de syscall es
+    
+    if (instr.tipo == INSTR_STDIN || instr.tipo == INSTR_STDOUT) { // usan registros ej STDOUT(AX, BX)->(dirlogica, tamaño) se leen sus valores reales y se envian como numeros 
+        uint32_t dir_logica = leer_registro(instr.operando1, contexto->registros);
+        uint32_t tamanio = leer_registro(instr.operando2, contexto->registros);
+
+        agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
+        agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
+    } 
+    else // para las de mas syscalls
+    {
+    if(instr.operando1)// si existe, lo agrega
         agregar_a_paquete(paquete, instr.operando1, strlen(instr.operando1) + 1);
-    if(instr.operando2) 
+    if(instr.operando2)
         agregar_a_paquete(paquete, instr.operando2, strlen(instr.operando2) + 1);
+    }
+    // devuelve contexto -----
+    agregar_a_paquete(paquete, &contexto->pid, sizeof(uint32_t)); // pid
+    agregar_a_paquete(paquete, contexto->registros, sizeof(t_registros)); // registros
+
+    // cantidad de segmentos
+    int cant_segmentos = list_size(contexto->tabla_segmentos);
+    agregar_a_paquete(paquete, &cant_segmentos, sizeof(int));
+
+    // loop para cada segmento
+    for(int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = list_get(contexto->tabla_segmentos, i);
+        agregar_a_paquete(paquete, seg, sizeof(t_segmento));
+    }
+
     enviar_paquete(paquete, socket_scheduler);
     eliminar_paquete(paquete);
+
+    log_info(logger, "PID: %u - Aviso Syscall + Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
 }
 
 bool es_syscall(tipo_instruccion tipo) {
@@ -252,7 +281,7 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
         registros->CX = (uint8_t)valor; 
         return; 
     }
-    if( strcmp(nombre, "DX")  == 0){
+    if( strcmp(nombre, "DX") == 0){
         registros->DX = (uint8_t)valor; 
         return;
     }
@@ -282,7 +311,8 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
     }
     if( strcmp(nombre, "PC") == 0){ 
         registros->PC = valor; 
-        return; }
+        return; 
+    }
     log_error(logger, "Registro desconocido: %s", nombre);
 }
 
@@ -375,11 +405,12 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registr
         //funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory 
         //falta funcion interrupcion_avisar_scheduler()
 
-
-void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto) {
+void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto, uint32_t motivo) {
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_DEVOLVER_CONTEXTO; 
-    
+    // avisar interrupcion -----
+    p->codigo_operacion = motivo; // el motivo opcode, OP_QUANTUM o OP_PRIORIDAD ? nose los nombres todavia
+
+    // devolver contexto -----
     agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t)); // pid
     agregar_a_paquete(p, contexto->registros, sizeof(t_registros)); // registros
 
@@ -396,7 +427,7 @@ void devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto) {
     enviar_paquete(p, socket_scheduler);
     eliminar_paquete(p);
 
-    log_info(logger, "PID: %u - Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
+    log_info(logger, "PID: %u - Aviso Interrupcion - Motivo OP_: %u (Contexto devuelto al Kernel Scheduler, PC:%u)", contexto->pid, motivo, contexto->registros->PC);
 }
 
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
@@ -412,9 +443,10 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
 
         // EXECUTE
         if(es_syscall(instr.tipo)) {
-            syscall_avisar_scheduler(pid, instr, socket_scheduler);
             contexto->registros->PC++;
-            devolver_contexto(socket_scheduler, contexto);
+            //syscall_avisar_scheduler(pid, instr, socket_scheduler);
+            syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler);
+            contexto->registros->PC++;
             destruir_instruccion(&instr);
             break; // corta el ciclo y espera nuevo PID del KS
         } else {
@@ -428,12 +460,12 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
 
         destruir_instruccion(&instr);
 
-        /* CHECK INTERRUPT algo asi?
-        if(hay_interrupcion && pid_interrumpido == pid) {
-            hay_interrupcion = 0;
-            devolver_contexto(socket_scheduler, contexto); 
-            interrupcion_avisar_scheduler(socket_scheduler, pid); //falta hacer, avisar al scheduler motivo de interrupcion
+        // CHECK INTERRUPT algo asi?
+        if(motivo_interrupcion != 0) {
+            uint32_t motivo = motivo_interrupcion; 
+            motivo_interrupcion = 0;
+            interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler, contexto, motivo);
             break; // corta el ciclo, espera nuevo PID
-        }*/
+        }
     }
 }

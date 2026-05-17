@@ -23,10 +23,10 @@ static char* ip_scheduler;
 static char* puerto_scheduler;
 static char* ip_memory;
 static char* puerto_memory;
-static char* ip_memorystick;
-static char* puerto_memorystick;
+// ya no se usan ip y puerto fijos de memorystick, los manda Kernel Memory en tiempo de ejecución
 static uint32_t id_cpu;
 static int socket_memory;
+volatile uint32_t motivo_interrupcion = 0;
 
 static int correr = 1;
 
@@ -116,8 +116,14 @@ void *atender_scheduler(void *arg)
 
 
             }
-            case OP_INTERRUPCION:{
-                // falta hacer
+            case OP_INTERRUPTION:{ 
+                t_list* valores = recibir_paquete(socket_scheduler);
+                uint32_t motivo = *(uint32_t*) list_get(valores, 0); // recibo motivo de interrupcion
+                list_destroy_and_destroy_elements(valores, free);
+
+                motivo_interrupcion = motivo; // OP_INT_BSOD o otro
+
+                log_info(logger, "##Interrupción recibida desde Kernel Scheduler - Motivo: %u", motivo_interrupcion);
                 break;
             }
             
@@ -162,8 +168,10 @@ void *atender_memory(void *arg)
     int socket_memory = (intptr_t) arg;
  
     // solicitarle contexto de ejecucion al Kernel Memory
-    while(1){
-        int cod_op=recibir_operacion(socket_memory);
+    while(1) {
+        log_info(logger, "DEBUG atender_memory: esperando operacion..."); 
+        int cod_op = recibir_operacion(socket_memory);
+        log_info(logger, "DEBUG atender_memory: recibi op=%d", cod_op);
 
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Memory");
@@ -175,60 +183,79 @@ void *atender_memory(void *arg)
 
         switch (cod_op) {
             //cases para operaciones 
-            case OP_CONECTATE_A_STICK: {
+            case OP_CONECTATE_A_STICK: { // Kernel Memory le manda a cpu la ip y puerto del memory stick al que debe conectarse
+                // cada CPU puede conectarse al memory stick que Kernel Memory le indique
+                t_list* campos = recibir_paquete(socket_memory);
+                if (!campos || list_size(campos) < 2) {
+                    log_error(logger, "OP_CONECTATE_A_STICK: no se recibió ip/puerto del stick");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                char* ip_stick = strdup((char*) list_get(campos, 0));
+                char* puerto_stick = strdup((char*) list_get(campos, 1));
+                list_destroy_and_destroy_elements(campos, free);
+
                 // Conexion con Memory Stick
-                int socket_memorystick = crear_conexion(ip_memorystick, puerto_memorystick);
+                int socket_memorystick = crear_conexion(ip_stick, puerto_stick);
 
                 if(socket_memorystick < 0){
-                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_memorystick, puerto_memorystick);
-                    return NULL; //EXIT_FAILURE;
+                    log_error(logger, "No pude conectar a Memory Stick %s:%s", ip_stick, puerto_stick);
+                    free(ip_stick);
+                    free(puerto_stick);
+                    break;
                 }
-                log_info(logger, "Conectado a Memory Stick");
+                log_info(logger, "Conectado a Memory Stick %s:%s", ip_stick, puerto_stick);
 
                 // Handshake Memory Stick
                 enviar_handshake_id_cpu(socket_memorystick, id_cpu);
-                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_memorystick, id_cpu);
+                log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_stick, id_cpu);
+
+                free(ip_stick);
+                free(puerto_stick);
 
                 pthread_t hilo_memorystick;
-
                 pthread_create(&hilo_memorystick, NULL, atender_memorystick, (void*)(intptr_t)socket_memorystick); // esto deberia pasar segun los sticks que entran y salen
                 //por ahora, solo intenta conectarse a un stick cada vez que memory le dice que se conecte
                 pthread_detach(hilo_memorystick);
+                
                 break;
             }
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
-                    t_list* campos = recibir_paquete(socket_memory);
-                    if (!campos || list_size(campos) < 3) {
-                        log_error(logger, "Paquete OP_ENVIAR_CONTEXTO inválido");
-                        if (campos) list_destroy_and_destroy_elements(campos, free);
-                        break;
-                    }
+                t_list* campos = recibir_paquete(socket_memory);
+                if (!campos || list_size(campos) < 3) {
+                    log_error(logger, "Paquete OP_ENVIAR_CONTEXTO invalido");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
+                // reserva memoria para la estructura principal, contexto
+                t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
+                // reserva memoria para registros
+                contexto->registros = malloc(sizeof(t_registros));
+                contexto->tabla_segmentos = list_create(); // crea uns lista para guardar segmentos
+                // deserializar: pid
+                contexto->pid = *(uint32_t*) list_get(campos, 0);
+                // registros
+                memcpy(contexto->registros, list_get(campos, 1), sizeof(t_registros));
+                // cantidad de segmentos
+                int cant_segmentos = *(int*) list_get(campos, 2);
 
-                    t_contexto_ejecucion* contexto = malloc(sizeof(t_contexto_ejecucion));
-                    contexto->registros = malloc(sizeof(t_registros));
-                    contexto->tabla_segmentos = list_create();
+                if ((3 + cant_segmentos) > list_size(campos)) { // chequea que realmente llegaran la cant de elementos esperados, 3 fijos(pid, registros, cant seg) + n segmentos
+                    log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+                    // si loguea error: libera memoria: registros, destruye lista y libera estructura principal contexto
+                    free(contexto->registros);
+                    list_destroy(contexto->tabla_segmentos);
+                    free(contexto);
+                    list_destroy_and_destroy_elements(campos, free); // libera paquete recibido
+                    break;
+                }
+                // deserializar segmentos
+                for (int i = 0; i < cant_segmentos; i++) {
+                    t_segmento* seg = malloc(sizeof(t_segmento)); // reserva memoria para un segmento
+                    memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento)); // copia desde el paquete al struct
+                    list_add(contexto->tabla_segmentos, seg);
+                }
 
-                    contexto->pid = *(uint32_t*) list_get(campos, 0);
-
-                    memcpy(contexto->registros, list_get(campos, 1), sizeof(t_registros));
-
-                    int cant_segmentos = *(int*) list_get(campos, 2);
-
-                    if ((3 + cant_segmentos) > list_size(campos)) {
-                        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
-                        free(contexto->registros);
-                        list_destroy(contexto->tabla_segmentos);
-                        free(contexto);
-                        list_destroy_and_destroy_elements(campos, free);
-                        break;
-                    }
-                    for (int i = 0; i < cant_segmentos; i++) {
-                        t_segmento* seg = malloc(sizeof(t_segmento));
-                        memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento));
-                        list_add(contexto->tabla_segmentos, seg);
-                    }
-
-                    list_destroy_and_destroy_elements(campos, free);
+                list_destroy_and_destroy_elements(campos, free); // una vez deserializado todo, ya no se necesita el paquete
 
                 contexto_compartido = contexto;
                 sem_post(&sem_contexto_listo); // avisa a pedir_contexto que ya tiene el contexto
@@ -269,12 +296,12 @@ int main(int argc, char** argv) {
     puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
     ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
-    ip_memorystick     = config_get_string_value(cfg, "IP_MEMORY_STICK");
-    puerto_memorystick = config_get_string_value(cfg, "PUERTO_MEMORY_STICK");
+    // se eliminan ip_memorystick y puerto_memorystick del config;
+    // ahora los manda Kernel Memory dinamicamente por OP_CONECTATE_A_STICK
 
-    //logger = log_create("cpu.log", "CPU", true, LOG_LEVEL_DEBUG); ---antes
     char nombre_log[50];
     sprintf(nombre_log, "cpu_%s.log", identificador); // ej archivo: cpu_33.log
+
     char nombre_logger[50];
     sprintf(nombre_logger, "CPU_%s", identificador); // ej etiqueta: [CPU_33]
 
@@ -288,7 +315,7 @@ int main(int argc, char** argv) {
 
     pthread_t hilo_scheduler, hilo_memory;
 
-    // Conexion con Kernel SCheduler
+    // Conexion con Kernel Scheduler --------------------------------
     int socket_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
 
     if(socket_scheduler < 0){
@@ -305,7 +332,7 @@ int main(int argc, char** argv) {
     pthread_detach(hilo_scheduler);
 
 
-    // Conexion con Kernel Memory
+    // Conexion con Kernel Memory ------------------------------------
     socket_memory = crear_conexion(ip_memory, puerto_memory);
 
     if(socket_memory < 0){
