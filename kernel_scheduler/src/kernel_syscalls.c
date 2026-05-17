@@ -230,8 +230,8 @@ t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
 }
 
 void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
-    int dir_logica = *(int*) list_get(campos, 2);
-    int tamanio    = *(int*) list_get(campos, 3);
+    uint32_t dir_logica = *(uint32_t*) list_get(campos, 2);
+    uint32_t tamanio    = *(uint32_t*) list_get(campos, 3);
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
     if (io == NULL) {
@@ -279,7 +279,7 @@ t_io* buscar_io_por_tipo(int tipo) {
 }
 
 void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
-    int tiempo_ms = *(int*) list_get(campos, 2);
+    int tiempo_ms = atoi((char*) list_get(campos, 2));
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_SLEEP);
     if (io == NULL) {
@@ -301,8 +301,8 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
 }
 
 void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
-    int dir_logica = *(int*) list_get(campos, 2);
-    int tamanio    = *(int*) list_get(campos, 3);
+    uint32_t dir_logica = *(uint32_t*) list_get(campos, 2);
+    uint32_t tamanio    = *(uint32_t*) list_get(campos, 3);
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
     if (io == NULL) {

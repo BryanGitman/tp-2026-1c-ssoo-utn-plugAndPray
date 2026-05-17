@@ -231,52 +231,63 @@ void* atender_cliente_cpu(void* arg) {
         }
 
         switch (op) {
-            case OP_DEVOLVER_CONTEXTO: {
+            case OP_SYSCALL_MAS_CONTEXTO: {
                 t_list* campos = recibir_paquete(sock);
+
                 uint32_t pid = *(uint32_t*) list_get(campos, 0);
-
-                if (bsod_activo) {
-                    sem_post(&sem_cpus_terminadas);
-                } else {
-                    t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
-                    if (cpu_liberada) {
-                        cpu_liberada->estaOcupada = false;
-                        push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                        sem_post(&sem_cpusDisponibles);
-                        if (queue_size(cola_ready->cola) > 0) {
-                            sem_post(&sem_hayReady);
-                        }
-                    }
-
-                    t_pcb* pcb = buscar_pcb_por_pid(pid);
-                    if (pcb && pcb->estadoActual != ESTADO_EXIT) {
-                        replanificar(pid);
-                    }
-                }
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
-
-            case OP_SYSCALL_CPU: {
-                t_list* campos = recibir_paquete(sock);
-                uint32_t pid              = *(uint32_t*)        list_get(campos, 0);
                 tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
 
                 log_info(logger, "## (%u) - Solicitó syscall: %d", pid, tipo_syscall);
 
-                int cod_op_contexto = recibir_operacion(sock);
-                if (cod_op_contexto != OP_DEVOLVER_CONTEXTO) {
-                    log_error(logger, "Error: se esperaba OP_DEVOLVER_CONTEXTO después de OP_SYSCALL_CPU, pero se recibió %d", cod_op_contexto);
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
+                //indice donde empieza el contexto segun el tipo de syscall que sea
+                int indice_contexto;
+                switch (tipo_syscall) {
+                    case INSTR_EXIT:
+                        indice_contexto = 2;
+                        break;
+                    case INSTR_MUTEX_CREATE:
+                    case INSTR_MUTEX_LOCK:
+                    case INSTR_MUTEX_UNLOCK:
+                    case INSTR_MEM_FREE:
+                    case INSTR_SLEEP:
+                        indice_contexto = 3; // 1 operando string
+                        break;
+                    case INSTR_STDIN:
+                    case INSTR_STDOUT:
+                    case INSTR_INIT_PROC:
+                    case INSTR_MEM_ALLOC:
+                        indice_contexto = 4; // 2 operandos
+                        break;
+                    default:
+                        indice_contexto = 2;
+                        break;
                 }
-                t_list* campos_contexto = recibir_paquete(sock);
 
+                //leemos el contexto y copiamos los datos para evitar double free
+                uint32_t* pid_contexto_copia = malloc(sizeof(uint32_t));
+                *pid_contexto_copia = *(uint32_t*) list_get(campos, indice_contexto);
+
+                t_registros* registros_copia = malloc(sizeof(t_registros));
+                memcpy(registros_copia, list_get(campos, indice_contexto + 1), sizeof(t_registros));
+
+                int cantidad_segmentos = *(int*) list_get(campos, indice_contexto + 2);
+                int* cantidad_segmentos_copia = malloc(sizeof(int));
+                *cantidad_segmentos_copia = cantidad_segmentos;
+
+                t_list* campos_contexto = list_create();
+                list_add(campos_contexto, pid_contexto_copia);
+                list_add(campos_contexto, registros_copia);
+                list_add(campos_contexto, cantidad_segmentos_copia);
+                for (int i = 0; i < cantidad_segmentos; i++) {
+                    t_segmento* segmentos_copia = malloc(sizeof(t_segmento));
+                    memcpy(segmentos_copia, list_get(campos, indice_contexto + 3 + i), sizeof(t_segmento));
+                    list_add(campos_contexto, segmentos_copia);
+                }
+
+                //mandamos contexto a Memory, ya que enviar_contexto_a_memory destruye campos_contexto
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
 
-                t_pcb* pcb = buscar_pcb_por_pid(pid);
-
+                //liberamos la cpu luego de recibir una syscall asi puede ser ejecutando otro proceso de haberlo
                 t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
@@ -284,11 +295,12 @@ void* atender_cliente_cpu(void* arg) {
                     sem_post(&sem_cpusDisponibles);
                 }
 
+                t_pcb* pcb = buscar_pcb_por_pid(pid);
+
                 switch (tipo_syscall) {
                     case INSTR_INIT_PROC: {
-                        if (list_size(campos) < 4) break;
-                        char*    path      = (char*)     list_get(campos, 2);
-                        uint32_t prioridad = (uint32_t)  atoi((char*) list_get(campos, 3));
+                        char*    path      = (char*)    list_get(campos, 2);
+                        uint32_t prioridad = (uint32_t) atoi((char*) list_get(campos, 3));
                         crear_proceso(path, prioridad, socket_memory_peticiones);
                         if (pcb) {
                             cambiar_estado(pcb, cola_ready);
@@ -296,28 +308,19 @@ void* atender_cliente_cpu(void* arg) {
                         }
                         break;
                     }
-                    case INSTR_STDIN: {
+                    case INSTR_STDIN:
                         manejar_IO_STDIN(campos, pid, socket_memory_peticiones);
                         break;
-                    }
-                    case INSTR_STDOUT: {
+                    case INSTR_STDOUT:
                         manejar_IO_STDOUT(campos, pid, socket_memory_peticiones);
                         break;
-                    }
-                    case INSTR_SLEEP: {
-                        if (list_size(campos) < 3) break;
+                    case INSTR_SLEEP:
                         manejar_IO_SLEEP(campos, pid);
                         break;
-                    }
-                    case INSTR_EXIT: {
+                    case INSTR_EXIT:
                         finalizar_proceso_syscall(pid, socket_memory_peticiones);
                         break;
-                    }
                     case INSTR_MUTEX_CREATE: {
-                        if (list_size(campos) < 3) {
-                            log_error(logger, "MUTEX_CREATE: faltan operandos (size=%d)", list_size(campos));
-                            break;
-                        }
                         char* nombre_mutex = (char*) list_get(campos, 2);
                         crear_mutex(nombre_mutex);
                         if (pcb) {
@@ -327,37 +330,48 @@ void* atender_cliente_cpu(void* arg) {
                         break;
                     }
                     case INSTR_MUTEX_LOCK: {
-                        if (list_size(campos) < 3) {
-                            log_error(logger, "MUTEX_LOCK: faltan operandos (size=%d)", list_size(campos));
-                            break;
-                        }
                         char* nombre_mutex = (char*) list_get(campos, 2);
                         bool fue_bloqueado = bloquear_mutex(nombre_mutex, pid);
-                        if (!fue_bloqueado) {
-                            replanificar(pid);
-                        }
+                        if (!fue_bloqueado) replanificar(pid);
                         break;
                     }
                     case INSTR_MUTEX_UNLOCK: {
-                        if (list_size(campos) < 3) {
-                            log_error(logger, "MUTEX_UNLOCK: faltan operandos (size=%d)", list_size(campos));
-                            break;
-                        }
                         char* nombre_mutex = (char*) list_get(campos, 2);
                         desbloquear_mutex(nombre_mutex);
                         replanificar(pid);
                         break;
                     }
-                    default: {
-                        log_warning(logger, "Syscall desconocida (%d) en sock=%d", tipo_syscall, sock);
+                    default:
+                        log_warning(logger, "Syscall desconocida (%d)", tipo_syscall);
                         break;
-                    }
                 }
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
+            case OP_INT_QUANTUM: {
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
 
+                t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
+                if (cpu_liberada) {
+                    cpu_liberada->estaOcupada = false;
+                    push_cola_mutex(cola_cpus_libres, cpu_liberada);
+                    sem_post(&sem_cpusDisponibles);
+                }
+
+                log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
+                replanificar(pid);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+            case OP_INT_BSOD: {
+                t_list* campos = recibir_paquete(sock);
+                list_destroy_and_destroy_elements(campos, free);
+                sem_post(&sem_cpus_terminadas);
+                break;
+            }
             default: {
                 log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                 break;
