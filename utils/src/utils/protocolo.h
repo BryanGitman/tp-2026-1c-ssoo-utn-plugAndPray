@@ -67,6 +67,10 @@ enum op_code {
     OP_ESCRITURA_STDIN = 7005, // Memory -> scheduler nos envia los datos de STDIN
     OP_CONTEXTO_ACTUALIZADO = 7006, //Memory -> Scheduler: memory le avisa a scheduler que el contexto fue actualizado de modo que KS pueda seguir
     OP_CONTEXTO_CREADO = 7007, //Memory -> Scheduler: memory le avisa a scheduler que el contexto para un nuevo proceso fue creado de modo que KS pueda seguir
+    OP_MEM_ALLOC_OK = 7008, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC se realizo con exito
+    OP_MEM_ALLOC_FAIL = 7009, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC fallo por falta de memoria
+    OP_MEM_FREE_OK = 7010, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE se realizo con exito
+    OP_MEM_FREE_FAIL = 7011, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE fallo porque el proceso no tenia ese bloque asignado o no existe
 };
 
 
