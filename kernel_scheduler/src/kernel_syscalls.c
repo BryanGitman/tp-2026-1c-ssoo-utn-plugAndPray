@@ -33,10 +33,6 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
     pthread_mutex_unlock(&mutex_socket_memory);
 
-    pthread_mutex_lock(&mutex_pendientes_memory);
-    list_add(procesos_pendientes_memory, pcb);
-    pthread_mutex_unlock(&mutex_pendientes_memory);
-
     log_info(logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
 }
 
@@ -52,9 +48,7 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
 
     t_pcb* pcb = buscar_pcb_por_pid(pid);  
     if (pcb) {
-        sacar_pcb_de_cola(cola_execute, pcb); // sacarlo de execute primero
         cambiar_estado(pcb, cola_exit);
-        //free(pcb);
     }
 }
 
@@ -243,6 +237,13 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
         return;
     }
 
+    //bloqueamos el proceso. atender_servidor va a recibir
+    // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_block);
+    }
+
     // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
     t_paquete* paquete_solicitud = crear_paquete();
     paquete_solicitud->codigo_operacion = OP_SOLICITAR_DATOS_STDOUT;
@@ -259,13 +260,6 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
     pthread_mutex_unlock(&mutex_socket_memory);
 
     eliminar_paquete(paquete_solicitud);
-
-    // Bloquear el proceso y listo — atender_servidor va a recibir
-    // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
-    t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        cambiar_estado(pcb, cola_block);
-    }
 }
 
 t_io* buscar_io_por_tipo(int tipo) {
@@ -291,17 +285,18 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
         return;
     }
 
+    //bloqueamos el proceso
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_block);
+    }
+
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_TIPO_SLEEP;
     agregar_a_paquete(p, &pid,       sizeof(uint32_t));
     agregar_a_paquete(p, &tiempo_ms, sizeof(int));
     enviar_paquete(p, io->socket);
     eliminar_paquete(p);
-
-    t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        cambiar_estado(pcb, cola_block);
-    }
 }
 
 void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
@@ -312,6 +307,12 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     if (io == NULL) {
         log_error(logger, "No hay IO de tipo STDIN conectada");
         return;
+    }
+
+    //bloqueamos el proceso
+    t_pcb* pcb = buscar_pcb_por_pid(pid);
+    if (pcb) {
+        cambiar_estado(pcb, cola_block);
     }
 
     t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));
@@ -326,16 +327,11 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     agregar_a_paquete(p, &tamanio, sizeof(int));
     enviar_paquete(p, io->socket);
     eliminar_paquete(p);
-
-    t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        cambiar_estado(pcb, cola_block);
-    }
 }
 
 void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
     t_list* campos = recibir_paquete(socket_io);
-    int pid        = *(int*) list_get(campos, 0);
+    uint32_t pid = *(uint32_t*) list_get(campos, 0);
 
     pthread_mutex_lock(&mutexListaIOs);
     t_io* io_actual = NULL;

@@ -114,7 +114,7 @@ void *atender_servidor_peticiones(void *arg) {
 
         switch (op) {
             case OP_CONTEXTO_ACTUALIZADO: {
-                // Sin payload por ahora; extender si es necesario
+                sem_post(&sem_cpusDisponibles);
                 break;
             }
             case OP_CONTEXTO_CREADO: {
@@ -292,7 +292,6 @@ void* atender_cliente_cpu(void* arg) {
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                    sem_post(&sem_cpusDisponibles);
                 }
 
                 t_pcb* pcb = buscar_pcb_por_pid(pid);
@@ -357,7 +356,6 @@ void* atender_cliente_cpu(void* arg) {
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                    sem_post(&sem_cpusDisponibles);
                 }
 
                 log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
