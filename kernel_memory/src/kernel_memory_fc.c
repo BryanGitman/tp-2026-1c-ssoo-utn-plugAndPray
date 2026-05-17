@@ -213,19 +213,27 @@ void* serializar_contexto(t_contexto_ejecucion* unContexto, int* size) {
 }
 
 void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
-    int size = 0;
-    void* buffer = serializar_contexto(unContexto, &size);
-
-     t_paquete* p = crear_paquete();
+    t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_CONTEXTO;
-    p->buffer->size = size;
-    p->buffer->stream = buffer;
+
+    agregar_a_paquete(p, &unContexto->pid, sizeof(uint32_t));
+    agregar_a_paquete(p, unContexto->registros, sizeof(t_registros));
+
+    int cant_segmentos = list_size(unContexto->tabla_segmentos);
+    agregar_a_paquete(p, &cant_segmentos, sizeof(int));
+
+    for (int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = list_get(unContexto->tabla_segmentos, i);
+        agregar_a_paquete(p, seg, sizeof(t_segmento));
+    }
 
     enviar_paquete(p, sock);
+    log_info(logger, "Contexto enviado a CPU (PID:%u)", unContexto->pid);
     eliminar_paquete(p);
 }
 
 void eliminar_contexto(t_contexto_ejecucion* unContexto) {
+    if (!unContexto) return;
     free(unContexto->registros);
     list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
     free(unContexto);

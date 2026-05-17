@@ -16,6 +16,7 @@ typedef enum {
     ESTADO_READY,
     ESTADO_EXEC,
     ESTADO_EXIT,
+    ESTADO_BLOCK,
 } estado;
 typedef struct {
     uint32_t id;
@@ -24,7 +25,6 @@ typedef struct {
     estado estadoActual;
     sem_t sem_cancelado; // q el timer le pertenezca al proceso
 } t_pcb;
-
 typedef enum {
     ALGORITMO_FIFO,
     ALGORITMO_RR,
@@ -46,21 +46,22 @@ typedef struct {
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
 extern t_config* cfg;
+extern int socket_memory;
 extern volatile int bsod_activo;
 extern pthread_mutex_t mutex_bsod;
 extern sem_t sem_cpus_terminadas;
 
 extern t_cola_mutex* cola_new;
+extern t_cola_mutex* cola_exit;
+extern t_cola_mutex* cola_block;
+extern t_cola_mutex* cola_ready;
+extern t_cola_mutex* cola_execute;
+
 extern sem_t sem_hayNew;
-/*t_cola_mutex* cola_ready;
-t_cola_mutex* cola_execute;
-sem_t sem_hayReady;
-sem_t sem_cpusDisponibles;
-extern sem_t sem_hayNew;
-sem_t sem_hayExit;
-sem_t sem_timer;
-t_cola_mutex* cola_cpus_libres;
-t_cola_mutex* cola_exit; */
+extern sem_t sem_hayReady;
+
+extern t_list* colaMutex;
+extern t_list* io_stdin;
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);
 void *planificador_largo_plazo(void* arg);
@@ -70,7 +71,7 @@ t_cola_mutex* inicializar_cola_mutex();
 void push_cola_mutex(t_cola_mutex* cola_mutex , void* info);
 void* pop_cola_mutex(t_cola_mutex* cola_mutex);
 void planificar_por_fifo();
-void enviar_a_cpu(t_pcb* pcb);
+void enviar_a_cpu(t_pcb* pcb, t_cpu* cpu);
 void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino);
 void inicializar_colas();
 void iniciarSemaforos();
@@ -82,7 +83,8 @@ t_cola_mutex* obtener_cola_por_estado(estado estado);
 void finalizar_proceso(t_pcb* pcb, int socket);
 const char* estado_a_string(estado e);
 void planificar_por_rr();
-void enviar_a_cpu_rr(t_pcb* pcb, int quantum_ms);
+void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms);
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory);
+void replanificar(int pid);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
