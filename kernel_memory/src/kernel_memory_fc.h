@@ -35,12 +35,14 @@ void destruir_stick(void *elem);
 t_contexto_ejecucion* buscar_contexto_por_pid(uint32_t pid);
 char* buscar_path_por_pid(uint32_t pid);
 t_proceso* buscar_proceso_por_pid(uint32_t pid);
+t_segmento *buscar_segmento_por_id(t_list* tabla_segmentos, uint32_t id_segmento);
 
 t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid);
 void inicializar_registros(t_contexto_ejecucion* unContexto);
 void* serializar_contexto(t_contexto_ejecucion* unContexto, int* size);
 void enviar_contexto(t_contexto_ejecucion* unContexto, int sock);
 void eliminar_contexto(t_contexto_ejecucion* unContexto);
+void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int index_contexto);
 
 t_list* cargar_instrucciones(const char* path);
 void destruir_proceso(void* elem);

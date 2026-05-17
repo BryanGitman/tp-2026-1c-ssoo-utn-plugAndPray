@@ -71,7 +71,7 @@ void manejar_desconexion_stick(int socket) {
         return;
     }
 
-    log_info(logger, "Se desconecta la Memory Stick de %d bytes", stick->size);
+    log_info(logger, "Se desconecta la Memory Stick de %d bytes AYUDAAAAA", stick->size);
     list_remove_element(listaSticks, stick);
 
     pthread_mutex_unlock(&mutexListaSticks);
@@ -150,6 +150,18 @@ t_proceso* buscar_proceso_por_pid(uint32_t pid) {
         }
     }
     pthread_mutex_unlock(&mutexListaPathsXPID);
+    return resultado;
+}
+
+t_segmento *buscar_segmento_por_id(t_list* tabla_segmentos, uint32_t id_segmento) {
+    t_segmento* resultado = NULL;
+    for (int i = 0; i < list_size(tabla_segmentos); ++i) {
+        t_segmento* seg = list_get(tabla_segmentos, i);
+        if (seg->id_segmento == id_segmento) {
+            resultado = seg;
+            break;
+        }
+    }
     return resultado;
 }
 
@@ -237,6 +249,51 @@ void eliminar_contexto(t_contexto_ejecucion* unContexto) {
     free(unContexto->registros);
     list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
     free(unContexto);
+}
+
+void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int index_contexto) {
+    t_registros* registros = malloc(sizeof(t_registros));
+    memcpy(registros, list_get(campos, index_contexto), sizeof(t_registros));
+
+    int cant_segmentos = *(int*) list_get(campos, index_contexto + 1);
+
+    if ((3 + cant_segmentos) > list_size(campos)) {
+        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+        free(registros);
+        list_destroy_and_destroy_elements(campos, free);
+        break;
+    }
+
+    // Reconstruir tabla de segmentos
+    t_list* tabla_segmentos = list_create();
+    for (int i = 0; i < cant_segmentos; i++) {
+        t_segmento* seg = malloc(sizeof(t_segmento));
+        memcpy(seg, list_get(campos, index_contexto + 2 + i), sizeof(t_segmento));
+        list_add(tabla_segmentos, seg);
+    }
+
+    // Armar contexto nuevo
+    t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
+    contextoNuevo->pid             = pid;
+    contextoNuevo->registros       = registros;
+    contextoNuevo->tabla_segmentos = tabla_segmentos;
+
+    t_contexto_ejecucion* contextoViejo = buscar_contexto_por_pid(pid); // busca con su propio lock
+    if (contextoViejo) {
+        pthread_mutex_lock(&mutexListaContextos);   // ahora sí, lock para modificar
+        list_remove_element(listaContextos, contextoViejo);
+        list_add(listaContextos, contextoNuevo);
+        pthread_mutex_unlock(&mutexListaContextos);
+        eliminar_contexto(contextoViejo);           // free fuera del lock
+    } else {
+        log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
+    }
+
+    log_info(logger, "Contexto actualizado para PID=%d", pid);
+
+    //avisar a scheduler que el contexto fue actualizado
+    int op_avisar = OP_CONTEXTO_ACTUALIZADO;
+    send(sock, &op_avisar, sizeof(op_avisar), 0);
 }
 
 t_list* cargar_instrucciones(const char* path) {

@@ -71,6 +71,7 @@ enum op_code {
     OP_MEM_ALLOC_FAIL = 7009, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC fallo por falta de memoria
     OP_MEM_FREE_OK = 7010, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE se realizo con exito
     OP_MEM_FREE_FAIL = 7011, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE fallo porque el proceso no tenia ese bloque asignado o no existe
+    OP_TAMANIO_MEMORIA_ACTUALIZADO = 7012 // Memory -> Scheduler: le avisa a scheduler que el tamaño de la memoria se actualizo por la conexion de un nuevo Memory Stick
 };
 
 
