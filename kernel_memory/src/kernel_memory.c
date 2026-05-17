@@ -275,6 +275,16 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
+            case OP_BLOQUEAR_PROCESO: {
+                t_list* campos = recibir_paquete(sock);
+                int pid = *(int*) list_get(campos, 0);
+                log_info(logger, "PID: %d - Bloquear Proceso", pid);
+
+                // Implementar lógica de bloqueo aquí (mandar a swap)
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
             case OP_MEM_ALLOC: {
                 t_list* campos = recibir_paquete(sock);
                 uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
@@ -447,7 +457,7 @@ void* atender_cliente_stick(void* arg) {
         if (op <= 0) {
             log_info(logger, "Memory Stick desconectado (sock=%d)", sock);
             manejar_desconexion_stick(sock);
-            
+
             int op_ayuda = OP_ATENDER_CORRUPCION;
             send(socket_scheduler_avisos, &op_ayuda, sizeof(op_ayuda), 0);
 
