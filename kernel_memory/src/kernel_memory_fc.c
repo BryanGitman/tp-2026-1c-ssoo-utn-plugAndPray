@@ -157,7 +157,7 @@ t_segmento *buscar_segmento_por_id(t_list* tabla_segmentos, uint32_t id_segmento
     t_segmento* resultado = NULL;
     for (int i = 0; i < list_size(tabla_segmentos); ++i) {
         t_segmento* seg = list_get(tabla_segmentos, i);
-        if (seg->id_segmento == id_segmento) {
+        if (seg->id == id_segmento) {
             resultado = seg;
             break;
         }
@@ -259,9 +259,8 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
 
     if ((3 + cant_segmentos) > list_size(campos)) {
         log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
-        free(registros);
-        list_destroy_and_destroy_elements(campos, free);
-        break;
+        return EXIT_FAILURE;
+        
     }
 
     // Reconstruir tabla de segmentos
