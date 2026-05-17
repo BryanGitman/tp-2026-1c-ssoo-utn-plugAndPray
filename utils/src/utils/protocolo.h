@@ -52,6 +52,9 @@ enum op_code {
     OP_SOLICITAR_ESCRITURA_STDIN = 5008, // scheduler -> memory le solicitamos los datos a memory para stdin
     OP_SOLICITAR_DATOS_STDOUT = 5009, // scheduler -> memory solicitamos datos stdout
     OP_DEVOLVER_CONTEXTO = 5010, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
+    OP_BLOQUEAR_PROCESO = 5011, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
+    OP_MEM_ALLOC = 5012, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
+    OP_MEM_FREE = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
