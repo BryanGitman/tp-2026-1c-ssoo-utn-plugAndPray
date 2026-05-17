@@ -104,7 +104,7 @@ void sigint(int signum) {
 // Notificar al Scheduler por el canal de AVISOS (proactivo desde Memory)
 // Usar este socket para todo lo que Memory inicia: corrupciones, BSOD, etc.
 // -----------------------------------------------------------------------
-void notificar_corrupcion(uint32_t pid) {
+void notificar_corrupcion(/*uint32_t pid*/) {
     if (socket_scheduler_avisos < 0) {
         log_error(logger, "No hay socket de avisos del Scheduler activo");
         return;
@@ -458,8 +458,7 @@ void* atender_cliente_stick(void* arg) {
             log_info(logger, "Memory Stick desconectado (sock=%d)", sock);
             manejar_desconexion_stick(sock);
 
-            int op_ayuda = OP_ATENDER_CORRUPCION;
-            send(socket_scheduler_avisos, &op_ayuda, sizeof(op_ayuda), 0);
+            notificar_corrupcion(0);
 
             shutdown(sock, SHUT_RDWR);
             close(sock);
