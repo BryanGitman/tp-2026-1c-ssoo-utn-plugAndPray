@@ -259,8 +259,8 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
 
     if ((3 + cant_segmentos) > list_size(campos)) {
         log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
-        return EXIT_FAILURE;
-        
+        free(registros);
+        return;
     }
 
     // Reconstruir tabla de segmentos
