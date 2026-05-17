@@ -78,6 +78,7 @@ void *planificador_corto_plazo(void* config) {
             break;
         }
         case ALGORITMO_CMN: {
+            //planificar_por_cmn();
             break;
         }
         default:
@@ -126,6 +127,7 @@ void* hilo_timer(void* arg) {
         uint32_t motivo = OP_INT_QUANTUM;
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_INTERRUPTION;
+        log_info(logger, "## (%u) - Desalojado por fin de quantum", args->pcb->id);
         agregar_a_paquete(p, &motivo,        sizeof(uint32_t));
         agregar_a_paquete(p, &args->pcb->id, sizeof(uint32_t));
         enviar_paquete(p, args->socket_cpu);
@@ -159,6 +161,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
 }
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu* cpu) {
+    sem_post(&pcb->sem_cancelado); // cancela timer RR previo si había uno
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
@@ -179,7 +182,7 @@ void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb) {
 
 void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
     t_cola_mutex* cola_origen = obtener_cola_por_estado(proceso->estadoActual);
-    
+
     //esto es para el caso en donde el pcb no se encuentre al comienzo de la cola
     //mas que nada cuando tengamos que pasarlo de block a ready y puede que no este al comienzo
     //pero como esta ahora podria generar una condicion de carrera si dos hilos tratan de acceder a la cola... 
@@ -195,6 +198,22 @@ void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
 
     proceso->estadoActual = cola_destino->tipo_estado;
     push_cola_mutex(cola_destino, proceso);
+
+    // nos ahorramos la repeticion de logica de hacerlo en cada lugar donde se cambia el estado si entra a la lista de proc bloqueados.
+    // tratando de hacer el tarara de leo para no ser un tiriri (claramente no nos salio)
+    if (cola_destino->tipo_estado == ESTADO_BLOCK) {
+        notificar_bloqueo_a_memory(proceso->id);
+    }
+}
+
+void notificar_bloqueo_a_memory(uint32_t pid) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_BLOQUEAR_PROCESO;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_paquete(p, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+    eliminar_paquete(p);
 }
 
 t_cola_mutex* inicializar_cola_mutex() {

@@ -90,5 +90,6 @@ void planificar_por_rr();
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms);
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory);
 void replanificar(int pid);
+const char* syscall_a_string(tipo_instruccion tipo);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_

@@ -24,6 +24,7 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     pcb->prioridadOriginal = prioridad;
     pcb->prioridadActual   = prioridad;
     pcb->estadoActual      = ESTADO_NEW;
+    sem_init(&pcb->sem_cancelado, 0, 0); // siempre inicializado
 
     pthread_mutex_lock(&mutex_pendientes_memory);
     list_add(procesos_pendientes_memory, pcb);
@@ -392,3 +393,31 @@ t_ioSTDIN* buscar_stdin_info_por_pid(int pid) {
     }
     return NULL;
 }
+
+void manejar_mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, int socket_memory) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_MEM_ALLOC;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    agregar_a_paquete(p, &id_segmento, sizeof(uint32_t));
+    agregar_a_paquete(p, &tamanio, sizeof(uint32_t));
+
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_paquete(p, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
+    eliminar_paquete(p);
+}
+
+void manejar_mem_free(uint32_t pid, uint32_t dir_logica, int socket_memory) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_MEM_FREE;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    agregar_a_paquete(p, &dir_logica, sizeof(uint32_t));
+
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_paquete(p, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
+    eliminar_paquete(p);
+}
+

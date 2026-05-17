@@ -204,6 +204,26 @@ void *atender_servidor_avisos(void *arg) {
                 cerrar_servidor();
                 break;
             }
+            case OP_TAMANIO_MEMORIA_ACTUALIZADO: {
+                log_info(logger, "Tamaño de memoria actualizado");
+                break;
+            }
+            case OP_MEM_ALLOC_OK: {
+                log_info(logger, "Memoria asignada correctamente");
+                break;
+            }
+            case OP_MEM_ALLOC_FAIL: {
+                log_error(logger, "Fallo al asignar memoria");
+                break;
+            }
+            case OP_MEM_FREE_OK: {
+                log_info(logger, "Memoria liberada correctamente");
+                break;
+            }
+            case OP_MEM_FREE_FAIL: {
+                log_error(logger, "Fallo al liberar memoria");
+                break;
+            }
             default:
                 log_warning(logger, "Operación desconocida (%d) en sock avisos=%d", op, sock);
                 break;
@@ -237,7 +257,12 @@ void* atender_cliente_cpu(void* arg) {
                 uint32_t pid = *(uint32_t*) list_get(campos, 0);
                 tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
 
-                log_info(logger, "## (%u) - Solicitó syscall: %d", pid, tipo_syscall);
+                log_info(logger, "## (%u) - Solicitó syscall: %s", pid, syscall_a_string(tipo_syscall));
+
+                t_pcb* pcb = buscar_pcb_por_pid(pid);
+                if (pcb) {
+                    sem_post(&pcb->sem_cancelado);
+                }
 
                 //indice donde empieza el contexto segun el tipo de syscall que sea
                 int indice_contexto;
@@ -294,8 +319,6 @@ void* atender_cliente_cpu(void* arg) {
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
                 }
 
-                t_pcb* pcb = buscar_pcb_por_pid(pid);
-
                 switch (tipo_syscall) {
                     case INSTR_INIT_PROC: {
                         char*    path      = (char*)    list_get(campos, 2);
@@ -338,6 +361,21 @@ void* atender_cliente_cpu(void* arg) {
                         char* nombre_mutex = (char*) list_get(campos, 2);
                         desbloquear_mutex(nombre_mutex);
                         replanificar(pid);
+                        break;
+                    }
+                    case INSTR_MEM_ALLOC: {
+                        const char* str_id_segmento = (char*) list_get(campos, 2);
+                        const char* str_tamanio = (char*) list_get(campos, 3);
+                        uint32_t id_segmento = (uint32_t) atoi(str_id_segmento);
+                        uint32_t tamanio     = (uint32_t) atoi(str_tamanio);
+
+                        manejar_mem_alloc(pid, id_segmento, tamanio, socket_memory_peticiones);
+                        break;
+                    }
+                    case INSTR_MEM_FREE: {
+                        const char* str_dir_logica = (char*) list_get(campos, 2);
+                        uint32_t dir_logica = (uint32_t) atoi(str_dir_logica);
+                        manejar_mem_free(pid, dir_logica, socket_memory_peticiones);
                         break;
                     }
                     default:
@@ -518,6 +556,21 @@ void *atender_cliente(void *arg)
     return NULL;
 }
 
+const char* syscall_a_string(tipo_instruccion tipo) {
+    switch (tipo) {
+        case INSTR_EXIT:         return "EXIT";
+        case INSTR_MUTEX_CREATE: return "MUTEX_CREATE";
+        case INSTR_MUTEX_LOCK:   return "MUTEX_LOCK";
+        case INSTR_MUTEX_UNLOCK: return "MUTEX_UNLOCK";
+        case INSTR_MEM_FREE:     return "MEM_FREE";
+        case INSTR_SLEEP:        return "SLEEP";
+        case INSTR_STDIN:        return "STDIN";
+        case INSTR_STDOUT:       return "STDOUT";
+        case INSTR_INIT_PROC:    return "INIT_PROC";
+        case INSTR_MEM_ALLOC:    return "MEM_ALLOC";
+        default:                 return "DESCONOCIDA";
+    }
+}
 
 // -----------------------------------------------------------------------
 // main

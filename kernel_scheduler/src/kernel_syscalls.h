@@ -37,5 +37,6 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid);
 void desbloquear_mutex(char* nombre_mutex);
 t_mutex* buscar_mutex_por_id(char* nombre_mutex);
 void inicializar_syscalls(); 
-
+void manejar_mem_free(uint32_t pid, uint32_t dir_logica, int socket_memory);
+void manejar_mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, int socket_memory);
 #endif //KERNEL_SCHEDULER_SYSCALLS_H_
