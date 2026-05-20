@@ -120,18 +120,23 @@ void planificar_por_rr(int quantum_ms) {
 
 void* hilo_timer(void* arg) {
     t_timer_args* args = (t_timer_args*) arg;
+    uint32_t pid = args->pcb->id;
 
     usleep(args->quantum_ms * 1000);
 
     if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
-        uint32_t motivo = OP_INT_QUANTUM;
-        t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_INTERRUPTION;
-        log_info(logger, "## (%u) - Desalojado por fin de quantum", args->pcb->id);
-        agregar_a_paquete(p, &motivo,        sizeof(uint32_t));
-        agregar_a_paquete(p, &args->pcb->id, sizeof(uint32_t));
-        enviar_paquete(p, args->socket_cpu);
-        eliminar_paquete(p);
+        // solo interrumpir si el proceso sigue activo (no en EXIT)
+        t_pcb* pcb = buscar_pcb_por_pid(pid);
+        if (pcb != NULL && pcb->estadoActual != ESTADO_EXIT) {
+            uint32_t motivo = OP_INT_QUANTUM;
+            t_paquete* p = crear_paquete();
+            p->codigo_operacion = OP_INTERRUPTION;
+            log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
+            agregar_a_paquete(p, &motivo,  sizeof(uint32_t));
+            agregar_a_paquete(p, &pid,     sizeof(uint32_t));
+            enviar_paquete(p, args->socket_cpu);
+            eliminar_paquete(p);
+        }
     }
 
     free(args);
@@ -142,7 +147,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
-    sem_init(&pcb->sem_cancelado, 0, 0);
+    while (sem_trywait(&pcb->sem_cancelado) == 0);
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
     args->pcb        = pcb;
@@ -211,7 +216,7 @@ void notificar_bloqueo_a_memory(uint32_t pid) {
     p->codigo_operacion = OP_BLOQUEAR_PROCESO;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
     pthread_mutex_lock(&mutex_socket_memory);
-    enviar_paquete(p, socket_memory_avisos);
+    enviar_paquete(p, socket_memory_peticiones);
     pthread_mutex_unlock(&mutex_socket_memory);
     eliminar_paquete(p);
 }
