@@ -119,6 +119,7 @@ void *atender_scheduler(void *arg)
             case OP_INTERRUPTION:{ 
                 t_list* valores = recibir_paquete(socket_scheduler);
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0); // recibo motivo de interrupcion
+                uint32_t pid = *(uint32_t*) list_get(valores, 1); 
                 list_destroy_and_destroy_elements(valores, free);
 
                 motivo_interrupcion = motivo; // OP_INT_BSOD o otro

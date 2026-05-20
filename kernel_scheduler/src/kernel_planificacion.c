@@ -316,7 +316,9 @@ void manejar_bsod(int socket) {
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_INTERRUPTION;
         uint32_t motivo = OP_INT_BSOD;
+        uint32_t pid = 68; //provisorio
         agregar_a_paquete(p, &motivo, sizeof(uint32_t));
+        agregar_a_paquete(p, &pid,     sizeof(uint32_t));
         enviar_paquete(p, cpu->socket);
         eliminar_paquete(p);
     }
