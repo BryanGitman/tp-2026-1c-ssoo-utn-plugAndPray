@@ -312,6 +312,18 @@ void* atender_cliente_cpu(void* arg) {
                 //mandamos contexto a Memory, ya que enviar_contexto_a_memory destruye campos_contexto
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
 
+                switch (tipo_syscall) {
+                    case INSTR_STDIN:
+                    case INSTR_STDOUT:
+                    case INSTR_SLEEP: {
+                        t_pcb* pcb = buscar_pcb_por_pid(pid);
+                        if (pcb) cambiar_estado(pcb, cola_block);
+                        break;
+                    }
+                    default:
+                        break;
+                }
+
                 //liberamos la cpu luego de recibir una syscall asi puede ser ejecutando otro proceso de haberlo
                 t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
                 if (cpu_liberada) {

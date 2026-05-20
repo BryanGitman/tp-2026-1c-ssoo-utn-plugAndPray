@@ -238,12 +238,8 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
         return;
     }
 
-    //bloqueamos el proceso. atender_servidor va a recibir
+    //atender_servidor va a recibir
     // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
-    t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        cambiar_estado(pcb, cola_block);
-    }
 
     // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
     t_paquete* paquete_solicitud = crear_paquete();
@@ -286,11 +282,6 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
         return;
     }
 
-    //bloqueamos el proceso
-    t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        cambiar_estado(pcb, cola_block);
-    }
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_TIPO_SLEEP;
@@ -308,12 +299,6 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     if (io == NULL) {
         log_error(logger, "No hay IO de tipo STDIN conectada");
         return;
-    }
-
-    //bloqueamos el proceso
-    t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        cambiar_estado(pcb, cola_block);
     }
 
     t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));

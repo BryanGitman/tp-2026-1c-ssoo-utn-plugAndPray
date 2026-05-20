@@ -122,7 +122,7 @@ void* hilo_timer(void* arg) {
     t_timer_args* args = (t_timer_args*) arg;
     uint32_t pid = args->pcb->id;
 
-    usleep(args->quantum_ms * 1000);
+    usleep(args->quantum_ms);
 
     if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
         // solo interrumpir si el proceso sigue activo (no en EXIT)
