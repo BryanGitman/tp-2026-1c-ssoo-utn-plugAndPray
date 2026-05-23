@@ -98,7 +98,7 @@ void *atender_scheduler_peticiones(void *arg) {
     while (1) {
         int cod_op = recibir_operacion(sock);
         if (cod_op <= 0) {
-            log_error(logger, "Conexión cerrada por Kernel Scheduler (despacho)");
+            log_error(logger, "Conexión cerrada por Kernel Scheduler (peticiones), sock=%d",sock);
             correr = 0;
             exit(EXIT_FAILURE);
         }
@@ -112,7 +112,7 @@ void *atender_scheduler_peticiones(void *arg) {
                 break;
             }
             default:
-                log_warning(logger, "Op desconocida en despacho: %d", cod_op);
+                log_warning(logger, "Op desconocida en peticiones: %d, sock=%d", cod_op,sock);
                 break;
         }
     }
@@ -124,7 +124,7 @@ void *atender_scheduler_interrupciones(void *arg) {
     while (1) {
         int cod_op = recibir_operacion(sock);
         if (cod_op <= 0) {
-            log_error(logger, "Conexión cerrada por Kernel Scheduler (interrupciones)");
+            log_error(logger, "Conexión cerrada por Kernel Scheduler (interrupciones), sock=%d",sock);
             correr = 0;
             exit(EXIT_FAILURE);
         }
@@ -139,7 +139,7 @@ void *atender_scheduler_interrupciones(void *arg) {
                 break;
             }
             default:
-                log_warning(logger, "Op desconocida en interrupciones: %d", cod_op);
+                log_warning(logger, "Op desconocida en interrupciones: %d, sock=%d", cod_op,sock);
                 break;
         }
     }
@@ -328,14 +328,16 @@ int main(int argc, char** argv) {
     pthread_t hilo_scheduler_peticiones, hilo_scheduler_interrupciones;
 
     socket_scheduler_peticiones = crear_conexion(ip_scheduler, puerto_scheduler);
-    // Handshake identificando que es el canal de despacho
+    // Handshake identificando que es el canal de peticiones
     int op_peticiones = OP_HELLO_CPU_PETICIONES;
     send(socket_scheduler_peticiones, &op_peticiones, sizeof(op_peticiones), 0);
+    log_info(logger, "Che me conecté con Kernel Scheduler (peticiones)");
 
     // Socket de INTERRUPCIONES (solo recibe OP_INTERRUPTION)
     socket_scheduler_interrupciones = crear_conexion(ip_scheduler, puerto_scheduler);
     int op_int = OP_HELLO_CPU_INTERRUPCIONES;
     send(socket_scheduler_interrupciones, &op_int, sizeof(op_int), 0);
+    log_info(logger, "Che me conecté con Kernel Scheduler (interrupciones)");
 
     pthread_create(&hilo_scheduler_peticiones, NULL, atender_scheduler_peticiones,
                 (void*)(intptr_t)socket_scheduler_peticiones);
@@ -349,7 +351,7 @@ int main(int argc, char** argv) {
         log_error(logger, "No pude conectar a Kernel Memory %s:%s", ip_memory, puerto_memory);
         return EXIT_FAILURE;
     }
-    log_info(logger, "Conectado a Kernel Memory");
+    log_info(logger, "Conectado a Kernel Memory, sock:%d",socket_memory);
 
     // Handshake Kernel Memory: tambien le envia su identificador
     enviar_handshake_id_cpu(socket_memory, id_cpu);
