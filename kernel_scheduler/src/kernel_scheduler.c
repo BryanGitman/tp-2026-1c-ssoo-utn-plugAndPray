@@ -401,17 +401,28 @@ void* atender_cliente_cpu(void* arg) {
             }
             case OP_INT_QUANTUM: {
                 t_list* campos = recibir_paquete(sock);
-                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                uint32_t pid = (uint32_t) list_get(campos, 0);
+
+                int sem_antes; sem_getvalue(&sem_cpusDisponibles, &sem_antes);
+                log_debug(logger, "[QUANTUM] PID=%u | sem_cpus ANTES=%d | cola_libres=%d",
+                        pid, sem_antes, queue_size(cola_cpus_libres));
 
                 t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
+                    sem_post(&sem_cpusDisponibles);
+
+                    int sem_despues; sem_getvalue(&sem_cpusDisponibles, &sem_despues);
+                    log_debug(logger, "[QUANTUM] CPU liberada OK | sem_cpus DESPUÉS=%d | cola_libres=%d",
+                            sem_despues, queue_size(cola_cpus_libres));
+                } else {
+                    log_warning(logger, "[QUANTUM] PID=%u | buscar_cpu_por_socket(%d) no encontró nada",
+                                pid, sock);
                 }
 
                 log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
-                
-                // solo replanificar si el proceso sigue vivo
+
                 t_pcb* pcb = buscar_pcb_por_pid(pid);
                 if (pcb != NULL && pcb->estadoActual != ESTADO_EXIT) {
                     replanificar(pid);
