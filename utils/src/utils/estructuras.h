@@ -17,20 +17,90 @@
 //Estructuras
 struct io {
     int socket;       
-    uint32_t tipo;       
+    uint32_t tipo; 
+    uint32_t id;       
 };
 typedef struct io t_io;
 
+struct ioSTDIN {
+    uint32_t pid;
+    uint32_t tamanio;
+    uint32_t direccion_logica;
+};
+typedef struct ioSTDIN t_ioSTDIN;
 struct cpu {
     int socket;       
-    uint32_t id;       
+    uint32_t id;  
+    bool estaOcupada;
 };
 typedef struct cpu t_cpu;
 
 struct stick {
-    int socket;       
+    int socket;
+    char* puerto;
     uint32_t size;       
 };
 typedef struct stick t_stick;
+
+struct registros {
+    uint32_t PC;
+    uint8_t AX;
+    uint8_t BX;
+    uint8_t CX;
+    uint8_t DX;
+    uint32_t EAX;
+    uint32_t EBX;
+    uint32_t ECX;
+    uint32_t EDX;
+    uint32_t SI;
+    uint32_t DI;
+};
+typedef struct registros t_registros;
+
+struct segmento {
+    uint32_t id;
+    uint32_t base;
+    uint32_t limite;
+};
+typedef struct segmento t_segmento;
+
+struct contexto_ejecucion {
+    uint32_t pid;
+    t_registros* registros;
+    t_list* tabla_segmentos;
+};
+typedef struct contexto_ejecucion t_contexto_ejecucion;
+
+typedef struct {
+    char* nombre;
+    int valor;
+    t_list* procesosBloqueados;
+    pthread_mutex_t mutex; 
+} t_mutex;
+
+typedef enum {
+    INSTR_NOOP,
+    INSTR_SET,
+    INSTR_MOV_IN,
+    INSTR_MOV_OUT,
+    INSTR_SUM,
+    INSTR_SUB,
+    INSTR_JNZ,
+    INSTR_COPY_MEM,
+    
+// Syscalls
+    INSTR_MUTEX_CREATE,
+    INSTR_MUTEX_LOCK,
+    INSTR_MUTEX_UNLOCK,
+    INSTR_MEM_ALLOC,
+    INSTR_MEM_FREE,
+    INSTR_SLEEP,
+    INSTR_STDOUT,
+    INSTR_STDIN,
+    INSTR_INIT_PROC,
+    INSTR_EXIT,
+    INSTR_DESCONOCIDA
+} tipo_instruccion;
+
 
 #endif

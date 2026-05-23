@@ -1,4 +1,4 @@
-#include <kernel_scheduler_planificacion.h>
+#include <kernel_scheduler_desconexion.h>
 #include <commons/collections/list.h>
 #include <commons/log.h>
 #include <pthread.h>
@@ -8,11 +8,8 @@
 #include <utils/protocolo.h>
 #include <utils/hello.h>
 
-t_list* colaReadyFIFO; // Cola FIFO de procesos
 t_list* listaCPUsConectados = NULL;  // Lista de cpus conectados
 
-// Mutex para proteger estructuras
-pthread_mutex_t mutexColaReady;
 //pthread_mutex_t mutexWorkersLibres;
 pthread_mutex_t mutexCPUsConectados;
 
