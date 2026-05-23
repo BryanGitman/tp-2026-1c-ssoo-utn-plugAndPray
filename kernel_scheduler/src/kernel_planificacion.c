@@ -151,13 +151,21 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
     args->pcb        = pcb;
+<<<<<<< Updated upstream
     args->socket_cpu = cpu->socket;
+=======
+    args->socket_interrupciones= cpu->socket_peticiones;
+>>>>>>> Stashed changes
     args->quantum_ms = quantum_ms;
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
+<<<<<<< Updated upstream
     enviar_paquete(p, cpu->socket);
+=======
+    enviar_paquete(p, args->socket_interrupciones);
+>>>>>>> Stashed changes
     eliminar_paquete(p);
 
     pthread_t tid;
