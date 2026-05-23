@@ -237,7 +237,7 @@ void *atender_servidor_avisos(void *arg) {
 // -----------------------------------------------------------------------
 // Atiende todos los mensajes de una CPU ya registrada
 // -----------------------------------------------------------------------
-void* atender_cliente_cpu(void* arg) {
+void* atender_cliente_cpu_peticiones(void* arg) {
     int sock = (intptr_t) arg;
 
     while (1) {
@@ -395,10 +395,33 @@ void* atender_cliente_cpu(void* arg) {
                         log_warning(logger, "Syscall desconocida (%d)", tipo_syscall);
                         break;
                 }
-
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
+            default: {
+                log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
+                break;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+void* atender_cliente_cpu_interrupciones(void* arg) {
+    int sock = (intptr_t) arg;
+
+    while (1) {
+        int op = recibir_operacion(sock);
+        if (op <= 0) {
+            log_info(logger, "CPU desconectada (sock=%d)", sock);
+            manejar_desconexion_cpu(sock);
+            shutdown(sock, SHUT_RDWR);
+            close(sock);
+            break;
+        }
+
+        switch (op) {
             case OP_INT_QUANTUM: {
                 t_list* campos = recibir_paquete(sock);
                 uint32_t pid = (uint32_t) list_get(campos, 0);
@@ -537,7 +560,7 @@ void *atender_cliente(void *arg)
             break;
         }
 
-        case OP_HELLO_CPU: {
+        case OP_HELLO_CPU_PETICIONES: {
             uint32_t op2 = recibir_operacion(sock);
             if (op2 != OP_CPU_ID) {
                 log_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
@@ -551,7 +574,8 @@ void *atender_cliente(void *arg)
             list_destroy_and_destroy_elements(valores, free);
 
             t_cpu *cpu = malloc(sizeof(t_cpu));
-            cpu->socket     = sock;
+            cpu->socket_peticiones = sock;
+            cpu->socket_interrupciones = -1; // Aún no se ha conectado
             cpu->id         = id_cpu;
             cpu->estaOcupada = false;
 
@@ -567,10 +591,23 @@ void *atender_cliente(void *arg)
             }
 
             log_info(logger, "## CPU %d Conectada", id_cpu);
-
             // FIX 4 (igual que IO): el hilo queda atendiendo mensajes de esta CPU.
             // NO se llama a esperar_cliente() aquí; eso lo hace main.
-            atender_cliente_cpu((void*)(intptr_t) sock);
+            atender_cliente_cpu_peticiones((void*)(intptr_t) sock);
+            break;
+        }
+
+        case OP_HELLO_CPU_INTERRUPCIONES: {
+            // recibir OP_CPU_ID para saber a qué CPU pertenece
+            t_list* valores = recibir_paquete(sock);
+            uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
+            list_destroy_and_destroy_elements(valores, free);
+
+            // buscar la t_cpu ya registrada y guardar este socket
+            t_cpu* cpu = buscar_cpu_por_id(id_cpu);
+            if (cpu) cpu->socket_interrupciones = sock;
+
+            atender_cliente_cpu_interrupciones((void*)(intptr_t) sock);
             break;
         }
 

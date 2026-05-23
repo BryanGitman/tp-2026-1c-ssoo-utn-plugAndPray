@@ -22,8 +22,10 @@ enum op_code {
     OP_HELLO_SCHEDULER_AVISOS      = 10,  // cliente avisa que es Kernel Scheduler
     OP_HELLO_SCHEDULER_PETICIONES = 11,  // cliente avisa que es Kernel Scheduler
     OP_HELLO_IO     = 12,  // cliente avisa que es IO
-    OP_HELLO_CPU    =13, //cliente avisa que es CPU
-    OP_BYE_IO = 14, // cliente avisa al kernel que IO termino
+    OP_HELLO_CPU_PETICIONES = 13, //cliente avisa que es CPU
+    OP_HELLO_CPU_INTERRUPCIONES = 14,
+    OP_HELLO_CPU = 15,
+    OP_BYE_IO = 16, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
     OP_CONECTATE_A_STICK,
@@ -73,6 +75,5 @@ enum op_code {
     OP_MEM_FREE_FAIL = 7011, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE fallo porque el proceso no tenia ese bloque asignado o no existe
     OP_TAMANIO_MEMORIA_ACTUALIZADO = 7012 // Memory -> Scheduler: le avisa a scheduler que el tamaño de la memoria se actualizo por la conexion de un nuevo Memory Stick
 };
-
 
 #endif

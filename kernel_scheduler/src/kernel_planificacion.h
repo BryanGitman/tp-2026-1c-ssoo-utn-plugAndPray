@@ -33,10 +33,9 @@ typedef enum {
 
 typedef struct {
     t_pcb* pcb;
-    int socket_cpu;
-    int    quantum_ms;
+    int socket_interrupciones;
+    int quantum_ms;
 } t_timer_args;
-
 typedef struct {
     t_queue* cola;
     pthread_mutex_t mutex;
@@ -92,5 +91,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms);
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory);
 void replanificar(int pid);
 const char* syscall_a_string(tipo_instruccion tipo);
+void* hilo_timer(void* arg);
+t_pcb* buscar_pcb_por_pid(int pid);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_

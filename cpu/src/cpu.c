@@ -86,56 +86,64 @@ void eliminar_contexto(t_contexto_ejecucion* unContexto) {
 
 
 // funciones atender servidores --------------------------------------------------
-void *atender_scheduler(void *arg)
-{
-    int socket_scheduler = (intptr_t) arg;
- 
-    // espera recibir un PID del scheduler
-    while(1){
-        int cod_op=recibir_operacion(socket_scheduler); 
+
+// Agregar global para el socket de interrupciones
+static int socket_scheduler_peticiones;
+static int socket_scheduler_interrupciones;
+
+// Separar en dos hilos/funciones:
+
+void *atender_scheduler_peticiones(void *arg) {
+    int sock = (intptr_t) arg;
+    while (1) {
+        int cod_op = recibir_operacion(sock);
         if (cod_op <= 0) {
-            log_error(logger, "Conexión cerrada por Kernel Scheduler");
-            liberar_conexion(socket_scheduler);
+            log_error(logger, "Conexión cerrada por Kernel Scheduler (despacho)");
             correr = 0;
             exit(EXIT_FAILURE);
-            break;
         }
-    //cases para operaciones 
         switch (cod_op) {
             case OP_ENVIAR_PID: {
-                uint32_t pid = recibir_pid(socket_scheduler);
-                
+                uint32_t pid = recibir_pid(sock);
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
-                if(contexto == NULL) 
-                    break;
-                    
-                ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler);
-
+                if (contexto == NULL) break;
+                ciclo_instruccion(pid, contexto, socket_memory, sock);
                 eliminar_contexto(contexto);
-                break;  
-
-
-            }
-            case OP_INTERRUPTION:{ 
-                t_list* valores = recibir_paquete(socket_scheduler);
-                uint32_t motivo = *(uint32_t*) list_get(valores, 0); // recibo motivo de interrupcion
-                uint32_t pid = *(uint32_t*) list_get(valores, 1); 
-                list_destroy_and_destroy_elements(valores, free);
-
-                motivo_interrupcion = motivo; // OP_INT_BSOD o otro
-
-                log_info(logger, "##Interrupción recibida desde Kernel Scheduler - Motivo: %u", motivo_interrupcion);
                 break;
             }
-            
             default:
-                log_warning(logger, "Operación desconocida: %d, en atender Kernel Scheduler", cod_op);
+                log_warning(logger, "Op desconocida en despacho: %d", cod_op);
                 break;
         }
     }
- 
-    liberar_conexion(socket_scheduler);
-    return EXIT_SUCCESS;
+    return NULL;
+}
+
+void *atender_scheduler_interrupciones(void *arg) {
+    int sock = (intptr_t) arg;
+    while (1) {
+        int cod_op = recibir_operacion(sock);
+        if (cod_op <= 0) {
+            log_error(logger, "Conexión cerrada por Kernel Scheduler (interrupciones)");
+            correr = 0;
+            exit(EXIT_FAILURE);
+        }
+        switch (cod_op) {
+            case OP_INTERRUPTION: {
+                t_list* valores = recibir_paquete(sock);
+                uint32_t motivo = *(uint32_t*) list_get(valores, 0);
+                uint32_t pid    = *(uint32_t*) list_get(valores, 1);
+                list_destroy_and_destroy_elements(valores, free);
+                motivo_interrupcion = motivo;
+                log_info(logger, "##Interrupción recibida - Motivo: %u", motivo);
+                break;
+            }
+            default:
+                log_warning(logger, "Op desconocida en interrupciones: %d", cod_op);
+                break;
+        }
+    }
+    return NULL;
 }
 
 void *atender_memorystick(void *arg)
@@ -314,24 +322,25 @@ int main(int argc, char** argv) {
     sem_init(&sem_contexto_listo, 0, 0);
     sem_init(&sem_instruccion_lista, 0, 0);
 
-    pthread_t hilo_scheduler, hilo_memory;
+    pthread_t hilo_memory;
 
     // Conexion con Kernel Scheduler --------------------------------
-    int socket_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
+    pthread_t hilo_scheduler_peticiones, hilo_scheduler_interrupciones;
 
-    if(socket_scheduler < 0){
-        log_error(logger, "No pude conectar a Kernel Scheduler %s:%s", ip_scheduler, puerto_scheduler);
-        return EXIT_FAILURE;
-    }
-    log_info(logger, "Conectado a Kernel Scheduler");
+    socket_scheduler_peticiones = crear_conexion(ip_scheduler, puerto_scheduler);
+    // Handshake identificando que es el canal de despacho
+    int op_peticiones = OP_HELLO_CPU_PETICIONES;
+    send(socket_scheduler_peticiones, &op_peticiones, sizeof(op_peticiones), 0);
 
-    // Handshake Kernel Schedule: identificarse como cpu y enviar identificador
-    enviar_handshake_id_cpu(socket_scheduler, id_cpu);
-    log_info(logger, "Handshake con Kernel Scheduler enviado (CPU_ID= %u)", id_cpu);
+    // Socket de INTERRUPCIONES (solo recibe OP_INTERRUPTION)
+    socket_scheduler_interrupciones = crear_conexion(ip_scheduler, puerto_scheduler);
+    int op_int = OP_HELLO_CPU_INTERRUPCIONES;
+    send(socket_scheduler_interrupciones, &op_int, sizeof(op_int), 0);
 
-    pthread_create(&hilo_scheduler, NULL, atender_scheduler, (void*)(intptr_t)socket_scheduler);
-    pthread_detach(hilo_scheduler);
-
+    pthread_create(&hilo_scheduler_peticiones, NULL, atender_scheduler_peticiones,
+                (void*)(intptr_t)socket_scheduler_peticiones);
+    pthread_create(&hilo_scheduler_interrupciones, NULL, atender_scheduler_interrupciones,
+                (void*)(intptr_t)socket_scheduler_interrupciones);
 
     // Conexion con Kernel Memory ------------------------------------
     socket_memory = crear_conexion(ip_memory, puerto_memory);

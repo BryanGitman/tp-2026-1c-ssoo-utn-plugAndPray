@@ -29,8 +29,9 @@ struct ioSTDIN {
 };
 typedef struct ioSTDIN t_ioSTDIN;
 struct cpu {
-    int socket;       
-    uint32_t id;  
+    int socket_peticiones;       // recibe PIDs, devuelve contexto
+    int socket_interrupciones; // solo recibe OP_INTERRUPTION del scheduler
+    uint32_t id;
     bool estaOcupada;
 };
 typedef struct cpu t_cpu;

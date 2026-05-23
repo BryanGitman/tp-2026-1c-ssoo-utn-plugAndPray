@@ -134,7 +134,7 @@ void* hilo_timer(void* arg) {
             log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
             agregar_a_paquete(p, &motivo,  sizeof(uint32_t));
             agregar_a_paquete(p, &pid,     sizeof(uint32_t));
-            enviar_paquete(p, args->socket_cpu);
+            enviar_paquete(p, args->socket_interrupciones);            
             eliminar_paquete(p);
         }
     }
@@ -151,13 +151,13 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
     args->pcb        = pcb;
-    args->socket_cpu = cpu->socket;
+    args->socket_interrupciones = socket_interrupciones;
     args->quantum_ms = quantum_ms;
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket);
+    enviar_paquete(p, args->socket_interrupciones);
     eliminar_paquete(p);
 
     pthread_t tid;
@@ -319,7 +319,7 @@ void manejar_bsod(int socket) {
         uint32_t pid = 68; //provisorio
         agregar_a_paquete(p, &motivo, sizeof(uint32_t));
         agregar_a_paquete(p, &pid,     sizeof(uint32_t));
-        enviar_paquete(p, cpu->socket);
+        enviar_paquete(p, cpu->socket_interrupciones);
         eliminar_paquete(p);
     }
     pthread_mutex_unlock(&mutexCPUsConectados);
