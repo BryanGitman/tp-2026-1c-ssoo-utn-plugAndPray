@@ -96,7 +96,7 @@ void planificar_por_fifo() {
         if (bsod_activo) return;
 
         t_pcb* proceso = pop_cola_mutex(cola_ready);
-        t_cpu* cpu     = pop_cola_mutex(cola_cpus_libres);
+        t_cpu_scheduler* cpu     = pop_cola_mutex(cola_cpus_libres);
 
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu(proceso, cpu);
@@ -111,7 +111,7 @@ void planificar_por_rr(int quantum_ms) {
         if (bsod_activo) return;
 
         t_pcb* proceso = pop_cola_mutex(cola_ready);
-        t_cpu* cpu     = pop_cola_mutex(cola_cpus_libres);
+        t_cpu_scheduler* cpu     = pop_cola_mutex(cola_cpus_libres);
 
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu_rr(proceso, cpu, quantum_ms);
@@ -143,7 +143,7 @@ void* hilo_timer(void* arg) {
     return NULL;
 }
 
-void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
+void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
@@ -165,7 +165,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu* cpu, int quantum_ms) {
     pthread_detach(tid);
 }
 
-void enviar_a_cpu(t_pcb* pcb, t_cpu* cpu) {
+void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
     sem_post(&pcb->sem_cancelado); // cancela timer RR previo si había uno
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
@@ -312,7 +312,7 @@ void manejar_bsod(int socket) {
     sem_init(&sem_cpus_terminadas, 0, 0);
 
     for (int i = 0; i < cantidad; i++) {
-        t_cpu* cpu = list_get(listaCPUsConectados, i);
+        t_cpu_scheduler* cpu = list_get(listaCPUsConectados, i);
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_INTERRUPTION;
         uint32_t motivo = OP_INT_BSOD;

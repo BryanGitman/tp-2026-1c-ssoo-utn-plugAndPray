@@ -29,12 +29,19 @@ struct ioSTDIN {
 };
 typedef struct ioSTDIN t_ioSTDIN;
 struct cpu {
+    int socket; // pensar ma;ana pq yo ya no puedo pensar :'v
+    uint32_t id;
+    bool estaOcupada;
+};
+typedef struct cpu t_cpu;
+
+struct cpu {
     int socket_peticiones;       // recibe PIDs, devuelve contexto
     int socket_interrupciones; // solo recibe OP_INTERRUPTION del scheduler
     uint32_t id;
     bool estaOcupada;
 };
-typedef struct cpu t_cpu;
+typedef struct cpu t_cpu_scheduler;
 
 struct stick {
     int socket;

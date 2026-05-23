@@ -19,6 +19,7 @@ int fd_servidor = -1;
 int socket_memory_peticiones = 0;
 int socket_memory_avisos     = 0;
 
+
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
 }
@@ -325,7 +326,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
 
                 //liberamos la cpu luego de recibir una syscall asi puede ser ejecutando otro proceso de haberlo
-                t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
+                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
@@ -430,7 +431,7 @@ void* atender_cliente_cpu_interrupciones(void* arg) {
                 log_debug(logger, "[QUANTUM] PID=%u | sem_cpus ANTES=%d | cola_libres=%d",
                         pid, sem_antes, queue_size(cola_cpus_libres));
 
-                t_cpu* cpu_liberada = buscar_cpu_por_socket(sock);
+                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
@@ -573,7 +574,7 @@ void *atender_cliente(void *arg)
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);
 
-            t_cpu *cpu = malloc(sizeof(t_cpu));
+            t_cpu_scheduler *cpu = malloc(sizeof(t_cpu_scheduler));
             cpu->socket_peticiones = sock;
             cpu->socket_interrupciones = -1; // Aún no se ha conectado
             cpu->id         = id_cpu;
@@ -604,7 +605,7 @@ void *atender_cliente(void *arg)
             list_destroy_and_destroy_elements(valores, free);
 
             // buscar la t_cpu ya registrada y guardar este socket
-            t_cpu* cpu = buscar_cpu_por_id(id_cpu);
+            t_cpu_scheduler* cpu = buscar_cpu_por_id(id_cpu);
             if (cpu) cpu->socket_interrupciones = sock;
 
             atender_cliente_cpu_interrupciones((void*)(intptr_t) sock);

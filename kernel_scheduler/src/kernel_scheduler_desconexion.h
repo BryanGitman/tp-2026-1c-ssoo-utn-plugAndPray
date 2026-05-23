@@ -9,7 +9,7 @@ extern t_list *listaIOs;
 extern pthread_mutex_t mutexListaIOs;
 
 t_io* buscar_io_por_socket(int socket);
-t_cpu* buscar_cpu_por_socket(int socket);
+t_cpu_scheduler* buscar_cpu_por_socket(int socket);
 
 void manejar_desconexion_io(int socket);
 void manejar_desconexion_cpu(int socket);
