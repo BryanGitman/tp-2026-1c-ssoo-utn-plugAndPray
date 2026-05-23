@@ -406,3 +406,16 @@ void manejar_mem_free(uint32_t pid, uint32_t dir_logica, int socket_memory) {
     eliminar_paquete(p);
 }
 
+t_cpu_scheduler* buscar_cpu_por_id(uint32_t id_cpu) {
+    pthread_mutex_lock(&mutexCPUsConectados);
+    t_cpu_scheduler* cpu_encontrada = NULL;
+    for (int i = 0; i < list_size(listaCPUsConectados); i++) {
+        t_cpu_scheduler* cpu = list_get(listaCPUsConectados, i);
+        if (cpu->id == id_cpu) {
+            cpu_encontrada = cpu;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+    return cpu_encontrada;
+}

@@ -32,7 +32,7 @@ t_cpu_scheduler* buscar_cpu_por_socket(int socket) {
     pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
     for (int i = 0; i < list_size(listaCPUsConectados); ++i) { //recorro todos los cpus conectados
         t_cpu_scheduler* c = list_get(listaCPUsConectados, i); 
-        if (c->socket == socket) { resultadoC = c; break; } //si el cpu tiene el socket que busco sigo
+        if (c->socket_peticiones == socket) { resultadoC = c; break; } //si el cpu tiene el socket que busco sigo
     }
     pthread_mutex_unlock(&mutexCPUsConectados);
     return resultadoC;

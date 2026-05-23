@@ -35,13 +35,13 @@ struct cpu {
 };
 typedef struct cpu t_cpu;
 
-struct cpu {
+struct cpu_scheduler {
     int socket_peticiones;       // recibe PIDs, devuelve contexto
     int socket_interrupciones; // solo recibe OP_INTERRUPTION del scheduler
     uint32_t id;
     bool estaOcupada;
 };
-typedef struct cpu t_cpu_scheduler;
+typedef struct cpu_scheduler t_cpu_scheduler;
 
 struct stick {
     int socket;

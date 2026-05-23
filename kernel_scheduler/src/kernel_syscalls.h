@@ -39,4 +39,5 @@ t_mutex* buscar_mutex_por_id(char* nombre_mutex);
 void inicializar_syscalls(); 
 void manejar_mem_free(uint32_t pid, uint32_t dir_logica, int socket_memory);
 void manejar_mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, int socket_memory);
+t_cpu_scheduler* buscar_cpu_por_id(uint32_t id_cpu);
 #endif //KERNEL_SCHEDULER_SYSCALLS_H_
