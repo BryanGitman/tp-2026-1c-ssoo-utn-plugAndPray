@@ -602,14 +602,13 @@ void *atender_cliente(void *arg)
 
         case OP_HELLO_CPU_INTERRUPCIONES: {
             //cpu va a mandar el hello, el id y mas el paquete
-            int op2 = recibir_operacion(sock); 
+            int op2 = recibir_operacion(sock);  // esto consume el OP_HELLO_CPU
             if (op2 != OP_CPU_ID) {
-                log_error(logger, "Error: socket interrupciones no envió OP_CPU_ID (sock=%d, op=%d)", sock, op2);
+                og_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
             }
-
             t_list* valores = recibir_paquete(sock);
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);

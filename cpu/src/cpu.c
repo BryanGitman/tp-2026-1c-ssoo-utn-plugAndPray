@@ -110,6 +110,8 @@ void *atender_scheduler_peticiones(void *arg) {
                 uint32_t pid = recibir_pid(sock);
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
                 if (contexto == NULL) break;
+                pid_ejecutando = pid;
+                motivo_interrupcion = 0;
                 ciclo_instruccion(pid, contexto, socket_memory, sock);
                 eliminar_contexto(contexto);
                 break;
@@ -147,10 +149,6 @@ void *atender_scheduler_interrupciones(void *arg) {
                 } else {
                     log_warning(logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_ejecutando);
                 }
-                break;
-                
-                motivo_interrupcion = motivo;
-                log_info(logger, "##Interrupción recibida - Motivo: %u", motivo);
                 break;
             }
             default:
