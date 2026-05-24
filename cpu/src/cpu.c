@@ -26,7 +26,6 @@ static char* puerto_memory;
 // ya no se usan ip y puerto fijos de memorystick, los manda Kernel Memory en tiempo de ejecución
 static uint32_t id_cpu;
 static int socket_memory;
-volatile uint32_t motivo_interrupcion = 0;
 
 static int correr = 1;
 

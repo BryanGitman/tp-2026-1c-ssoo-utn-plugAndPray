@@ -95,13 +95,15 @@ void manejar_desconexion_io(int socket)
 }
 
 void manejar_desconexion_cpu(int socket) {
-    t_cpu_scheduler* cpu = buscar_cpu_por_socket(socket);
+    t_cpu_scheduler* cpu = buscar_cpu_por_socket_peticiones(socket);
+    if (!cpu)
+        cpu = buscar_cpu_por_socket_interrupciones(socket);
     
     if (!cpu) {
         log_warning(logger, "CPU con socket %d no encontrado", socket);
         return;
     }
-
+    
     pthread_mutex_lock(&mutexCPUsConectados);
     
     /* Si estaba ejecutando una query PENSAR PARA PROCESOS

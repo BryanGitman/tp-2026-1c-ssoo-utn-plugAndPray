@@ -436,7 +436,7 @@ void* atender_cliente_cpu_interrupciones(void* arg) {
                     pid, sem_antes, queue_size(cola_cpus_libres));
 
                     //la cpu termino su quantum, asi que hay que liberar la cpu
-                    t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket(sock); 
+                    t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_interrupciones(sock); 
                     if(cpu_liberada){
                          cpu_liberada->estaOcupada = false;
                         push_cola_mutex(cola_cpus_libres, cpu_liberada);
