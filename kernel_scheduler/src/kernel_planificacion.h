@@ -34,6 +34,7 @@ typedef enum {
 typedef struct {
     t_pcb* pcb;
     int socket_interrupciones;
+    int socket_peticiones; 
     int quantum_ms;
 } t_timer_args;
 typedef struct {

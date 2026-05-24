@@ -38,6 +38,10 @@ t_contexto_ejecucion* contexto_compartido = NULL;
 sem_t sem_instruccion_lista;
 char* instruccion_compartida = NULL;
 
+volatile uint32_t motivo_interrupcion = 0;
+volatile uint32_t pid_ejecutando = 0;
+pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
+
 // Funcion para enviar handshake + id
 void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){ 
     int op_hello_cpu = OP_HELLO_CPU;
