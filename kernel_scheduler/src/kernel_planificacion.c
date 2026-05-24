@@ -48,10 +48,6 @@ void *planificador_largo_plazo(void* arg) {
         t_pcb* pcb = pop_cola_mutex(cola_new);
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
-
-        // Si hay una CPU disponible pero el planificador corto plazo ya consumió sem_cpusDisponibles
-        // antes de que este proceso llegara a ready, hay que reseñalizar porque
-        // tomara la cpu como tomada y no le enviara nada. Esto lo resolvemos desde el otro lado
     }
     return NULL;
 }
@@ -98,6 +94,14 @@ void planificar_por_fifo() {
         t_pcb* proceso = pop_cola_mutex(cola_ready);
         t_cpu_scheduler* cpu = pop_cola_mutex(cola_cpus_libres);
 
+        // FIX 4: chequear que pop no devolvió NULL por cola vacía o race condition
+        if (!proceso || !cpu) {
+            log_error(logger, "[FIFO] proceso o cpu NULL al desencolar");
+            if (proceso) push_cola_mutex(cola_ready, proceso);
+            if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
+            continue;
+        }
+
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu(proceso, cpu);
     }
@@ -113,6 +117,14 @@ void planificar_por_rr(int quantum_ms) {
         t_pcb* proceso = pop_cola_mutex(cola_ready);
         t_cpu_scheduler* cpu = pop_cola_mutex(cola_cpus_libres);
 
+        // FIX 4: mismo chequeo que en FIFO
+        if (!proceso || !cpu) {
+            log_error(logger, "[RR] proceso o cpu NULL al desencolar");
+            if (proceso) push_cola_mutex(cola_ready, proceso);
+            if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
+            continue;
+        }
+
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu_rr(proceso, cpu, quantum_ms);
     }
@@ -124,7 +136,7 @@ void* hilo_timer(void* arg) {
 
     usleep(args->quantum_ms * 1000);
 
-    log_info(logger, "[TIMER] PID=%u - socket_interrupciones=%d", 
+    log_info(logger, "[TIMER] PID=%u - socket_interrupciones=%d",
              args->pcb->id, args->socket_interrupciones);
 
     if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
@@ -137,7 +149,7 @@ void* hilo_timer(void* arg) {
             log_info(logger, "## (%u) - Debe ser desalojado por fin de quantum", pid);
             agregar_a_paquete(p, &motivo,  sizeof(uint32_t));
             agregar_a_paquete(p, &pid,     sizeof(uint32_t));
-            enviar_paquete(p, args->socket_interrupciones);            
+            enviar_paquete(p, args->socket_interrupciones);
             eliminar_paquete(p);
         }
     }
@@ -156,7 +168,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
     args->pcb = pcb;
-    args->socket_peticiones = cpu->socket_peticiones;
+    args->socket_peticiones     = cpu->socket_peticiones;
     args->socket_interrupciones = cpu->socket_interrupciones;
     args->quantum_ms = quantum_ms;
 
@@ -172,7 +184,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 }
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
-    sem_post(&pcb->sem_cancelado); // cancela timer RR previo si había uno
+    sem_post(&pcb->sem_cancelado);
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
@@ -205,10 +217,6 @@ void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb) {
 void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
     t_cola_mutex* cola_origen = obtener_cola_por_estado(proceso->estadoActual);
 
-    //esto es para el caso en donde el pcb no se encuentre al comienzo de la cola
-    //mas que nada cuando tengamos que pasarlo de block a ready y puede que no este al comienzo
-    //pero como esta ahora podria generar una condicion de carrera si dos hilos tratan de acceder a la cola... 
-    //asi que hay que ver de una mejor solucion, esta es provisoria xd
     if (cola_origen && cola_origen != cola_destino) {
         sacar_pcb_de_cola(cola_origen, proceso);
     }
@@ -221,8 +229,6 @@ void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
     proceso->estadoActual = cola_destino->tipo_estado;
     push_cola_mutex(cola_destino, proceso);
 
-    // nos ahorramos la repeticion de logica de hacerlo en cada lugar donde se cambia el estado si entra a la lista de proc bloqueados.
-    // tratando de hacer el tarara de leo para no ser un tiriri (claramente no nos salio)
     if (cola_destino->tipo_estado == ESTADO_BLOCK) {
         notificar_bloqueo_a_memory(proceso->id);
     }
@@ -288,14 +294,15 @@ void inicializar_colas() {
     cola_block->tipo_estado = ESTADO_BLOCK;
 
     cola_cpus_libres = inicializar_cola_mutex();
-    // cola_cpus_libres no tiene estado, no es una cola de procesos
 }
 
 void iniciarSemaforos() {
-    sem_init(&sem_hayReady, 0, 0);
+    sem_init(&sem_hayReady,       0, 0);
     sem_init(&sem_cpusDisponibles, 0, 0);
-    sem_init(&sem_hayNew, 0, 0);
-    sem_init(&sem_timer, 0, 0);
+    sem_init(&sem_hayNew,          0, 0);
+    sem_init(&sem_hayExit,         0, 0);  // FIX 5: inicializar sem_hayExit
+    sem_init(&sem_timer,           0, 0);
+    sem_init(&sem_cpus_terminadas, 0, 0);  // FIX 6: inicializar acá en lugar de dentro de manejar_bsod
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {
@@ -339,7 +346,7 @@ void manejar_bsod(int socket) {
 
     pthread_mutex_lock(&mutexCPUsConectados);
     int cantidad = list_size(listaCPUsConectados);
-    sem_init(&sem_cpus_terminadas, 0, 0);
+    // FIX 6: ya no se inicializa sem_cpus_terminadas acá porque se hizo en iniciarSemaforos
 
     for (int i = 0; i < cantidad; i++) {
         t_cpu_scheduler* cpu = list_get(listaCPUsConectados, i);
@@ -348,7 +355,7 @@ void manejar_bsod(int socket) {
         uint32_t motivo = OP_INT_BSOD;
         uint32_t pid = 68; //provisorio
         agregar_a_paquete(p, &motivo, sizeof(uint32_t));
-        agregar_a_paquete(p, &pid,     sizeof(uint32_t));
+        agregar_a_paquete(p, &pid,    sizeof(uint32_t));
         enviar_paquete(p, cpu->socket_interrupciones);
         eliminar_paquete(p);
     }
@@ -389,6 +396,8 @@ void finalizar_todos_los_procesos(int socket) {
 }
 
 void finalizar_proceso(t_pcb* pcb, int socket) {
+    // FIX 7: mover a EXIT y notificar a memory ANTES de hacer free(pcb)
+    // para evitar que otro hilo busque el pcb y acceda a memoria liberada
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_FINALIZAR_PROCESO;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
@@ -396,7 +405,16 @@ void finalizar_proceso(t_pcb* pcb, int socket) {
     eliminar_paquete(p);
 
     log_info(logger, "## (%d) finalizó su ejecución con motivo de BSOD", pcb->id);
-    cambiar_estado(pcb, cola_exit);
+
+    // Sacar de su cola actual sin meterlo en exit (ya que después hacemos free)
+    t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
+    if (cola_origen) {
+        sacar_pcb_de_cola(cola_origen, pcb);
+    }
+
+    // FIX 7: primero marcar como EXIT, luego free — así buscar_pcb_por_pid
+    // no lo encuentra más antes del free
+    pcb->estadoActual = ESTADO_EXIT;
     free(pcb);
 }
 
@@ -453,7 +471,7 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb) {
-        sem_post(&pcb->sem_cancelado); //cancelar timer anterior
+        sem_post(&pcb->sem_cancelado);
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
     }
