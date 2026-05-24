@@ -144,14 +144,7 @@ void *atender_cliente(void *arg)
     // ------------- HANDSHAKE INICIAL -------------
     switch (op) {
         case OP_HELLO_CPU: {
-            uint32_t op2 = recibir_operacion(sock);
-            if (op2 != OP_CPU_ID) {
-                log_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
-                shutdown(sock, SHUT_RDWR);
-                close(sock);
-                return NULL;
-            }
-
+            
             t_list* valores = recibir_paquete(sock);
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);

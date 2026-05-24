@@ -543,14 +543,6 @@ void *atender_cliente(void *arg)
 
         case OP_HELLO_CPU:{
 
-            uint32_t op2 = recibir_operacion(sock);
-            if (op2 != OP_CPU_ID) {
-                log_error(logger, "ERR0R: CPU no envió OP_CPU_ID (sock=%d)", sock);
-                shutdown(sock, SHUT_RDWR);
-                close(sock);
-                return NULL;
-            }
-
             t_list* valores = recibir_paquete(sock);
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);
@@ -596,7 +588,7 @@ void *atender_cliente(void *arg)
         
         case OP_HELLO_STICK:{
 
-            uint32_t op2 = recibir_operacion(sock);
+            int op2 = recibir_operacion(sock);
             if (op2 != OP_STICK_CONFIG) { 
                 log_error(logger, "ERR0R: Memory Stick no envió tamaño ni puerto (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
@@ -643,7 +635,7 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
-            uint32_t op2 = recibir_operacion(sock);
+            int op2 = recibir_operacion(sock);
             if (op2 != OP_SWAP_SIZES) { 
                 log_error(logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
