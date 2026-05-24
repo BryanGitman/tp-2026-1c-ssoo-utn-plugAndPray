@@ -604,7 +604,7 @@ void *atender_cliente(void *arg)
             //cpu va a mandar el hello, el id y mas el paquete
             int op2 = recibir_operacion(sock);  // esto consume el OP_HELLO_CPU
             if (op2 != OP_CPU_ID) {
-                og_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
+                log_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
