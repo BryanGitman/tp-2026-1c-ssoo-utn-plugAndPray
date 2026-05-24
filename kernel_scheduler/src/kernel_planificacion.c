@@ -96,7 +96,7 @@ void planificar_por_fifo() {
         if (bsod_activo) return;
 
         t_pcb* proceso = pop_cola_mutex(cola_ready);
-        t_cpu_scheduler* cpu     = pop_cola_mutex(cola_cpus_libres);
+        t_cpu_scheduler* cpu = pop_cola_mutex(cola_cpus_libres);
 
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu(proceso, cpu);
@@ -111,7 +111,7 @@ void planificar_por_rr(int quantum_ms) {
         if (bsod_activo) return;
 
         t_pcb* proceso = pop_cola_mutex(cola_ready);
-        t_cpu_scheduler* cpu     = pop_cola_mutex(cola_cpus_libres);
+        t_cpu_scheduler* cpu = pop_cola_mutex(cola_cpus_libres);
 
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu_rr(proceso, cpu, quantum_ms);
@@ -150,14 +150,15 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
     while (sem_trywait(&pcb->sem_cancelado) == 0);
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
-    args->pcb        = pcb;
-    args->socket_interrupciones = cpu->socket_peticiones;
+    args->pcb = pcb;
+    args->socket_peticiones = cpu->socket_peticiones;
+    args->socket_interrupciones = cpu->socket_interrupciones;
     args->quantum_ms = quantum_ms;
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
-    enviar_paquete(p, args->socket_interrupciones);
+    enviar_paquete(p, args->socket_peticiones);
     eliminar_paquete(p);
 
     pthread_t tid;

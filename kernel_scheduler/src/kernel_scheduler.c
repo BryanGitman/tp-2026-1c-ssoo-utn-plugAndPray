@@ -326,7 +326,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
 
                 //liberamos la cpu luego de recibir una syscall asi puede ser ejecutando otro proceso de haberlo
-                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket(sock);
+                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_interrupciones(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
@@ -423,42 +423,44 @@ void* atender_cliente_cpu_interrupciones(void* arg) {
         }
 
         switch (op) {
-            case OP_INT_QUANTUM: {
-                t_list* campos = recibir_paquete(sock);
-                uint32_t pid = (uint32_t) list_get(campos, 0);
+            case OP_INTERRUPTION: {
+                t_list* campos = recibir_paquete(sock); 
+                uint32_t motivo = *(uint32_t*) list_get(campos, 0); 
+                uint32_t pid = *(uint32_t*) list_get(campos, 1); 
+                list_destroy_and_destroy_elements(campos, free); 
 
-                int sem_antes; sem_getvalue(&sem_cpusDisponibles, &sem_antes);
-                log_debug(logger, "[QUANTUM] PID=%u | sem_cpus ANTES=%d | cola_libres=%d",
-                        pid, sem_antes, queue_size(cola_cpus_libres));
+                if(motivo==OP_INT_QUANTUM){
+                    int sem_antes; 
+                    sem_getvalue(&sem_cpusDisponibles, &sem_antes); 
+                    log_debug(logger, "[QUANTUM] PID=%u | sem_cpus ANTES=%d | cola_libres=%d",
+                    pid, sem_antes, queue_size(cola_cpus_libres));
 
-                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket(sock);
-                if (cpu_liberada) {
-                    cpu_liberada->estaOcupada = false;
-                    push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                    sem_post(&sem_cpusDisponibles);
-
-                    int sem_despues; sem_getvalue(&sem_cpusDisponibles, &sem_despues);
-                    log_debug(logger, "[QUANTUM] CPU liberada OK | sem_cpus DESPUÉS=%d | cola_libres=%d",
-                            sem_despues, queue_size(cola_cpus_libres));
+                    //la cpu termino su quantum, asi que hay que liberar la cpu
+                    t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket(sock); 
+                    if(cpu_liberada){
+                         cpu_liberada->estaOcupada = false;
+                        push_cola_mutex(cola_cpus_libres, cpu_liberada);
+                        sem_post(&sem_cpusDisponibles);
+ 
+                        int sem_despues; sem_getvalue(&sem_cpusDisponibles, &sem_despues);
+                        log_debug(logger, "[QUANTUM] CPU liberada OK | sem_cpus DESPUÉS=%d | cola_libres=%d",
+                                sem_despues, queue_size(cola_cpus_libres));
+                    } else {
+                        log_warning(logger, "[QUANTUM] PID=%u | buscar_cpu_por_socket_interrupciones(%d) no encontró nada",
+                                    pid, sock);
+                    }
+ 
+                    log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
+ 
+                    t_pcb* pcb = buscar_pcb_por_pid(pid);
+                    if (pcb != NULL && pcb->estadoActual != ESTADO_EXIT) {
+                        replanificar(pid);
+                    }
+                } else if (motivo == OP_INT_BSOD) {
+                    sem_post(&sem_cpus_terminadas);
                 } else {
-                    log_warning(logger, "[QUANTUM] PID=%u | buscar_cpu_por_socket(%d) no encontró nada",
-                                pid, sock);
+                    log_warning(logger, "Motivo de interrupción desconocido: %u (PID=%u)", motivo, pid);
                 }
-
-                log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
-
-                t_pcb* pcb = buscar_pcb_por_pid(pid);
-                if (pcb != NULL && pcb->estadoActual != ESTADO_EXIT) {
-                    replanificar(pid);
-                }
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
-            case OP_INT_BSOD: {
-                t_list* campos = recibir_paquete(sock);
-                list_destroy_and_destroy_elements(campos, free);
-                sem_post(&sem_cpus_terminadas);
                 break;
             }
             default: {
@@ -577,7 +579,7 @@ void *atender_cliente(void *arg)
             t_cpu_scheduler *cpu = malloc(sizeof(t_cpu_scheduler));
             cpu->socket_peticiones = sock;
             cpu->socket_interrupciones = -1; // Aún no se ha conectado
-            cpu->id         = id_cpu;
+            cpu->id = id_cpu;
             cpu->estaOcupada = false;
 
             pthread_mutex_lock(&mutexCPUsConectados);
@@ -599,7 +601,15 @@ void *atender_cliente(void *arg)
         }
 
         case OP_HELLO_CPU_INTERRUPCIONES: {
-            // recibir OP_CPU_ID para saber a qué CPU pertenece
+            //cpu va a mandar el hello, el id y mas el paquete
+            int op2 = recibir_operacion(sock); 
+            if (op2 != OP_CPU_ID) {
+                log_error(logger, "Error: socket interrupciones no envió OP_CPU_ID (sock=%d, op=%d)", sock, op2);
+                shutdown(sock, SHUT_RDWR);
+                close(sock);
+                return NULL;
+            }
+
             t_list* valores = recibir_paquete(sock);
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);
@@ -677,7 +687,7 @@ int main(int argc, char** argv){
     int op_peticiones = OP_HELLO_SCHEDULER_PETICIONES;
     send(socket_memory_peticiones, &op_peticiones, sizeof(op_peticiones), 0);
     listaCPUsConectados = list_create();
-    listaIOs            = list_create();
+    listaIOs = list_create();
 
     inicializar_syscalls();
 

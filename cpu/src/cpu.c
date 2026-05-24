@@ -51,8 +51,8 @@ void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){
 }
 
 // funcion Scheduler manda el PID 
-int recibir_pid(int socket_scheduler) {
-    t_list* campos = recibir_paquete(socket_scheduler);
+int recibir_pid(int socket_scheduler_peticiones) {
+    t_list* campos = recibir_paquete(socket_scheduler_peticiones);
     uint32_t pid = *(uint32_t*) list_get(campos, 0);
     log_info(logger, "PID: %u - Recibido desde Kernel Scheduler", pid);
     list_destroy_and_destroy_elements(campos, free);
@@ -134,6 +134,18 @@ void *atender_scheduler_interrupciones(void *arg) {
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0);
                 uint32_t pid    = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
+                
+                //solo interrumpe si la interrupcion es para el proceso que esta ejecutando
+                if (pid == pid_ejecutando) {
+                    pthread_mutex_lock(&mutex_interrupcion);
+                    motivo_interrupcion = motivo;
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    log_info(logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
+                } else {
+                    log_warning(logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_ejecutando);
+                }
+                break;
+                
                 motivo_interrupcion = motivo;
                 log_info(logger, "##Interrupción recibida - Motivo: %u", motivo);
                 break;
@@ -331,12 +343,14 @@ int main(int argc, char** argv) {
     // Handshake identificando que es el canal de peticiones
     int op_peticiones = OP_HELLO_CPU_PETICIONES;
     send(socket_scheduler_peticiones, &op_peticiones, sizeof(op_peticiones), 0);
+    enviar_handshake_id_cpu(socket_scheduler_peticiones, id_cpu); 
     log_info(logger, "Che me conecté con Kernel Scheduler (peticiones)");
 
     // Socket de INTERRUPCIONES (solo recibe OP_INTERRUPTION)
     socket_scheduler_interrupciones = crear_conexion(ip_scheduler, puerto_scheduler);
     int op_int = OP_HELLO_CPU_INTERRUPCIONES;
     send(socket_scheduler_interrupciones, &op_int, sizeof(op_int), 0);
+    enviar_handshake_id_cpu(socket_scheduler_interrupciones, id_cpu); 
     log_info(logger, "Che me conecté con Kernel Scheduler (interrupciones)");
 
     pthread_create(&hilo_scheduler_peticiones, NULL, atender_scheduler_peticiones,

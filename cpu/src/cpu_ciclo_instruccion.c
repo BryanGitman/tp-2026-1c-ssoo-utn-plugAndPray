@@ -461,9 +461,11 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         destruir_instruccion(&instr);
 
         // CHECK INTERRUPT algo asi?
-        if(motivo_interrupcion != 0) {
-            uint32_t motivo = motivo_interrupcion; 
-            motivo_interrupcion = 0;
+        pthread_mutex_lock(&mutex_interrupcion);
+        uint32_t motivo = motivo_interrupcion;
+        motivo_interrupcion = 0;
+        pthread_mutex_unlock(&mutex_interrupcion);
+        if(motivo != 0) {
             interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler, contexto, motivo);
             break; // corta el ciclo, espera nuevo PID
         }
