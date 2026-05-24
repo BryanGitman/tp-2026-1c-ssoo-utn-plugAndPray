@@ -29,7 +29,7 @@ void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
     pcb0->prioridadOriginal = 0;
     pcb0->prioridadActual   = pcb0->prioridadOriginal;
     pcb0->estadoActual = ESTADO_NEW;
-    pcb0->sem_cancelado = (sem_t) {0};
+    sem_init(&pcb0->sem_cancelado, 0, 0);
 
     pthread_mutex_lock(&mutex_socket_memory);
     enviar_path_proceso_a_memoria(path_proceso0, pcb0->id, socket_memory);
@@ -188,8 +188,10 @@ void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb) {
 
     pthread_mutex_lock(&cola->mutex);
 
-    t_list* elementos = (t_list*) cola->cola;  // si t_queue == t_list
+    t_list* elementos = cola->cola->elements;
+
     int tamanio = list_size(elementos);
+
     for (int i = 0; i < tamanio; i++) {
         if (list_get(elementos, i) == pcb) {
             list_remove(elementos, i);
@@ -250,8 +252,21 @@ void push_cola_mutex(t_cola_mutex* cola_mutex, void* info) {
 }
 
 void* pop_cola_mutex(t_cola_mutex* cola_mutex) {
+
+    if (!cola_mutex || !cola_mutex->cola) {
+        log_error(logger, "cola_mutex NULL");
+        return NULL;
+    }
+
     pthread_mutex_lock(&(cola_mutex->mutex));
+
+    if (queue_is_empty(cola_mutex->cola)) {
+        pthread_mutex_unlock(&(cola_mutex->mutex));
+        return NULL;
+    }
+
     void* info = queue_pop(cola_mutex->cola);
+
     pthread_mutex_unlock(&(cola_mutex->mutex));
     return info;
 }
