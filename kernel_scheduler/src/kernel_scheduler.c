@@ -240,6 +240,7 @@ void *atender_servidor_avisos(void *arg) {
 // -----------------------------------------------------------------------
 void* atender_cliente_cpu_peticiones(void* arg) {
     int sock = (intptr_t) arg;
+    log_info(logger, "[PETICIONES] hilo arrancado con sock=%d", sock);
 
     while (1) {
         int op = recibir_operacion(sock);
@@ -326,7 +327,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
 
                 //liberamos la cpu luego de recibir una syscall asi puede ser ejecutando otro proceso de haberlo
-                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_interrupciones(sock);
+                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
@@ -399,6 +400,64 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
+            case OP_INTERRUPCION_MAS_CONTEXTO: {
+                t_list* campos = recibir_paquete(sock);
+
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                uint32_t motivo = *(uint32_t*) list_get(campos, 1);
+
+                // cancelar timer por si el proceso hizo syscall justo antes
+                t_pcb* pcb = buscar_pcb_por_pid(pid);
+                if (pcb) sem_post(&pcb->sem_cancelado);
+
+                log_info(logger, "[INTERRUPCION] PID=%u estado actual antes de cambiar: %s",
+             pid, estado_a_string(pcb->estadoActual));
+
+                // copiar contexto para mandarlo a Memory
+                t_registros* registros_copia = malloc(sizeof(t_registros));
+                memcpy(registros_copia, list_get(campos, 2), sizeof(t_registros));
+
+                int cantidad_segmentos = *(int*) list_get(campos, 3);
+                int* cantidad_segmentos_copia = malloc(sizeof(int));
+                *cantidad_segmentos_copia = cantidad_segmentos;
+
+                uint32_t* pid_copia = malloc(sizeof(uint32_t));
+                *pid_copia = pid;
+
+                t_list* campos_contexto = list_create();
+                list_add(campos_contexto, pid_copia);
+                list_add(campos_contexto, registros_copia);
+                list_add(campos_contexto, cantidad_segmentos_copia);
+                for (int i = 0; i < cantidad_segmentos; i++) {
+                    t_segmento* seg_copia = malloc(sizeof(t_segmento));
+                    memcpy(seg_copia, list_get(campos, 4 + i), sizeof(t_segmento));
+                    list_add(campos_contexto, seg_copia);
+                }
+
+                enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
+
+                // liberar la CPU
+                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
+                if (cpu_liberada) {
+                    cpu_liberada->estaOcupada = false;
+                    push_cola_mutex(cola_cpus_libres, cpu_liberada);
+                    sem_post(&sem_cpusDisponibles);
+                }
+
+                // volver a encolar el proceso si sigue vivo
+                if (pcb && pcb->estadoActual != ESTADO_EXIT) {
+                    log_info(logger, "[INTERRUPCION] PID=%u | estado=%s | pcb=%p",
+                    pid, estado_a_string(pcb->estadoActual), (void*)pcb);
+                    cambiar_estado(pcb, cola_ready);
+                    log_info(logger, "[INTERRUPCION] cambiar_estado completado");
+                    sem_post(&sem_hayReady);
+                    log_info(logger, "[INTERRUPCION] sem_post completado");
+                }
+
+                log_info(logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
             default: {
                 log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                 break;
@@ -411,6 +470,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
 void* atender_cliente_cpu_interrupciones(void* arg) {
     int sock = (intptr_t) arg;
+    log_info(logger, "[INTERRUPCIONES] hilo arrancado con sock=%d", sock);
 
     while (1) {
         int op = recibir_operacion(sock);
@@ -429,39 +489,14 @@ void* atender_cliente_cpu_interrupciones(void* arg) {
                 uint32_t pid = *(uint32_t*) list_get(campos, 1); 
                 list_destroy_and_destroy_elements(campos, free); 
 
-                if(motivo==OP_INT_QUANTUM){
-                    int sem_antes; 
-                    sem_getvalue(&sem_cpusDisponibles, &sem_antes); 
-                    log_debug(logger, "[QUANTUM] PID=%u | sem_cpus ANTES=%d | cola_libres=%d",
-                    pid, sem_antes, queue_size(cola_cpus_libres));
-
-                    //la cpu termino su quantum, asi que hay que liberar la cpu
-                    t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_interrupciones(sock); 
-                    if(cpu_liberada){
-                         cpu_liberada->estaOcupada = false;
-                        push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                        sem_post(&sem_cpusDisponibles);
- 
-                        int sem_despues; sem_getvalue(&sem_cpusDisponibles, &sem_despues);
-                        log_debug(logger, "[QUANTUM] CPU liberada OK | sem_cpus DESPUÉS=%d | cola_libres=%d",
-                                sem_despues, queue_size(cola_cpus_libres));
-                    } else {
-                        log_warning(logger, "[QUANTUM] PID=%u | buscar_cpu_por_socket_interrupciones(%d) no encontró nada",
-                                    pid, sock);
-                    }
- 
-                    log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
- 
-                    t_pcb* pcb = buscar_pcb_por_pid(pid);
-                    if (pcb != NULL && pcb->estadoActual != ESTADO_EXIT) {
-                        replanificar(pid);
-                    }
+                if (motivo == OP_INT_QUANTUM) {
+                    log_info(logger, "## (%u) - Quantum expirado, esperando contexto de vuelta", pid);
                 } else if (motivo == OP_INT_BSOD) {
                     sem_post(&sem_cpus_terminadas);
                 } else {
-                    log_warning(logger, "Motivo de interrupción desconocido: %u (PID=%u)", motivo, pid);
+                    log_warning(logger, "Motivo de interrupcion desconocido: %u (PID=%u)", motivo, pid);
                 }
-                break;
+                break; 
             }
             default: {
                 log_warning(logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
@@ -574,13 +609,13 @@ void *atender_cliente(void *arg)
             cpu->socket_interrupciones = -1; // Aún no se ha conectado
             cpu->id = id_cpu;
             cpu->estaOcupada = false;
+            cpu->ambos_sockets_registrados  = false;
+            pthread_mutex_init(&cpu->mutex_registro, NULL);
+            pthread_cond_init(&cpu->cond_registro, NULL);
 
             pthread_mutex_lock(&mutexCPUsConectados);
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
-
-            push_cola_mutex(cola_cpus_libres, cpu);
-            sem_post(&sem_cpusDisponibles);
 
             if (queue_size(cola_ready->cola) > 0) {
                 sem_post(&sem_hayReady);
@@ -601,7 +636,18 @@ void *atender_cliente(void *arg)
 
             // buscar la t_cpu ya registrada y guardar este socket
             t_cpu_scheduler* cpu = buscar_cpu_por_id(id_cpu);
-            if (cpu) cpu->socket_interrupciones = sock;
+            if (cpu) {
+                cpu->socket_interrupciones = sock;
+
+                pthread_mutex_lock(&cpu->mutex_registro);
+                cpu->ambos_sockets_registrados = true;
+                pthread_cond_signal(&cpu->cond_registro);
+                pthread_mutex_unlock(&cpu->mutex_registro);
+
+                push_cola_mutex(cola_cpus_libres, cpu);
+                sem_post(&sem_cpusDisponibles);
+                log_info(logger, "## CPU %d lista (ambos sockets)", id_cpu);
+            }
 
             atender_cliente_cpu_interrupciones((void*)(intptr_t) sock);
             break;

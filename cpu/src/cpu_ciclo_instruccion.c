@@ -405,29 +405,26 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registr
         //funcion devolver_contexto() al kernel scheduler quien se lo manda al kernel memory 
         //falta funcion interrupcion_avisar_scheduler()
 
-void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler, t_contexto_ejecucion* contexto, uint32_t motivo) {
+void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler_peticiones, t_contexto_ejecucion* contexto, uint32_t motivo) {
     t_paquete* p = crear_paquete();
-    // avisar interrupcion -----
-    p->codigo_operacion = motivo; // el motivo opcode, OP_QUANTUM o OP_PRIORIDAD ? nose los nombres todavia
+    p->codigo_operacion = OP_INTERRUPCION_MAS_CONTEXTO;
 
-    // devolver contexto -----
-    agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t)); // pid
-    agregar_a_paquete(p, contexto->registros, sizeof(t_registros)); // registros
+    agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t));
+    agregar_a_paquete(p, &motivo, sizeof(uint32_t));
+    agregar_a_paquete(p, contexto->registros, sizeof(t_registros));
 
-    // cantidad de segmentos
     int cant_segmentos = list_size(contexto->tabla_segmentos);
     agregar_a_paquete(p, &cant_segmentos, sizeof(int));
-
-    // loop para cada segmento
-    for(int i = 0; i < cant_segmentos; i++) {
+    for (int i = 0; i < cant_segmentos; i++) {
         t_segmento* seg = list_get(contexto->tabla_segmentos, i);
         agregar_a_paquete(p, seg, sizeof(t_segmento));
     }
 
-    enviar_paquete(p, socket_scheduler);
+    enviar_paquete(p, socket_scheduler_peticiones);
     eliminar_paquete(p);
 
-    log_info(logger, "PID: %u - Aviso Interrupcion - Motivo OP_: %u (Contexto devuelto al Kernel Scheduler, PC:%u)", contexto->pid, motivo, contexto->registros->PC);
+    log_info(logger, "PID: %u - Interrupcion + Contexto devuelto al Scheduler (PC:%u)",
+             contexto->pid, contexto->registros->PC);
 }
 
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
@@ -466,6 +463,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         motivo_interrupcion = 0;
         pthread_mutex_unlock(&mutex_interrupcion);
         if(motivo != 0) {
+            log_info(logger, "## CPU - Interrupción DETECTADA en ciclo - Motivo: %u - PID: %u - PC: %u", motivo, pid, contexto->registros->PC);
             interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler, contexto, motivo);
             break; // corta el ciclo, espera nuevo PID
         }

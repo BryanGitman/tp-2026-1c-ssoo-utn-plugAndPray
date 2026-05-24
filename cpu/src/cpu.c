@@ -123,8 +123,11 @@ void *atender_scheduler_peticiones(void *arg) {
 
 void *atender_scheduler_interrupciones(void *arg) {
     int sock = (intptr_t) arg;
+    log_info(logger, "[CPU-INTERRUPCIONES] hilo arrancado, escuchando sock=%d", sock);
     while (1) {
+        log_info(logger, "[CPU-INTERRUPCIONES] esperando operacion...");
         int cod_op = recibir_operacion(sock);
+        log_info(logger, "[CPU-INTERRUPCIONES] recibi op=%d", cod_op);
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Scheduler (interrupciones), sock=%d",sock);
             correr = 0;

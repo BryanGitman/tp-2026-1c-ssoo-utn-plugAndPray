@@ -122,7 +122,10 @@ void* hilo_timer(void* arg) {
     t_timer_args* args = (t_timer_args*) arg;
     uint32_t pid = args->pcb->id;
 
-    usleep(args->quantum_ms);
+    usleep(args->quantum_ms * 1000);
+
+    log_info(logger, "[TIMER] PID=%u - socket_interrupciones=%d", 
+             args->pcb->id, args->socket_interrupciones);
 
     if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
         // solo interrumpir si el proceso sigue activo (no en EXIT)
@@ -131,7 +134,7 @@ void* hilo_timer(void* arg) {
             uint32_t motivo = OP_INT_QUANTUM;
             t_paquete* p = crear_paquete();
             p->codigo_operacion = OP_INTERRUPTION;
-            log_info(logger, "## (%u) - Desalojado por fin de quantum", pid);
+            log_info(logger, "## (%u) - Debe ser desalojado por fin de quantum", pid);
             agregar_a_paquete(p, &motivo,  sizeof(uint32_t));
             agregar_a_paquete(p, &pid,     sizeof(uint32_t));
             enviar_paquete(p, args->socket_interrupciones);            
@@ -144,6 +147,8 @@ void* hilo_timer(void* arg) {
 }
 
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
+    log_info(logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
+             pcb->id, cpu->socket_peticiones, cpu->socket_interrupciones);
     cpu->id = pcb->id;
     cpu->estaOcupada = true;
 
@@ -155,15 +160,15 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
     args->socket_interrupciones = cpu->socket_interrupciones;
     args->quantum_ms = quantum_ms;
 
+    pthread_t tid;
+    pthread_create(&tid, NULL, hilo_timer, (void*) args);
+    pthread_detach(tid);
+
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
     enviar_paquete(p, args->socket_peticiones);
     eliminar_paquete(p);
-
-    pthread_t tid;
-    pthread_create(&tid, NULL, hilo_timer, (void*) args);
-    pthread_detach(tid);
 }
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
@@ -182,7 +187,16 @@ void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb) {
     if (!cola || !pcb) return;
 
     pthread_mutex_lock(&cola->mutex);
-    list_remove_element(cola->cola->elements, pcb);
+
+    t_list* elementos = (t_list*) cola->cola;  // si t_queue == t_list
+    int tamanio = list_size(elementos);
+    for (int i = 0; i < tamanio; i++) {
+        if (list_get(elementos, i) == pcb) {
+            list_remove(elementos, i);
+            break;
+        }
+    }
+
     pthread_mutex_unlock(&cola->mutex);
 }
 
