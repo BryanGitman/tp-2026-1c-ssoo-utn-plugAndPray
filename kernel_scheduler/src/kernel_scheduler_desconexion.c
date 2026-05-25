@@ -165,8 +165,3 @@ void destruir_io(void *elem) {
 
     free(i);
 }
-
-void destruir_cola_mutex(t_cola_mutex* cola) {
-    if (!cola) return;
-    queue_destroy_and_destroy_elements(cola->cola, free);
-    pthread_mutex_destroy(&cola->mutex);

@@ -18,6 +18,8 @@ int fd_servidor = -1;
 int socket_memory_peticiones = 0;
 int socket_memory_avisos     = 0;
 
+uint32_t pid_stdin_pendiente = 0;
+pthread_mutex_t mutex_stdin_pendiente = PTHREAD_MUTEX_INITIALIZER;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
@@ -88,8 +90,6 @@ void sigint(int signum) {
     exit(EXIT_SUCCESS);
 }
 
-uint32_t pid_stdin_pendiente = 0;
-pthread_mutex_t mutex_stdin_pendiente = PTHREAD_MUTEX_INITIALIZER;
 void *atender_servidor_peticiones(void *arg) {
     int sock = (intptr_t) arg;
 
@@ -426,23 +426,23 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
 
-                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
-                if (cpu_liberada) {
-                    cpu_liberada->estaOcupada = false;
-                    push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                    sem_post(&sem_cpusDisponibles);
-                }
-
                 // FIX 3: re-buscar el pcb porque puede haber cambiado entre el primer buscar y acá
                 // (otro hilo puede haberlo finalizado mientras procesábamos el contexto)
                 t_pcb* pcb_actual = buscar_pcb_por_pid(pid);
-                if (pcb_actual && pcb_actual->estadoActual != ESTADO_EXIT) {
+                if (pcb_actual && pcb_actual->estadoActual == ESTADO_EXEC) {
                     log_info(logger, "[INTERRUPCION] PID=%u | estado=%s | pcb=%p",
                              pid, estado_a_string(pcb_actual->estadoActual), (void*)pcb_actual);
                     cambiar_estado(pcb_actual, cola_ready);
                     log_info(logger, "[INTERRUPCION] cambiar_estado completado");
                     sem_post(&sem_hayReady);
                     log_info(logger, "[INTERRUPCION] sem_post completado");
+                }
+
+                t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
+                if (cpu_liberada) {
+                    cpu_liberada->estaOcupada = false;
+                    push_cola_mutex(cola_cpus_libres, cpu_liberada);
+                    sem_post(&sem_cpusDisponibles);
                 }
 
                 log_info(logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
@@ -596,10 +596,6 @@ void *atender_cliente(void *arg)
             pthread_mutex_lock(&mutexCPUsConectados);
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
-
-            if (queue_size(cola_ready->cola) > 0) {
-                sem_post(&sem_hayReady);
-            }
 
             log_info(logger, "## CPU %d Conectada", id_cpu);
             atender_cliente_cpu_peticiones((void*)(intptr_t) sock);

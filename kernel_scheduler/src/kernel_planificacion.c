@@ -132,60 +132,69 @@ void planificar_por_rr(int quantum_ms) {
 
 void* hilo_timer(void* arg) {
     t_timer_args* args = (t_timer_args*) arg;
-    uint32_t pid = args->pcb->id;
-
     usleep(args->quantum_ms * 1000);
 
-    log_info(logger, "[TIMER] PID=%u - socket_interrupciones=%d",
-             args->pcb->id, args->socket_interrupciones);
+    t_pcb* pcb = args->pcb;
 
-    if (sem_trywait(&args->pcb->sem_cancelado) != 0) {
-        // solo interrumpir si el proceso sigue activo (no en EXIT)
-        t_pcb* pcb = buscar_pcb_por_pid(pid);
-        if (pcb != NULL && pcb->estadoActual != ESTADO_EXIT) {
-            uint32_t motivo = OP_INT_QUANTUM;
-            t_paquete* p = crear_paquete();
-            p->codigo_operacion = OP_INTERRUPTION;
-            log_info(logger, "## (%u) - Debe ser desalojado por fin de quantum", pid);
-            agregar_a_paquete(p, &motivo,  sizeof(uint32_t));
-            agregar_a_paquete(p, &pid,     sizeof(uint32_t));
-            enviar_paquete(p, args->socket_interrupciones);
-            eliminar_paquete(p);
-        }
+    // si el proceso ya terminó o salió de EXEC -> cancelar timer
+    if (pcb == NULL ||
+        pcb->estadoActual != ESTADO_EXEC) {
+
+        free(args);
+        return NULL;
     }
 
+    log_info(logger,
+             "[TIMER] PID=%u - socket_interrupciones=%d",
+             pcb->id,
+             args->socket_interrupciones);
+
+    uint32_t pid = pcb->id;
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_INTERRUPTION;
+    uint32_t motivo = OP_INT_QUANTUM;
+    agregar_a_paquete(p, &motivo, sizeof(uint32_t));
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    log_info(logger,
+             "## (%u) - Debe ser desalojado por fin de quantum",
+             pid);
+    enviar_paquete(p, args->socket_interrupciones);
+    eliminar_paquete(p);
     free(args);
+
     return NULL;
 }
 
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
-    log_info(logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
-             pcb->id, cpu->socket_peticiones, cpu->socket_interrupciones);
-    cpu->id = pcb->id;
-    cpu->estaOcupada = true;
 
-    while (sem_trywait(&pcb->sem_cancelado) == 0);
+    log_info(logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
+             pcb->id,
+             cpu->socket_peticiones,
+             cpu->socket_interrupciones);
+
+    while(sem_trywait(&pcb->sem_cancelado) == 0);
+    cpu->estaOcupada = true;
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
     args->pcb = pcb;
-    args->socket_peticiones     = cpu->socket_peticiones;
+    args->socket_peticiones = cpu->socket_peticiones;
     args->socket_interrupciones = cpu->socket_interrupciones;
     args->quantum_ms = quantum_ms;
 
     pthread_t tid;
-    pthread_create(&tid, NULL, hilo_timer, (void*) args);
+    pthread_create(&tid, NULL, hilo_timer, args);
     pthread_detach(tid);
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
-    enviar_paquete(p, args->socket_peticiones);
+    enviar_paquete(p, cpu->socket_peticiones);
     eliminar_paquete(p);
 }
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
     sem_post(&pcb->sem_cancelado);
-    cpu->id = pcb->id;
+    
     cpu->estaOcupada = true;
 
     t_paquete* p = crear_paquete();
@@ -415,6 +424,7 @@ void finalizar_proceso(t_pcb* pcb, int socket) {
     // FIX 7: primero marcar como EXIT, luego free — así buscar_pcb_por_pid
     // no lo encuentra más antes del free
     pcb->estadoActual = ESTADO_EXIT;
+    sem_post(&pcb->sem_cancelado);
     free(pcb);
 }
 
@@ -470,9 +480,8 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 
 void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb) {
-        sem_post(&pcb->sem_cancelado);
-        cambiar_estado(pcb, cola_ready);
-        sem_post(&sem_hayReady);
-    }
+    if (pcb == NULL)
+        return;
+    cambiar_estado(pcb, cola_ready);
+    sem_post(&sem_hayReady);
 }

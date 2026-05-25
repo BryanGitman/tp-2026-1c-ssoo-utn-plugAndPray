@@ -49,6 +49,7 @@ void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
 
     t_pcb* pcb = buscar_pcb_por_pid(pid);  
     if (pcb) {
+        sem_post(&pcb->sem_cancelado); 
         cambiar_estado(pcb, cola_exit);
     }
 }

@@ -37,6 +37,7 @@ typedef struct {
     int socket_peticiones; 
     int quantum_ms;
 } t_timer_args;
+
 typedef struct {
     t_queue* cola;
     pthread_mutex_t mutex;
