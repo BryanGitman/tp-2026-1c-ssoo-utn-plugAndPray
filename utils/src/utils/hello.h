@@ -23,8 +23,8 @@ void loggear_info(t_log* logger, pthread_mutex_t* mutex_logger, const char* form
 void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...);
 void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...);
 
-int iniciar_servidor(const char*);
-int esperar_cliente(int socket_servidor);
+int iniciar_servidor(const char* puerto, t_log* logger, pthread_mutex_t* mutex_logger);
+int esperar_cliente(int socket_servidor, t_log* logger, pthread_mutex_t* mutex_logger);
 
 int recibir_operacion(int socket_cliente);
 void* recibir_buffer(int* size, int socket_cliente);

@@ -705,7 +705,7 @@ int main(int argc, char** argv){
     loggear_info(logger, &mutex_logger, "Iniciando servidor Kernel Scheduler...");
 
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
-    fd_servidor = iniciar_servidor(puerto);
+    fd_servidor = iniciar_servidor(puerto, logger, &mutex_logger);
     if (fd_servidor < 0) {
         loggear_error(logger, &mutex_logger, "Error al crear servidor");
         pthread_mutex_lock(&mutex_logger);
@@ -720,7 +720,7 @@ int main(int argc, char** argv){
     planificar(ruta_cfg, path_proceso0, socket_memory_peticiones);
 
     while (correr) {
-        int socket_cliente = esperar_cliente(fd_servidor);
+        int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
         if (socket_cliente < 0) {
             if (!correr) break;
             continue;

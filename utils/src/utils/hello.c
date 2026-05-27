@@ -40,7 +40,7 @@ void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* f
 
 //Funciones del Servidor
 
-int iniciar_servidor(const char* puerto){
+int iniciar_servidor(const char* puerto, t_log* logger, pthread_mutex_t* mutex_logger){
 
 	int socket_servidor;
 
@@ -77,7 +77,7 @@ int iniciar_servidor(const char* puerto){
 }
 
 //Esperamos que el cliente se conecte
-int esperar_cliente(int socket_servidor){
+int esperar_cliente(int socket_servidor, t_log* logger, pthread_mutex_t* mutex_logger){
 
 	// Aceptamos un nuevo cliente --> accept()
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
