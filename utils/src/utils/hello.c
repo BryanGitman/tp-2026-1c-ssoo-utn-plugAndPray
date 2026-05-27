@@ -1,5 +1,42 @@
 #include <utils/hello.h>
-t_log* logger = NULL; 
+
+// Wrappers de logs seguros para evitar problemas de concurrencia
+
+void loggear_info(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
+    char buffer[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+
+    pthread_mutex_lock(&mutex_logger);
+    log_info(logger, "%s", buffer);
+    pthread_mutex_unlock(&mutex_logger);
+}
+
+void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
+    char buffer[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+
+    pthread_mutex_lock(&mutex_logger);
+    log_error(logger, "%s", buffer);
+    pthread_mutex_unlock(&mutex_logger);
+}
+
+void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
+	char buffer[1024];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(buffer, sizeof(buffer), format, args);
+	va_end(args);
+
+	pthread_mutex_lock(&mutex_logger);
+	log_warning(logger, "%s", buffer);
+	pthread_mutex_unlock(&mutex_logger);
+}
 
 //Funciones del Servidor
 
@@ -29,10 +66,12 @@ int iniciar_servidor(const char* puerto){
     err = listen(socket_servidor, SOMAXCONN);
 
 	if(err != 0)
-		log_error(logger, "Error con el puerto %s: %d", puerto, err);
+		loggear_error(logger, mutex_logger, "Error con el puerto %s: %d", puerto, err);
 
 	freeaddrinfo(servinfo);
+	pthread_mutex_lock(&mutex_logger);
 	log_trace(logger, "Listo para escuchar a mi cliente");
+	pthread_mutex_unlock(&mutex_logger);
 
 	return socket_servidor;
 }
@@ -42,7 +81,7 @@ int esperar_cliente(int socket_servidor){
 
 	// Aceptamos un nuevo cliente --> accept()
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
-	log_info(logger, "Se conecto un cliente!");
+	loggear_info(logger, mutex_logger, "Se conecto un cliente!");
 
 	return socket_cliente;
 }
@@ -76,7 +115,7 @@ char* recibir_mensaje(int socket_cliente)
     char* buffer = recibir_buffer(&size, socket_cliente); // malloc interno
 
     if (!buffer) return NULL;
-    //log_info(logger, "Me llego el mensaje: %s", buffer);
+    //loggear_info(logger, mutex_logger, "Me llego el mensaje: %s", buffer);
 
     return buffer; // el caller debe hacer free(msg);
 }

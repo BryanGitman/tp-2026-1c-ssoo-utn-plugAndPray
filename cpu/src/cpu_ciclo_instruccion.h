@@ -9,6 +9,9 @@
 
 #include <utils/estructuras.h>
 
+extern t_log* logger; 
+extern pthread_mutex_t mutex_logger;
+
 extern sem_t sem_instruccion_lista;
 extern char* instruccion_compartida;
 

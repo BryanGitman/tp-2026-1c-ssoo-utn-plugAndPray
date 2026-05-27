@@ -4,6 +4,10 @@
 #include <semaphore.h>
 
 #include "utils/estructuras.h"
+
+extern t_log* logger; 
+extern pthread_mutex_t mutex_logger;
+
 struct proceso_nuevo {
     uint32_t pid;
     char* path_instrucciones;

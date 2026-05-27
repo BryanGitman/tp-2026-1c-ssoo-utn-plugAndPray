@@ -62,7 +62,7 @@ void *planificador_corto_plazo(void* config) {
     }
     else if (strcmp(algoritmo, "RR") == 0) algorithm_type = ALGORITMO_RR;
     else if (strcmp(algoritmo, "CMN") == 0) algorithm_type = ALGORITMO_CMN;
-    else { log_error(logger, "Tipo inválido de algoritmo"); exit(EXIT_FAILURE); }
+    else { loggear_error(logger, mutex_logger, "Tipo inválido de algoritmo"); exit(EXIT_FAILURE); }
 
     switch(algorithm_type) {
         case ALGORITMO_FIFO: {
@@ -78,7 +78,7 @@ void *planificador_corto_plazo(void* config) {
             break;
         }
         default:
-            log_warning(logger, "Algoritmo invalido");
+            loggear_warning(logger, mutex_logger, "Algoritmo invalido");
     }
 
     return NULL;
@@ -96,7 +96,7 @@ void planificar_por_fifo() {
 
         // FIX 4: chequear que pop no devolvió NULL por cola vacía o race condition
         if (!proceso || !cpu) {
-            log_error(logger, "[FIFO] proceso o cpu NULL al desencolar");
+            loggear_error(logger, mutex_logger, "[FIFO] proceso o cpu NULL al desencolar");
             if (proceso) push_cola_mutex(cola_ready, proceso);
             if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
             continue;
@@ -119,7 +119,7 @@ void planificar_por_rr(int quantum_ms) {
 
         // FIX 4: mismo chequeo que en FIFO
         if (!proceso || !cpu) {
-            log_error(logger, "[RR] proceso o cpu NULL al desencolar");
+            loggear_error(logger, mutex_logger, "[RR] proceso o cpu NULL al desencolar");
             if (proceso) push_cola_mutex(cola_ready, proceso);
             if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
             continue;
@@ -144,7 +144,7 @@ void* hilo_timer(void* arg) {
         return NULL;
     }
 
-    log_info(logger,
+    loggear_info(logger, mutex_logger,
              "[TIMER] PID=%u - socket_interrupciones=%d",
              pcb->id,
              args->socket_interrupciones);
@@ -155,7 +155,7 @@ void* hilo_timer(void* arg) {
     uint32_t motivo = OP_INT_QUANTUM;
     agregar_a_paquete(p, &motivo, sizeof(uint32_t));
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
-    log_info(logger,
+    loggear_info(logger, mutex_logger,
              "## (%u) - Debe ser desalojado por fin de quantum",
              pid);
     enviar_paquete(p, args->socket_interrupciones);
@@ -167,7 +167,7 @@ void* hilo_timer(void* arg) {
 
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 
-    log_info(logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
+    loggear_info(logger, mutex_logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
              pcb->id,
              cpu->socket_peticiones,
              cpu->socket_interrupciones);
@@ -230,7 +230,7 @@ void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
         sacar_pcb_de_cola(cola_origen, proceso);
     }
 
-    log_info(logger, "## (%d) Pasa del estado %s al estado %s",
+    loggear_info(logger, mutex_logger, "## (%d) Pasa del estado %s al estado %s",
         proceso->id,
         estado_a_string(proceso->estadoActual),
         estado_a_string(cola_destino->tipo_estado));
@@ -269,7 +269,7 @@ void push_cola_mutex(t_cola_mutex* cola_mutex, void* info) {
 void* pop_cola_mutex(t_cola_mutex* cola_mutex) {
 
     if (!cola_mutex || !cola_mutex->cola) {
-        log_error(logger, "cola_mutex NULL");
+        loggear_error(logger, mutex_logger, "cola_mutex NULL");
         return NULL;
     }
 
@@ -376,7 +376,7 @@ void manejar_bsod(int socket) {
 
     finalizar_todos_los_procesos(socket);
 
-    log_info(logger, "Kernel Scheduler finalizando por BSOD");
+    loggear_info(logger, mutex_logger, "Kernel Scheduler finalizando por BSOD");
     exit(EXIT_SUCCESS);
 }
 
@@ -413,7 +413,7 @@ void finalizar_proceso(t_pcb* pcb, int socket) {
     enviar_paquete(p, socket);
     eliminar_paquete(p);
 
-    log_info(logger, "## (%d) finalizó su ejecución con motivo de BSOD", pcb->id);
+    loggear_info(logger, mutex_logger, "## (%d) finalizó su ejecución con motivo de BSOD", pcb->id);
 
     // Sacar de su cola actual sin meterlo en exit (ya que después hacemos free)
     t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
@@ -436,7 +436,7 @@ t_cola_mutex* obtener_cola_por_estado(estado estado) {
         case ESTADO_EXIT:  return cola_exit;
         case ESTADO_BLOCK: return cola_block;
         default:
-            log_error(logger, "Estado desconocido: %d", estado);
+            loggear_error(logger, mutex_logger, "Estado desconocido: %d", estado);
             return NULL;
     }
 }
@@ -469,7 +469,7 @@ void planificar(const char* ruta_config, const char* path_proceso, int socket_me
 }
 
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory) {
-    log_info(logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);
+    loggear_info(logger, mutex_logger, "Enviando proceso %u con path '%s' al Memory", id_proceso, path);
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
     agregar_a_paquete(paquete, &id_proceso, sizeof(uint32_t));

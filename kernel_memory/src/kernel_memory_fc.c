@@ -44,13 +44,13 @@ void manejar_desconexion_cpu(int socket) {
     t_cpu* cpu = buscar_cpu_por_socket(socket);
     
     if (!cpu) {
-        log_warning(logger, "CPU con socket %d no encontrado", socket);
+        loggear_warning(logger, mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
 
     pthread_mutex_lock(&mutexCPUsConectados);
     
-    log_info(logger, "Se desconecta el CPU %d",cpu->id);
+    loggear_info(logger, mutex_logger, "Se desconecta el CPU %d",cpu->id);
     
     // Remover de la lista
     list_remove_element(listaCPUsConectados, cpu);
@@ -66,12 +66,12 @@ void manejar_desconexion_stick(int socket) {
 
     t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
-        log_warning(logger, "Stick con socket %d no encontrado", socket);
+        loggear_warning(logger, mutex_logger, "Stick con socket %d no encontrado", socket);
         pthread_mutex_unlock(&mutexListaSticks);
         return;
     }
 
-    log_info(logger, "Se desconecta la Memory Stick de %d bytes AYUDAAAAA", stick->size);
+    loggear_info(logger, mutex_logger, "Se desconecta la Memory Stick de %d bytes AYUDAAAAA", stick->size);
     list_remove_element(listaSticks, stick);
 
     pthread_mutex_unlock(&mutexListaSticks);
@@ -240,7 +240,7 @@ void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
     }
 
     enviar_paquete(p, sock);
-    log_info(logger, "Contexto enviado a CPU (PID:%u)", unContexto->pid);
+    loggear_info(logger, mutex_logger, "Contexto enviado a CPU (PID:%u)", unContexto->pid);
     eliminar_paquete(p);
 }
 
@@ -258,7 +258,7 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
     int cant_segmentos = *(int*) list_get(campos, index_contexto + 1);
 
     if ((3 + cant_segmentos) > list_size(campos)) {
-        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+        loggear_error(logger, mutex_logger, "cant_segmentos inválido: %d", cant_segmentos);
         free(registros);
         return;
     }
@@ -285,10 +285,10 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
         pthread_mutex_unlock(&mutexListaContextos);
         eliminar_contexto(contextoViejo);           // free fuera del lock
     } else {
-        log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
+        loggear_error(logger, mutex_logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
     }
 
-    log_info(logger, "Contexto actualizado para PID=%d", pid);
+    loggear_info(logger, mutex_logger, "Contexto actualizado para PID=%d", pid);
 
     //avisar a scheduler que el contexto fue actualizado
     int op_avisar = OP_CONTEXTO_ACTUALIZADO;
@@ -299,7 +299,7 @@ t_list* cargar_instrucciones(const char* path) {
     t_list* instrucciones = list_create();
     FILE* archivo = fopen(path, "r");
     if (!archivo) {
-        log_error(logger, "No se pudo abrir %s", path);
+        loggear_error(logger, mutex_logger, "No se pudo abrir %s", path);
         return instrucciones;
     }
 

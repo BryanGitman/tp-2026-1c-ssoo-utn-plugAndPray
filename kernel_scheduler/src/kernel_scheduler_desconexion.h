@@ -2,6 +2,10 @@
 #define KERNEL_SCHEDULER_DESCONEXION_H_
 
 #include "utils/estructuras.h"
+
+extern t_log* logger; 
+extern pthread_mutex_t mutex_logger;
+
 extern t_list *listaCPUsConectados;
 extern pthread_mutex_t mutexCPUsConectados;
 

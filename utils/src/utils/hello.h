@@ -18,7 +18,10 @@
 #include <utils/protocolo.h>
 
 #define PUERTO "10000"
-extern t_log* logger;
+
+void loggear_info(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...);
+void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...);
+void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...);
 
 int iniciar_servidor(const char*);
 int esperar_cliente(int socket_servidor);

@@ -21,7 +21,7 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
     char* instruccion = instruccion_compartida;
     instruccion_compartida = NULL;
 
-    log_info(logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
+    loggear_info(logger, mutex_logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
     return instruccion; // instruccion formato string para DECODE
 // se debe liberar free(instruccion); luego de usarla
 }
@@ -85,7 +85,7 @@ t_instruccion_decodificada decode(char* instruccion_string) {
         instr.tipo = INSTR_INIT_PROC;
     else if( strcmp(nombreInstruccion, "EXIT") == 0) 
         instr.tipo = INSTR_EXIT;
-    else log_error(logger, "DECODE - Instruccion desconocida: %s", nombreInstruccion);
+    else loggear_error(logger, mutex_logger, "DECODE - Instruccion desconocida: %s", nombreInstruccion);
 
     // segun la instruccion cuantos operandos tiene
     switch(instr.tipo) { 
@@ -118,7 +118,7 @@ t_instruccion_decodificada decode(char* instruccion_string) {
             break;
 
         default:
-            log_error(logger, "DECODE - Tipo de instruccion desconocida");
+            loggear_error(logger, mutex_logger, "DECODE - Tipo de instruccion desconocida");
             break;
     }
 
@@ -169,7 +169,7 @@ void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_de
     enviar_paquete(paquete, socket_scheduler);
     eliminar_paquete(paquete);
 
-    log_info(logger, "PID: %u - Aviso Syscall + Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
+    loggear_info(logger, mutex_logger, "PID: %u - Aviso Syscall + Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
 }
 
 bool es_syscall(tipo_instruccion tipo) {
@@ -224,7 +224,7 @@ void* obtener_registro(char* nombre, t_registros* registros) {
     if( strcmp(nombre, "DI") == 0) 
         return &registros->DI;
 
-    log_error(logger, "Registro desconocido: %s", nombre);
+    loggear_error(logger, mutex_logger, "Registro desconocido: %s", nombre);
     return NULL;
 }*/
 
@@ -263,7 +263,7 @@ uint32_t leer_registro(char* nombre, t_registros* registros) { // ej leer_regist
     if(strcmp(nombre, "PC") == 0) 
         return registros->PC;
 
-    log_error(logger, "Registro desconocido: %s", nombre);
+    loggear_error(logger, mutex_logger, "Registro desconocido: %s", nombre);
     return 0;
 }
 
@@ -313,30 +313,30 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
         registros->PC = valor; 
         return; 
     }
-    log_error(logger, "Registro desconocido: %s", nombre);
+    loggear_error(logger, mutex_logger, "Registro desconocido: %s", nombre);
 }
 
 // instrucciones que si puede ejecutar
 void ejecutar_noop(uint32_t pid) {
     // Instruccion No Operation: no hace nada, solo consume el tiempo del ciclo de instruccion
-    log_info(logger, "## PID: %u - Ejecutando: NOOP", pid);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: NOOP", pid);
 }
 
 void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // asigna al registro(operando1), el valor(operando2) pasado como parametro
     uint32_t valor = (uint32_t) atoi(operando2);
     escribir_registro(operando1, valor, registros);
-    log_info(logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor);
 }
 
 void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid) {
     //(falta MMU) 
-     log_info(logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1);
+     loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1);
 }
 
 void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid) {
     //(falta MMU)
-    log_info(logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1);
 }
 
 void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
@@ -344,7 +344,7 @@ void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint
     uint32_t destino = leer_registro(operando1, registros);
     uint32_t origen  = leer_registro(operando2, registros);
     escribir_registro(operando1, destino + origen, registros);
-    log_info(logger, "## PID: %u - Ejecutando: SUM - %s %s", pid, operando1, operando2);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: SUM - %s %s", pid, operando1, operando2);
 }
 
 void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
@@ -352,7 +352,7 @@ void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint
     uint32_t destino = leer_registro(operando1, registros);
     uint32_t origen  = leer_registro(operando2, registros);
     escribir_registro(operando1, destino - origen, registros);
-    log_info(logger, "## PID: %u - Ejecutando: SUB - %s %s", pid, operando1, operando2);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: SUB - %s %s", pid, operando1, operando2);
 }
 
 void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
@@ -360,12 +360,12 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
     uint32_t valor = leer_registro(operando1, registros);
     if(valor != 0)
         registros->PC = (uint32_t) atoi(operando2);
-    log_info(logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2);
 }
 
 void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid) {
     //(falta MMU)
-    log_info(logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1);
+    loggear_info(logger, mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1);
 }
 
 void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid) {
@@ -395,7 +395,7 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registr
             ejecutar_copy_mem(instr.operando1, registros, pid);
             break;
         default:
-            log_error(logger, "PID: %u - Instruccion desconocida en EXECUTE", pid);
+            loggear_error(logger, mutex_logger, "PID: %u - Instruccion desconocida en EXECUTE", pid);
             break;
     }
 }
@@ -423,7 +423,7 @@ void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler_peti
     enviar_paquete(p, socket_scheduler_peticiones);
     eliminar_paquete(p);
 
-    log_info(logger, "PID: %u - Interrupcion + Contexto devuelto al Scheduler (PC:%u)",
+    loggear_info(logger, mutex_logger, "PID: %u - Interrupcion + Contexto devuelto al Scheduler (PC:%u)",
              contexto->pid, contexto->registros->PC);
 }
 
@@ -463,7 +463,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         motivo_interrupcion = 0;
         pthread_mutex_unlock(&mutex_interrupcion);
         if(motivo != 0) {
-            log_info(logger, "## CPU - Interrupción DETECTADA en ciclo - Motivo: %u - PID: %u - PC: %u", motivo, pid, contexto->registros->PC);
+            loggear_info(logger, mutex_logger, "## CPU - Interrupción DETECTADA en ciclo - Motivo: %u - PID: %u - PC: %u", motivo, pid, contexto->registros->PC);
             interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler, contexto, motivo);
             break; // corta el ciclo, espera nuevo PID
         }
