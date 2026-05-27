@@ -51,14 +51,14 @@ t_cpu_scheduler* buscar_cpu_por_socket_interrupciones(int socket) {
 
 void manejar_desconexion_io(int socket)
 {
-    loggear_info(logger, mutex_logger,
+    loggear_info(logger, &mutex_logger,
              "## Se detecta desconexión del IO (socket=%d)",
              socket);
 
     t_io* io = buscar_io_por_socket(socket);
 
     if (!io) {
-        loggear_warning(logger, mutex_logger,
+        loggear_warning(logger, &mutex_logger,
                     "## No hay IO asociada al socket %d",
                     socket);
         return;
@@ -81,7 +81,7 @@ void manejar_desconexion_io(int socket)
             break;
     }
 
-    loggear_info(logger, mutex_logger, "## Se desconecta la IO %s", nombreTipo);
+    loggear_info(logger, &mutex_logger, "## Se desconecta la IO %s", nombreTipo);
 
     pthread_mutex_lock(&mutexListaIOs);
 
@@ -100,7 +100,7 @@ void manejar_desconexion_cpu(int socket) {
         cpu = buscar_cpu_por_socket_interrupciones(socket);
     
     if (!cpu) {
-        loggear_warning(logger, mutex_logger, "CPU con socket %d no encontrado", socket);
+        loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
     
@@ -110,7 +110,7 @@ void manejar_desconexion_cpu(int socket) {
     if (worker->ejecutando != NULL) {
         t_query* q = worker->ejecutando;
         
-        loggear_info(logger, mutex_logger, 
+        loggear_info(logger, &mutex_logger, 
                  "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
                  worker->id, q->qid, list_size(listaCPUsConectados) - 1);
         
@@ -123,7 +123,7 @@ void manejar_desconexion_cpu(int socket) {
         enviar_fin_query(q, "Cancelada por desconexion del Worker");
         
     } else {*/
-        loggear_info(logger, mutex_logger, "## Se desconecta el CPU %d", cpu->id);
+        loggear_info(logger, &mutex_logger, "## Se desconecta el CPU %d", cpu->id);
     //}
     
     // Remover de la lista

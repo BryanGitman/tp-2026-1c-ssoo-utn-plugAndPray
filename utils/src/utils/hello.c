@@ -66,7 +66,7 @@ int iniciar_servidor(const char* puerto){
     err = listen(socket_servidor, SOMAXCONN);
 
 	if(err != 0)
-		loggear_error(logger, mutex_logger, "Error con el puerto %s: %d", puerto, err);
+		loggear_error(logger, &mutex_logger, "Error con el puerto %s: %d", puerto, err);
 
 	freeaddrinfo(servinfo);
 	pthread_mutex_lock(&mutex_logger);
@@ -81,7 +81,7 @@ int esperar_cliente(int socket_servidor){
 
 	// Aceptamos un nuevo cliente --> accept()
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
-	loggear_info(logger, mutex_logger, "Se conecto un cliente!");
+	loggear_info(logger, &mutex_logger, "Se conecto un cliente!");
 
 	return socket_cliente;
 }
@@ -115,7 +115,7 @@ char* recibir_mensaje(int socket_cliente)
     char* buffer = recibir_buffer(&size, socket_cliente); // malloc interno
 
     if (!buffer) return NULL;
-    //loggear_info(logger, mutex_logger, "Me llego el mensaje: %s", buffer);
+    //loggear_info(logger, &mutex_logger, "Me llego el mensaje: %s", buffer);
 
     return buffer; // el caller debe hacer free(msg);
 }

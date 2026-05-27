@@ -85,7 +85,7 @@ void cerrar_servidor()
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
-    loggear_info(logger, mutex_logger, "KERNEL MEMORY cerrado correctamente.");
+    loggear_info(logger, &mutex_logger, "KERNEL MEMORY cerrado correctamente.");
 
     if (scripts_basepath) { free(scripts_basepath); scripts_basepath = NULL; }
     if (cfg)    { config_destroy(cfg); cfg = NULL; }
@@ -101,7 +101,7 @@ static void uso(const char* prog){
 }
 
 void sigint(int signum) {
-    loggear_info(logger, mutex_logger, "Cerrando KERNEL MEMORY por SIGINT...");
+    loggear_info(logger, &mutex_logger, "Cerrando KERNEL MEMORY por SIGINT...");
     correr = 0;
     cerrar_servidor();
     exit(EXIT_SUCCESS);
@@ -113,7 +113,7 @@ void sigint(int signum) {
 // -----------------------------------------------------------------------
 void notificar_corrupcion(/*uint32_t pid*/) {
     if (socket_scheduler_avisos < 0) {
-        loggear_error(logger, mutex_logger, "No hay socket de avisos del Scheduler activo");
+        loggear_error(logger, &mutex_logger, "No hay socket de avisos del Scheduler activo");
         return;
     }
     int op = OP_ATENDER_CORRUPCION;
@@ -132,7 +132,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "Scheduler desconectado (peticiones, sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Scheduler desconectado (peticiones, sock=%d)", sock);
             socket_scheduler_peticiones = -1;
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -146,7 +146,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 t_list* valores = recibir_paquete(sock);
                 uint32_t pid = *(uint32_t*) list_get(valores, 0);
                 char* path_instrucciones = (char*) list_get(valores, 1);
-                loggear_info(logger, mutex_logger,"Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
+                loggear_info(logger, &mutex_logger,"Recibo proceso nuevo PID=%d PATH=%s", pid, path_instrucciones);
 
                 //lo agrego a la lista de paths por PID
                 t_proceso *proceso = malloc(sizeof(t_proceso));
@@ -176,7 +176,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 list_destroy_and_destroy_elements(valores, free);
 
-                loggear_info(logger, mutex_logger, "## PID: %u - Proceso Creado", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %u - Proceso Creado", pid);
                 t_paquete* op_avisar = crear_paquete();
                 op_avisar->codigo_operacion = OP_CONTEXTO_CREADO;
                 agregar_a_paquete(op_avisar, &pid, sizeof(uint32_t));
@@ -195,7 +195,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
 
                 t_paquete* resp = crear_paquete();
                 resp->codigo_operacion = OP_DATOS_STDOUT;
@@ -222,7 +222,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
+                loggear_info(logger, &mutex_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
 
                 t_paquete* resp = crear_paquete();
                 resp->codigo_operacion = OP_ESCRITURA_STDIN;
@@ -243,7 +243,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
                 if (!campos || list_size(campos) < 3) {
-                    loggear_error(logger, mutex_logger, "Paquete OP_DEVOLVER_CONTEXTO inválido");
+                    loggear_error(logger, &mutex_logger, "Paquete OP_DEVOLVER_CONTEXTO inválido");
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
@@ -263,7 +263,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
                 int pid = *(int*) list_get(campos, 0);
-                loggear_info(logger, mutex_logger, "PID: %d - Finalizar Proceso", pid);
+                loggear_info(logger, &mutex_logger, "PID: %d - Finalizar Proceso", pid);
 
                 // buscar_contexto_por_pid ya toma su propio mutex internamente
                 t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
@@ -285,7 +285,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
             case OP_BLOQUEAR_PROCESO: {
                 t_list* campos = recibir_paquete(sock);
                 int pid = *(int*) list_get(campos, 0);
-                loggear_info(logger, mutex_logger, "PID: %d - Bloquear Proceso", pid);
+                loggear_info(logger, &mutex_logger, "PID: %d - Bloquear Proceso", pid);
 
                 // Implementar lógica de bloqueo aquí (mandar a swap)
 
@@ -302,14 +302,14 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 // Implementar lógica de malloc aquí
                 if(tamanio > tamanio_memoria) { //en realidad es si no podemos crear un segmento (si no hay hueco disponible)
-                    loggear_warning(logger, mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
+                    loggear_warning(logger, &mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
                     send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-                loggear_info(logger, mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
                 send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
@@ -326,7 +326,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 t_list* tabla_segmentos = buscar_contexto_por_pid(pid)->tabla_segmentos;
                 t_segmento* segmento = buscar_segmento_por_id(tabla_segmentos, id_segmento);
                 if (!segmento) {
-                    loggear_warning(logger, mutex_logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
+                    loggear_warning(logger, &mutex_logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
                     int op_notificar = OP_MEM_FREE_FAIL;
                     send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
@@ -337,14 +337,14 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //buscar el segmento en memoria y liberarlo y marcarlo como libre (aún no implementado)
                 int op_notificar = OP_MEM_FREE_OK;
                 send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-                loggear_info(logger, mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
+                loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
 
             default:{
-                loggear_warning(logger, mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 //shutdown(sock, SHUT_RDWR);
                 //close(sock);
                 //return NULL;
@@ -366,7 +366,7 @@ void* atender_cliente_scheduler_avisos(void* arg) {
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "Scheduler desconectado (avisos, sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Scheduler desconectado (avisos, sock=%d)", sock);
             socket_scheduler_avisos = -1;
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -375,7 +375,7 @@ void* atender_cliente_scheduler_avisos(void* arg) {
 
         // Este canal es unidireccional: Memory → Scheduler.
         // Si llega algo inesperado, solo se loguea.
-        loggear_warning(logger, mutex_logger, "Operación inesperada en canal de avisos (%d) sock=%d", op, sock);
+        loggear_warning(logger, &mutex_logger, "Operación inesperada en canal de avisos (%d) sock=%d", op, sock);
     }
 
     return NULL;
@@ -387,7 +387,7 @@ void* atender_cliente_cpu(void* arg) {
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "CPU desconectada (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "CPU desconectada (sock=%d)", sock);
             manejar_desconexion_cpu(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -405,7 +405,7 @@ void* atender_cliente_cpu(void* arg) {
                 uint32_t pid = *(uint32_t*) list_get(valores, 0);
                 list_destroy_and_destroy_elements(valores, free);
 
-                loggear_info(logger, mutex_logger, "DEBUG OP_PEDIR_CONTEXTO para PID=%u", pid);
+                loggear_info(logger, &mutex_logger, "DEBUG OP_PEDIR_CONTEXTO para PID=%u", pid);
 
                 //busco el contexto de ejecución por PID, si no existe lo creo y lo agrego a la lista de contextos
                 t_contexto_ejecucion* unContexto = buscar_contexto_por_pid(pid);
@@ -428,7 +428,7 @@ void* atender_cliente_cpu(void* arg) {
                 //buscar instrucción de acuerdo al pid y pc
                 char* linea = buscar_instruccion_por_pid(pid, pc);
                 if (!linea) {
-                    loggear_error(logger, mutex_logger, "No se encontró línea %u para PID %u", pc, pid);
+                    loggear_error(logger, &mutex_logger, "No se encontró línea %u para PID %u", pc, pid);
                     break;
                 }
 
@@ -439,13 +439,13 @@ void* atender_cliente_cpu(void* arg) {
                 enviar_paquete(p, sock);
                 eliminar_paquete(p);
 
-                loggear_info(logger, mutex_logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
+                loggear_info(logger, &mutex_logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, pc, linea);
                 
                 break;
             }
             
             default:{
-                loggear_warning(logger, mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 //shutdown(sock, SHUT_RDWR);
                 //close(sock);
                 //return NULL;
@@ -462,7 +462,7 @@ void* atender_cliente_stick(void* arg) {
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "Memory Stick desconectado (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Memory Stick desconectado (sock=%d)", sock);
             manejar_desconexion_stick(sock);
 
             notificar_corrupcion(0);
@@ -473,7 +473,7 @@ void* atender_cliente_stick(void* arg) {
         }
 
         // Agregar cases según protocolo con Stick
-        loggear_warning(logger, mutex_logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
+        loggear_warning(logger, &mutex_logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
     }
 
     return NULL;
@@ -485,7 +485,7 @@ void* atender_cliente_swap(void* arg) {
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "Swap desconectada (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Swap desconectada (sock=%d)", sock);
             socket_swap = -1;
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -493,7 +493,7 @@ void* atender_cliente_swap(void* arg) {
         }
 
         // Agregar cases según protocolo con Swap
-        loggear_warning(logger, mutex_logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
+        loggear_warning(logger, &mutex_logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
     }
 
     return NULL;
@@ -505,7 +505,7 @@ void *atender_cliente(void *arg)
 
     int op = recibir_operacion(sock);
     if (op <= 0) {
-        loggear_info(logger, mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
+        loggear_info(logger, &mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
         shutdown(sock, SHUT_RDWR);
         close(sock);
         return NULL;
@@ -518,14 +518,14 @@ void *atender_cliente(void *arg)
         // FIX: dos cases separados, uno por cada socket del Scheduler
         case OP_HELLO_SCHEDULER_PETICIONES: {
             if (socket_scheduler_peticiones > 0) {
-                loggear_error(logger, mutex_logger, "ERR0R: Ya existe un socket de peticiones activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_peticiones);
+                loggear_error(logger, &mutex_logger, "ERR0R: Ya existe un socket de peticiones activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_peticiones);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
             }
 
             socket_scheduler_peticiones = sock;
-            loggear_info(logger, mutex_logger, "## Kernel Scheduler - socket PETICIONES conectado (fd=%d)", sock);
+            loggear_info(logger, &mutex_logger, "## Kernel Scheduler - socket PETICIONES conectado (fd=%d)", sock);
 
             // El hilo se queda atendiendo las peticiones del Scheduler
             atender_cliente_scheduler_peticiones((void*)(intptr_t) sock);
@@ -534,14 +534,14 @@ void *atender_cliente(void *arg)
 
         case OP_HELLO_SCHEDULER_AVISOS: {
             if (socket_scheduler_avisos > 0) {
-                loggear_error(logger, mutex_logger, "ERR0R: Ya existe un socket de avisos activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_avisos);
+                loggear_error(logger, &mutex_logger, "ERR0R: Ya existe un socket de avisos activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_avisos);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
             }
 
             socket_scheduler_avisos = sock;
-            loggear_info(logger, mutex_logger, "## Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
+            loggear_info(logger, &mutex_logger, "## Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
 
             // El hilo se queda atendiendo el canal de avisos
             atender_cliente_scheduler_avisos((void*)(intptr_t) sock);
@@ -564,7 +564,7 @@ void *atender_cliente(void *arg)
             pthread_mutex_unlock(&mutexCPUsConectados);
             //agregar? hay problemas si dos cpus se conectan "al mismo tiempo"?
 
-            loggear_info(logger, mutex_logger,"## CPU %d Conectada", id_cpu);
+            loggear_info(logger, &mutex_logger,"## CPU %d Conectada", id_cpu);
 
             //provisorio, no lo hace aca pero por ahora le dice al cpu que pruebe conectarse a stick solo una vez cuando se conecta con memory
 
@@ -573,7 +573,7 @@ void *atender_cliente(void *arg)
             pthread_mutex_unlock(&mutexListaSticks);
 
             if (!stick) {
-                loggear_warning(logger, mutex_logger, "No hay Memory Sticks conectados todavía para CPU %u", id_cpu);
+                loggear_warning(logger, &mutex_logger, "No hay Memory Sticks conectados todavía para CPU %u", id_cpu);
                 break;
             }
 
@@ -597,7 +597,7 @@ void *atender_cliente(void *arg)
 
             int op2 = recibir_operacion(sock);
             if (op2 != OP_STICK_CONFIG) { 
-                loggear_error(logger, mutex_logger, "ERR0R: Memory Stick no envió tamaño ni puerto (sock=%d)", sock);
+                loggear_error(logger, &mutex_logger, "ERR0R: Memory Stick no envió tamaño ni puerto (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
@@ -619,14 +619,14 @@ void *atender_cliente(void *arg)
 
             list_destroy_and_destroy_elements(valores, free);
 
-            loggear_info(logger, mutex_logger,"## Memory Stick de %d bytes Conectada", size_stick);
-            loggear_info(logger, mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
+            loggear_info(logger, &mutex_logger,"## Memory Stick de %d bytes Conectada", size_stick);
+            loggear_info(logger, &mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
             
             //aumentar tamaño máximo de la memoria total y notificar al Scheduler
             tamanio_memoria += size_stick;
             int op_notificar = OP_TAMANIO_MEMORIA_ACTUALIZADO;
             send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-            loggear_info(logger, mutex_logger, "Tamaño de la memoria actualizado de %d a %d bytes", tamanio_memoria - size_stick, tamanio_memoria);
+            loggear_info(logger, &mutex_logger, "Tamaño de la memoria actualizado de %d a %d bytes", tamanio_memoria - size_stick, tamanio_memoria);
 
             // El hilo se queda atendiendo este Stick
             atender_cliente_stick((void*)(intptr_t) sock);
@@ -636,7 +636,7 @@ void *atender_cliente(void *arg)
         case OP_HELLO_SWAP:{
 
             if (socket_swap > 0) {
-                loggear_error(logger, mutex_logger, "ERR0R: Ya existe una instancia activa de SWAP (sock=%d, sock original=%d)", sock, socket_swap);
+                loggear_error(logger, &mutex_logger, "ERR0R: Ya existe una instancia activa de SWAP (sock=%d, sock original=%d)", sock, socket_swap);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
@@ -644,7 +644,7 @@ void *atender_cliente(void *arg)
 
             int op2 = recibir_operacion(sock);
             if (op2 != OP_SWAP_SIZES) { 
-                loggear_error(logger, mutex_logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
+                loggear_error(logger, &mutex_logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
@@ -656,7 +656,7 @@ void *atender_cliente(void *arg)
             list_destroy_and_destroy_elements(valores, free);
 
             socket_swap = sock;
-            loggear_info(logger, mutex_logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", size_swap, size_block_swap);
+            loggear_info(logger, &mutex_logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", size_swap, size_block_swap);
 
             // El hilo se queda atendiendo Swap
             atender_cliente_swap((void*)(intptr_t) sock);
@@ -665,7 +665,7 @@ void *atender_cliente(void *arg)
 
         default:
         {
-            loggear_warning(logger, mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            loggear_warning(logger, &mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             return NULL;
@@ -694,18 +694,18 @@ int main(int argc, char* argv[]) {
     listaContextos      = list_create();
     listaPathsXPID      = list_create();
 
-    loggear_info(logger, mutex_logger, "Iniciando servidor KERNEL MEMORY...");
+    loggear_info(logger, &mutex_logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
     fd_servidor = iniciar_servidor(puerto);
     if (fd_servidor < 0) {
-        loggear_error(logger, mutex_logger, "Error al crear servidor");
+        loggear_error(logger, &mutex_logger, "Error al crear servidor");
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
 
-    loggear_info(logger, mutex_logger, "Servidor escuchando en puerto %s", puerto);
+    loggear_info(logger, &mutex_logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
     scripts_basepath = strdup(config_get_string_value(cfg, "SCRIPTS_BASEPATH"));

@@ -80,7 +80,7 @@ void cerrar_servidor()
     liberar_colas();
 
     if (logger) {
-        loggear_info(logger, mutex_logger, "KERNEL SCHEDULER cerrado correctamente.");
+        loggear_info(logger, &mutex_logger, "KERNEL SCHEDULER cerrado correctamente.");
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
@@ -89,7 +89,7 @@ void cerrar_servidor()
 }
 
 void sigint(int signum) {
-    loggear_info(logger, mutex_logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
+    loggear_info(logger, &mutex_logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
     correr = 0;
     cerrar_servidor();
     exit(EXIT_SUCCESS);
@@ -99,13 +99,13 @@ void *atender_servidor_peticiones(void *arg) {
     int sock = (intptr_t) arg;
 
     while (1) {
-        loggear_info(logger, mutex_logger, "DEBUG atender_servidor_peticiones: esperando operacion...");
+        loggear_info(logger, &mutex_logger, "DEBUG atender_servidor_peticiones: esperando operacion...");
         int op = recibir_operacion(sock);
-        loggear_info(logger, mutex_logger, "DEBUG atender_servidor_peticiones: recibi op=%d", op);
+        loggear_info(logger, &mutex_logger, "DEBUG atender_servidor_peticiones: recibi op=%d", op);
 
         if (op <= 0) {
             if (correr) {
-                loggear_error(logger, mutex_logger, "Conexión cerrada por el Kernel Memory (peticiones)");
+                loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory (peticiones)");
                 cerrar_servidor();
                 exit(EXIT_FAILURE);
             }
@@ -117,10 +117,10 @@ void *atender_servidor_peticiones(void *arg) {
                 break;
             }
             case OP_CONTEXTO_CREADO: {
-                loggear_info(logger, mutex_logger, "DEBUG: recibí OP_CONTEXTO_CREADO");
+                loggear_info(logger, &mutex_logger, "DEBUG: recibí OP_CONTEXTO_CREADO");
                 t_list* campos = recibir_paquete(sock);
                 if (!campos || list_size(campos) < 1) {
-                    loggear_error(logger, mutex_logger, "OP_CONTEXTO_CREADO sin payload");
+                    loggear_error(logger, &mutex_logger, "OP_CONTEXTO_CREADO sin payload");
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
@@ -158,14 +158,14 @@ void *atender_servidor_peticiones(void *arg) {
                 pid_stdin_pendiente = 0;
                 pthread_mutex_unlock(&mutex_stdin_pendiente);
 
-                loggear_info(logger, mutex_logger, "## (%u) STDIN escrito en Memory - pasa a READY", pid);
+                loggear_info(logger, &mutex_logger, "## (%u) STDIN escrito en Memory - pasa a READY", pid);
                 replanificar(pid);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             default:
-                loggear_warning(logger, mutex_logger, "Operación desconocida (%d) en sock peticiones=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock peticiones=%d", op, sock);
                 break;
         }
     }
@@ -178,13 +178,13 @@ void *atender_servidor_avisos(void *arg) {
     int sock = (intptr_t) arg;
 
     while (1) {
-        loggear_info(logger, mutex_logger, "DEBUG atender_servidor_avisos: esperando operacion...");
+        loggear_info(logger, &mutex_logger, "DEBUG atender_servidor_avisos: esperando operacion...");
         int op = recibir_operacion(sock);
-        loggear_info(logger, mutex_logger, "DEBUG atender_servidor_avisos: recibi op=%d", op);
+        loggear_info(logger, &mutex_logger, "DEBUG atender_servidor_avisos: recibi op=%d", op);
 
         if (op <= 0) {
             if (correr) {
-                loggear_error(logger, mutex_logger, "Conexión cerrada por el Kernel Memory (avisos)");
+                loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory (avisos)");
                 cerrar_servidor();
                 exit(EXIT_FAILURE);
             }
@@ -198,27 +198,27 @@ void *atender_servidor_avisos(void *arg) {
                 break;
             }
             case OP_TAMANIO_MEMORIA_ACTUALIZADO: {
-                loggear_info(logger, mutex_logger, "Tamaño de memoria actualizado");
+                loggear_info(logger, &mutex_logger, "Tamaño de memoria actualizado");
                 break;
             }
             case OP_MEM_ALLOC_OK: {
-                loggear_info(logger, mutex_logger, "Memoria asignada correctamente");
+                loggear_info(logger, &mutex_logger, "Memoria asignada correctamente");
                 break;
             }
             case OP_MEM_ALLOC_FAIL: {
-                loggear_error(logger, mutex_logger, "Fallo al asignar memoria");
+                loggear_error(logger, &mutex_logger, "Fallo al asignar memoria");
                 break;
             }
             case OP_MEM_FREE_OK: {
-                loggear_info(logger, mutex_logger, "Memoria liberada correctamente");
+                loggear_info(logger, &mutex_logger, "Memoria liberada correctamente");
                 break;
             }
             case OP_MEM_FREE_FAIL: {
-                loggear_error(logger, mutex_logger, "Fallo al liberar memoria");
+                loggear_error(logger, &mutex_logger, "Fallo al liberar memoria");
                 break;
             }
             default:
-                loggear_warning(logger, mutex_logger, "Operación desconocida (%d) en sock avisos=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock avisos=%d", op, sock);
                 break;
         }
     }
@@ -229,12 +229,12 @@ void *atender_servidor_avisos(void *arg) {
 
 void* atender_cliente_cpu_peticiones(void* arg) {
     int sock = (intptr_t) arg;
-    loggear_info(logger, mutex_logger, "[PETICIONES] hilo arrancado con sock=%d", sock);
+    loggear_info(logger, &mutex_logger, "[PETICIONES] hilo arrancado con sock=%d", sock);
 
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "CPU desconectada (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "CPU desconectada (sock=%d)", sock);
             manejar_desconexion_cpu(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -248,7 +248,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 uint32_t pid = *(uint32_t*) list_get(campos, 0);
                 tipo_instruccion tipo_syscall = *(tipo_instruccion*) list_get(campos, 1);
 
-                loggear_info(logger, mutex_logger, "## (%u) - Solicitó syscall: %s", pid, syscall_a_string(tipo_syscall));
+                loggear_info(logger, &mutex_logger, "## (%u) - Solicitó syscall: %s", pid, syscall_a_string(tipo_syscall));
 
                 t_pcb* pcb = buscar_pcb_por_pid(pid);
                 if (pcb) {
@@ -383,7 +383,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                         break;
                     }
                     default:
-                        loggear_warning(logger, mutex_logger, "Syscall desconocida (%d)", tipo_syscall);
+                        loggear_warning(logger, &mutex_logger, "Syscall desconocida (%d)", tipo_syscall);
                         break;
                 }
                 list_destroy_and_destroy_elements(campos, free);
@@ -401,10 +401,10 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
                 // FIX 2: chequear que pcb no sea NULL antes de acceder a sus campos
                 if (pcb) {
-                    loggear_info(logger, mutex_logger, "[INTERRUPCION] PID=%u estado actual antes de cambiar: %s",
+                    loggear_info(logger, &mutex_logger, "[INTERRUPCION] PID=%u estado actual antes de cambiar: %s",
                              pid, estado_a_string(pcb->estadoActual));
                 } else {
-                    loggear_warning(logger, mutex_logger, "[INTERRUPCION] PID=%u no encontrado (ya finalizó), ignorando", pid);
+                    loggear_warning(logger, &mutex_logger, "[INTERRUPCION] PID=%u no encontrado (ya finalizó), ignorando", pid);
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
@@ -435,12 +435,12 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 // (otro hilo puede haberlo finalizado mientras procesábamos el contexto)
                 t_pcb* pcb_actual = buscar_pcb_por_pid(pid);
                 if (pcb_actual && pcb_actual->estadoActual == ESTADO_EXEC) {
-                    loggear_info(logger, mutex_logger, "[INTERRUPCION] PID=%u | estado=%s | pcb=%p",
+                    loggear_info(logger, &mutex_logger, "[INTERRUPCION] PID=%u | estado=%s | pcb=%p",
                              pid, estado_a_string(pcb_actual->estadoActual), (void*)pcb_actual);
                     cambiar_estado(pcb_actual, cola_ready);
-                    loggear_info(logger, mutex_logger, "[INTERRUPCION] cambiar_estado completado");
+                    loggear_info(logger, &mutex_logger, "[INTERRUPCION] cambiar_estado completado");
                     sem_post(&sem_hayReady);
-                    loggear_info(logger, mutex_logger, "[INTERRUPCION] sem_post completado");
+                    loggear_info(logger, &mutex_logger, "[INTERRUPCION] sem_post completado");
                 }
 
                 t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
@@ -450,12 +450,12 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     sem_post(&sem_cpusDisponibles);
                 }
 
-                loggear_info(logger, mutex_logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
+                loggear_info(logger, &mutex_logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             default: {
-                loggear_warning(logger, mutex_logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                 break;
             }
         }
@@ -466,12 +466,12 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
 void* atender_cliente_cpu_interrupciones(void* arg) {
     int sock = (intptr_t) arg;
-    loggear_info(logger, mutex_logger, "[INTERRUPCIONES] hilo arrancado con sock=%d", sock);
+    loggear_info(logger, &mutex_logger, "[INTERRUPCIONES] hilo arrancado con sock=%d", sock);
 
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "CPU desconectada (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "CPU desconectada (sock=%d)", sock);
             manejar_desconexion_cpu(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -486,16 +486,16 @@ void* atender_cliente_cpu_interrupciones(void* arg) {
                 list_destroy_and_destroy_elements(campos, free);
 
                 if (motivo == OP_INT_QUANTUM) {
-                    loggear_info(logger, mutex_logger, "## (%u) - Quantum expirado, esperando contexto de vuelta", pid);
+                    loggear_info(logger, &mutex_logger, "## (%u) - Quantum expirado, esperando contexto de vuelta", pid);
                 } else if (motivo == OP_INT_BSOD) {
                     sem_post(&sem_cpus_terminadas);
                 } else {
-                    loggear_warning(logger, mutex_logger, "Motivo de interrupcion desconocido: %u (PID=%u)", motivo, pid);
+                    loggear_warning(logger, &mutex_logger, "Motivo de interrupcion desconocido: %u (PID=%u)", motivo, pid);
                 }
                 break;
             }
             default: {
-                loggear_warning(logger, mutex_logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación CPU desconocida (%d) en sock=%d", op, sock);
                 break;
             }
         }
@@ -510,7 +510,7 @@ void* atender_cliente_io(void* arg) {
     while (1) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "IO desconectado (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "IO desconectado (sock=%d)", sock);
             manejar_desconexion_io(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -520,7 +520,7 @@ void* atender_cliente_io(void* arg) {
         if (op == OP_BYE_IO) {
             manejar_chau_io(sock, socket_memory_peticiones);
         } else {
-            loggear_warning(logger, mutex_logger, "Operación IO desconocida (%d) en sock=%d", op, sock);
+            loggear_warning(logger, &mutex_logger, "Operación IO desconocida (%d) en sock=%d", op, sock);
         }
     }
 
@@ -533,7 +533,7 @@ void *atender_cliente(void *arg)
 
     int op = recibir_operacion(sock);
     if (op <= 0) {
-        loggear_info(logger, mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
+        loggear_info(logger, &mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
         shutdown(sock, SHUT_RDWR);
         close(sock);
         return NULL;
@@ -543,7 +543,7 @@ void *atender_cliente(void *arg)
         case OP_HELLO_IO: {
             int op2 = recibir_operacion(sock);
             if (op2 != OP_ID_IO) {
-                loggear_error(logger, mutex_logger, "ERROR: IO no envió su tipo e ID (sock=%d)", sock);
+                loggear_error(logger, &mutex_logger, "ERROR: IO no envió su tipo e ID (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;
@@ -556,16 +556,16 @@ void *atender_cliente(void *arg)
 
             switch (op_tipo) {
                 case OP_TIPO_SLEEP:
-                    loggear_info(logger, mutex_logger, "Me llegó un IO de tipo SLEEP (id=%u)", id_io);
+                    loggear_info(logger, &mutex_logger, "Me llegó un IO de tipo SLEEP (id=%u)", id_io);
                     break;
                 case OP_TIPO_STDIN:
-                    loggear_info(logger, mutex_logger, "Me llegó un IO de tipo STDIN (id=%u)", id_io);
+                    loggear_info(logger, &mutex_logger, "Me llegó un IO de tipo STDIN (id=%u)", id_io);
                     break;
                 case OP_TIPO_STDOUT:
-                    loggear_info(logger, mutex_logger, "Me llegó un IO de tipo STDOUT (id=%u)", id_io);
+                    loggear_info(logger, &mutex_logger, "Me llegó un IO de tipo STDOUT (id=%u)", id_io);
                     break;
                 default:
-                    loggear_error(logger, mutex_logger, "Error: tipo de IO inválido (sock=%d)", sock);
+                    loggear_error(logger, &mutex_logger, "Error: tipo de IO inválido (sock=%d)", sock);
                     shutdown(sock, SHUT_RDWR);
                     close(sock);
                     return NULL;
@@ -602,7 +602,7 @@ void *atender_cliente(void *arg)
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
 
-            loggear_info(logger, mutex_logger, "## CPU %d Conectada", id_cpu);
+            loggear_info(logger, &mutex_logger, "## CPU %d Conectada", id_cpu);
             atender_cliente_cpu_peticiones((void*)(intptr_t) sock);
             break;
         }
@@ -623,7 +623,7 @@ void *atender_cliente(void *arg)
 
                 push_cola_mutex(cola_cpus_libres, cpu);
                 sem_post(&sem_cpusDisponibles);
-                loggear_info(logger, mutex_logger, "## CPU %d lista (ambos sockets)", id_cpu);
+                loggear_info(logger, &mutex_logger, "## CPU %d lista (ambos sockets)", id_cpu);
             }
 
             atender_cliente_cpu_interrupciones((void*)(intptr_t) sock);
@@ -631,7 +631,7 @@ void *atender_cliente(void *arg)
         }
 
         default:
-            loggear_warning(logger, mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            loggear_warning(logger, &mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             return NULL;
@@ -674,7 +674,7 @@ int main(int argc, char** argv){
     socket_memory_avisos     = crear_conexion(ip_memory, puerto_memory);
 
     if (socket_memory_peticiones < 0 || socket_memory_avisos < 0) {
-        loggear_error(logger, mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
+        loggear_error(logger, &mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
@@ -682,7 +682,7 @@ int main(int argc, char** argv){
         return EXIT_FAILURE;
     }
 
-    loggear_info(logger, mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     int op_avisos = OP_HELLO_SCHEDULER_AVISOS;
     send(socket_memory_avisos, &op_avisos, sizeof(op_avisos), 0);
@@ -702,19 +702,19 @@ int main(int argc, char** argv){
     pthread_detach(hilo_avisos);
     pthread_detach(hilo_peticiones);
 
-    loggear_info(logger, mutex_logger, "Iniciando servidor Kernel Scheduler...");
+    loggear_info(logger, &mutex_logger, "Iniciando servidor Kernel Scheduler...");
 
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
     fd_servidor = iniciar_servidor(puerto);
     if (fd_servidor < 0) {
-        loggear_error(logger, mutex_logger, "Error al crear servidor");
+        loggear_error(logger, &mutex_logger, "Error al crear servidor");
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
 
-    loggear_info(logger, mutex_logger, "Servidor escuchando en puerto %s", puerto);
+    loggear_info(logger, &mutex_logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
     planificar(ruta_cfg, path_proceso0, socket_memory_peticiones);

@@ -70,7 +70,7 @@ void cerrar_servidor()
     //hay que alamcenar primero el log antes de destruirlo
     //y el logger se destruye a lo ultimo siempre para que nada mas loguee
     if (logger) {
-        loggear_info(logger, mutex_logger, "MEMORY_STICK cerrado correctamente.");
+        loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
@@ -79,7 +79,7 @@ void cerrar_servidor()
 }
 
 void sigint(int signum) {
-    loggear_info(logger, mutex_logger, "Cerrando MEMORY_STICK por SIGINT...");
+    loggear_info(logger, &mutex_logger, "Cerrando MEMORY_STICK por SIGINT...");
 
     correr = 0;
 
@@ -99,7 +99,7 @@ void *atender_servidor(void *arg)
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
             if(correr){
-                loggear_error(logger, mutex_logger, "Conexión cerrada por el Kernel Memory");
+                loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory");
                 cerrar_servidor();
                 exit(EXIT_FAILURE);
             }
@@ -110,21 +110,21 @@ void *atender_servidor(void *arg)
             case OP_MENSAJE: {
                 t_list* campos = recibir_paquete(sock);
                 if (!campos || list_size(campos) < 1) {
-                    loggear_error(logger, mutex_logger, "OP_MENSAJE mal formado desde Kernel Memory");
+                    loggear_error(logger, &mutex_logger, "OP_MENSAJE mal formado desde Kernel Memory");
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
 
                 char* mensaje = list_get(campos, 0);  // string que mandó el Memory
 
-                loggear_info(logger, mutex_logger, "## Lectura realizada: %s", mensaje);
+                loggear_info(logger, &mutex_logger, "## Lectura realizada: %s", mensaje);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
 
             default:
-                loggear_warning(logger, mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;
         }
     }
@@ -140,7 +140,7 @@ void *atender_cliente(void *arg)
 
     int op = recibir_operacion(sock);
     if (op <= 0) {
-        loggear_info(logger, mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
+        loggear_info(logger, &mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
         shutdown(sock, SHUT_RDWR);
         close(sock);
         return NULL;
@@ -163,13 +163,13 @@ void *atender_cliente(void *arg)
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
 
-            loggear_info(logger, mutex_logger,"## CPU %d Conectada", id_cpu);
+            loggear_info(logger, &mutex_logger,"## CPU %d Conectada", id_cpu);
 
             break;
         }
 
         default:
-            loggear_warning(logger, mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            loggear_warning(logger, &mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             return NULL;
@@ -182,7 +182,7 @@ void *atender_cliente(void *arg)
         op = recibir_operacion(sock);
 
         if (op <= 0) {
-            loggear_info(logger, mutex_logger, "Cliente desconectado (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Cliente desconectado (sock=%d)", sock);
             manejar_desconexion_cpu(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -194,7 +194,7 @@ void *atender_cliente(void *arg)
         // el acceso al buffer 'memoria' siempre debe hacerse con pthread_mutex_lock(&mutex_memoria)
         switch (op) {
             default:
-                loggear_warning(logger, mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;
         }
     }
@@ -228,14 +228,14 @@ int main(int argc, char** argv){
     //conexion con Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
-        loggear_error(logger, mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
+        loggear_error(logger, &mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
-    loggear_info(logger, mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     // guardar socket global para poder notificar eventos a Memory desde atender_cliente
     socket_memory_global = socket_memory;
@@ -259,18 +259,18 @@ int main(int argc, char** argv){
 
     listaCPUsConectados = list_create();
 
-    loggear_info(logger, mutex_logger, "Iniciando servidor Memory Stick...");
+    loggear_info(logger, &mutex_logger, "Iniciando servidor Memory Stick...");
     
     fd_servidor = iniciar_servidor(puerto);
     if (fd_servidor < 0) {
-        loggear_error(logger, mutex_logger, "Error al crear servidor");
+        loggear_error(logger, &mutex_logger, "Error al crear servidor");
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
 
-    loggear_info(logger, mutex_logger, "Servidor escuchando en puerto %s", puerto);
+    loggear_info(logger, &mutex_logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
     // loop principal: acepta conexiones de cualquier CPU que Memory le indique conectarse

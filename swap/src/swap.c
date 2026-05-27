@@ -31,7 +31,7 @@ int main(int argc, char* argv[]) {
 
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
-        loggear_error(logger, mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
+        loggear_error(logger, &mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
@@ -39,7 +39,7 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    loggear_info(logger, mutex_logger, "## Conectado a Kernel Memory");
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory");
 
     int op_swap = OP_HELLO_SWAP;
     send(socket_memory, &op_swap, sizeof(op_swap), 0);
@@ -54,7 +54,7 @@ int main(int argc, char* argv[]) {
     while(1) {
         int cod_op=recibir_operacion(socket_memory); 
         if (cod_op <= 0) {
-            loggear_error(logger, mutex_logger, "Conexión cerrada por Kernel Memory");
+            loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Memory");
             break;
         }
 
@@ -62,7 +62,7 @@ int main(int argc, char* argv[]) {
             //cases para operaciones del swap
             
             default:
-                loggear_warning(logger, mutex_logger, "Operación desconocida: %d", cod_op);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida: %d", cod_op);
                 break;
         }
     }

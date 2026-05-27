@@ -34,11 +34,11 @@ void crear_proceso(const char* path, uint32_t prioridad, int socket_memory) {
     enviar_path_proceso_a_memoria(path, pcb->id, socket_memory);
     pthread_mutex_unlock(&mutex_socket_memory);
 
-    loggear_info(logger, mutex_logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
+    loggear_info(logger, &mutex_logger, "## %d Se crea el proceso - Estado: NEW", pcb->id);
 }
 
 void finalizar_proceso_syscall(uint32_t pid, int socket_memory) {
-    loggear_info(logger, mutex_logger, "DEBUG: mandando OP_FINALIZAR_PROCESO para PID=%u", pid);
+    loggear_info(logger, &mutex_logger, "DEBUG: mandando OP_FINALIZAR_PROCESO para PID=%u", pid);
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_FINALIZAR_PROCESO;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
@@ -70,9 +70,9 @@ void confirmar_proceso_creado(uint32_t pid) {
     if (pcb) {
         push_cola_mutex(cola_new, pcb);
         sem_post(&sem_hayNew);
-        loggear_info(logger, mutex_logger, "## %d confirmado por Memory - ingresa a cola NEW", pcb->id);
+        loggear_info(logger, &mutex_logger, "## %d confirmado por Memory - ingresa a cola NEW", pcb->id);
     } else {
-        loggear_error(logger, mutex_logger, "confirmar_proceso_creado: no se encontró PID %u en pendientes", pid);
+        loggear_error(logger, &mutex_logger, "confirmar_proceso_creado: no se encontró PID %u en pendientes", pid);
     }
 }
 
@@ -81,14 +81,14 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
 
     int total = list_size(campos_contexto);
     if (total < 3) {
-        loggear_error(logger, mutex_logger, "campos_contexto incompleto: %d elementos", total);
+        loggear_error(logger, &mutex_logger, "campos_contexto incompleto: %d elementos", total);
         list_destroy_and_destroy_elements(campos_contexto, free);
         return;
     }
 
     int cant_segmentos = *(int*) list_get(campos_contexto, 2);
     if (cant_segmentos < 0 || (3 + cant_segmentos) > total) {
-        loggear_error(logger, mutex_logger, "cant_segmentos inválido: %d (total campos: %d)", cant_segmentos, total);
+        loggear_error(logger, &mutex_logger, "cant_segmentos inválido: %d (total campos: %d)", cant_segmentos, total);
         list_destroy_and_destroy_elements(campos_contexto, free);
         return;
     }
@@ -133,7 +133,7 @@ t_pcb* buscar_pcb_por_pid(uint32_t pid) {
         pthread_mutex_unlock(&cola->mutex);
     }
 
-    loggear_error(logger, mutex_logger, "No se encontró PCB con PID %d", pid);
+    loggear_error(logger, &mutex_logger, "No se encontró PCB con PID %d", pid);
     return NULL;
 }
 
@@ -156,13 +156,13 @@ void crear_mutex(char* nombre_mutex) {
     mutex->procesosBloqueados = list_create();
     pthread_mutex_init(&mutex->mutex, NULL);
     agregar_mutex_a_lista(mutex);
-    loggear_info(logger, mutex_logger, "Mutex '%s' creado", nombre_mutex);
+    loggear_info(logger, &mutex_logger, "Mutex '%s' creado", nombre_mutex);
 }
 
 bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
-        loggear_error(logger, mutex_logger, "No existe el mutex '%s'", nombre_mutex);
+        loggear_error(logger, &mutex_logger, "No existe el mutex '%s'", nombre_mutex);
         return false; // no fue bloqueado (error), replanificar igual
     }
 
@@ -171,12 +171,12 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     if (mutex->valor > 0) {
         // mutex libre: el proceso lo toma y sigue ejecutando
         mutex->valor--;
-        loggear_info(logger, mutex_logger, "## (%d) Toma el Mutex '%s'", pid, nombre_mutex);
+        loggear_info(logger, &mutex_logger, "## (%d) Toma el Mutex '%s'", pid, nombre_mutex);
         pthread_mutex_unlock(&mutex->mutex);
         return false; // NO fue bloqueado
     } else {
         // mutex tomado: el proceso queda bloqueado
-        loggear_info(logger, mutex_logger, "## (%d) Bloqueado esperando Mutex '%s'", pid, nombre_mutex);
+        loggear_info(logger, &mutex_logger, "## (%d) Bloqueado esperando Mutex '%s'", pid, nombre_mutex);
         list_add(mutex->procesosBloqueados, (void*)(uintptr_t)pid);
         t_pcb* pcb = buscar_pcb_por_pid(pid);
         if (pcb) {
@@ -190,7 +190,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
 void desbloquear_mutex(char* nombre_mutex) {
     t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
-        loggear_error(logger, mutex_logger, "No existe el mutex '%s'", nombre_mutex);
+        loggear_error(logger, &mutex_logger, "No existe el mutex '%s'", nombre_mutex);
         return;
     }
 
@@ -199,11 +199,11 @@ void desbloquear_mutex(char* nombre_mutex) {
     if (list_is_empty(mutex->procesosBloqueados)) {
         // nadie esperaba, se libera el mutex
         mutex->valor++;
-        loggear_info(logger, mutex_logger, "Mutex '%s' liberado", nombre_mutex);
+        loggear_info(logger, &mutex_logger, "Mutex '%s' liberado", nombre_mutex);
     } else {
         // hay un proceso esperando: lo despertamos
         uint32_t pid_desbloqueado = (uint32_t)(uintptr_t) list_remove(mutex->procesosBloqueados, 0);
-        loggear_info(logger, mutex_logger, "## (%d) Libera el Mutex '%s'", pid_desbloqueado, nombre_mutex);
+        loggear_info(logger, &mutex_logger, "## (%d) Libera el Mutex '%s'", pid_desbloqueado, nombre_mutex);
         t_pcb* pcb = buscar_pcb_por_pid(pid_desbloqueado);
         if (pcb) {
             cambiar_estado(pcb, cola_ready);
@@ -235,7 +235,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
     if (io == NULL) {
-        loggear_error(logger, mutex_logger, "No hay IO de tipo STDOUT conectada");
+        loggear_error(logger, &mutex_logger, "No hay IO de tipo STDOUT conectada");
         return;
     }
 
@@ -279,7 +279,7 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_SLEEP);
     if (io == NULL) {
-        loggear_error(logger, mutex_logger, "No hay IO de tipo SLEEP conectada");
+        loggear_error(logger, &mutex_logger, "No hay IO de tipo SLEEP conectada");
         return;
     }
 
@@ -298,7 +298,7 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
     if (io == NULL) {
-        loggear_error(logger, mutex_logger, "No hay IO de tipo STDIN conectada");
+        loggear_error(logger, &mutex_logger, "No hay IO de tipo STDIN conectada");
         return;
     }
 
@@ -332,7 +332,7 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
     pthread_mutex_unlock(&mutexListaIOs);
 
     if (io_actual == NULL) {
-        loggear_error(logger, mutex_logger, "No se encontró IO con socket %d", socket_io);
+        loggear_error(logger, &mutex_logger, "No se encontró IO con socket %d", socket_io);
         list_destroy_and_destroy_elements(campos, free);
         return;
     }
@@ -341,7 +341,7 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
         char* bytes = (char*) list_get(campos, 1);
         t_ioSTDIN* stdin_info = buscar_stdin_info_por_pid(pid);
         if (stdin_info == NULL) {
-            loggear_error(logger, mutex_logger, "No se encontró info de STDIN para PID %d", pid);
+            loggear_error(logger, &mutex_logger, "No se encontró info de STDIN para PID %d", pid);
             list_destroy_and_destroy_elements(campos, free);
             return;
         }
@@ -365,7 +365,7 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
         return; 
     }
 
-    loggear_info(logger, mutex_logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);
+    loggear_info(logger, &mutex_logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);
     replanificar(pid);
     list_destroy_and_destroy_elements(campos, free);
 }

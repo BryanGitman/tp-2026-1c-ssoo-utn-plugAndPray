@@ -35,20 +35,20 @@ int main(int argc, char** argv){
     //conexion con Kernel Schedule
     int socket_kernel_scheduler = crear_conexion(ip_kernel_scheduler, puerto_kernel_scheduler);
     if(socket_kernel_scheduler < 0){
-        loggear_error(logger, mutex_logger, "No pude conectar a Kernel Schedule  %s:%s", ip_kernel_scheduler, puerto_kernel_scheduler);
+        loggear_error(logger, &mutex_logger, "No pude conectar a Kernel Schedule  %s:%s", ip_kernel_scheduler, puerto_kernel_scheduler);
         config_destroy(cfg);
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
-    loggear_info(logger, mutex_logger, "## Conectado a Kernel Scheduler");
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Scheduler");
 
     int op_tipo;
     if (strcmp(tipo, "STDIN") == 0)       op_tipo = OP_TIPO_STDIN;
     else if (strcmp(tipo, "STDOUT") == 0) op_tipo = OP_TIPO_STDOUT;
     else if (strcmp(tipo, "SLEEP") == 0)  op_tipo = OP_TIPO_SLEEP;
-    else { loggear_error(logger, mutex_logger, "Tipo inválido de IO");
+    else { loggear_error(logger, &mutex_logger, "Tipo inválido de IO");
         config_destroy(cfg);
         pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
@@ -73,7 +73,7 @@ int main(int argc, char** argv){
         int cod_op = recibir_operacion(socket_kernel_scheduler);
 
         if (cod_op <= 0) {
-            loggear_error(logger, mutex_logger, "Conexión cerrada por Kernel Scheduler");
+            loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler");
             break;
         }
 
@@ -83,8 +83,8 @@ int main(int argc, char** argv){
                 int pid        = *(int*) list_get(campos, 0);
                 int tam        = *(int*) list_get(campos, 1);
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Inicio de IO", pid);
-                loggear_info(logger, mutex_logger, "## PID: %d - Ingrese %d caracteres:", pid, tam);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Inicio de IO", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Ingrese %d caracteres:", pid, tam);
 
                 char* buffer = calloc(tam + 1, sizeof(char));
                 fgets(buffer, tam + 2, stdin);
@@ -102,7 +102,7 @@ int main(int argc, char** argv){
                 eliminar_paquete(resp);
                 free(buffer);
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Fin de IO", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Fin de IO", pid);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
@@ -112,8 +112,8 @@ int main(int argc, char** argv){
                 int pid         = *(int*)  list_get(campos, 0);
                 char* contenido = (char*)  list_get(campos, 1);
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Inicio de IO", pid);
-                loggear_info(logger, mutex_logger, "## PID: %d - %s", pid, contenido);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Inicio de IO", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %d - %s", pid, contenido);
 
                 t_paquete* resp = crear_paquete();
                 resp->codigo_operacion = OP_BYE_IO;
@@ -121,7 +121,7 @@ int main(int argc, char** argv){
                 enviar_paquete(resp, socket_kernel_scheduler);
                 eliminar_paquete(resp);
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Fin de IO", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Fin de IO", pid);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
@@ -131,8 +131,8 @@ int main(int argc, char** argv){
                 int pid        = *(int*) list_get(campos, 0);
                 int tiempo_ms  = *(int*) list_get(campos, 1);
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Inicio de IO", pid);
-                loggear_info(logger, mutex_logger, "## PID: %d - Haciendo sleep por %d milisegundos.", pid, tiempo_ms);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Inicio de IO", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Haciendo sleep por %d milisegundos.", pid, tiempo_ms);
 
                 usleep(tiempo_ms * 1000);
 
@@ -142,13 +142,13 @@ int main(int argc, char** argv){
                 enviar_paquete(resp, socket_kernel_scheduler);
                 eliminar_paquete(resp);
 
-                loggear_info(logger, mutex_logger, "## PID: %d - Fin de IO", pid);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Fin de IO", pid);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
 
             default:
-                loggear_warning(logger, mutex_logger, "Operación desconocida: %d", cod_op);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida: %d", cod_op);
                 break;
         }
     }
