@@ -18,7 +18,8 @@ extern char* instruccion_compartida;
 extern volatile uint32_t motivo_interrupcion;
 extern volatile uint32_t pid_ejecutando;
 extern pthread_mutex_t mutex_interrupcion;
-
+extern pthread_mutex_t mutex_instruccion;
+extern pthread_mutex_t mutex_contexto;
 typedef struct {
     tipo_instruccion tipo;
     char* operando1;

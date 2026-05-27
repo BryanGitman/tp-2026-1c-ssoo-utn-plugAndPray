@@ -18,8 +18,10 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
 
     sem_wait(&sem_instruccion_lista);
 
+    pthread_mutex_lock(&mutex_instruccion);
     char* instruccion = instruccion_compartida;
     instruccion_compartida = NULL;
+    pthread_mutex_unlock(&mutex_instruccion);
 
     loggear_info(logger, mutex_logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
     return instruccion; // instruccion formato string para DECODE

@@ -42,6 +42,8 @@ char* instruccion_compartida = NULL;
 volatile uint32_t motivo_interrupcion = 0;
 volatile uint32_t pid_ejecutando = 0;
 pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_instruccion  = PTHREAD_MUTEX_INITIALIZER; 
+pthread_mutex_t mutex_contexto = PTHREAD_MUTEX_INITIALIZER;
 
 // Función para enviar handshake + id
 void enviar_handshake_id_cpu(int socket, uint32_t id_cpu, int code_hello){ 
@@ -72,8 +74,10 @@ t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
     // espera que atender_memory deserialice el contexto y haga sem_post
     sem_wait(&sem_contexto_listo);
 
+    pthread_mutex_lock(&mutex_contexto);
     t_contexto_ejecucion* contexto = contexto_compartido;
     contexto_compartido = NULL;
+    pthread_mutex_unlock(&mutex_contexto);
 
     loggear_info(logger, mutex_logger, "PID: %u - Contexto recibido (PC=%u)", pid, contexto->registros->PC); // PC inicial
     return contexto;
@@ -109,8 +113,10 @@ void *atender_scheduler_peticiones(void *arg) {
                 uint32_t pid = recibir_pid(sock);
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
                 if (contexto == NULL) break;
+                pthread_mutex_lock(&mutex_interrupcion);
                 pid_ejecutando = pid;
                 motivo_interrupcion = 0;
+                pthread_mutex_unlock(&mutex_interrupcion);
                 ciclo_instruccion(pid, contexto, socket_memory, sock);
                 eliminar_contexto(contexto);
                 break;
@@ -142,13 +148,16 @@ void *atender_scheduler_interrupciones(void *arg) {
                 uint32_t pid    = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
                 
+                pthread_mutex_lock(&mutex_interrupcion);
                 //solo interrumpe si la interrupcion es para el proceso que esta ejecutando
                 if (pid == pid_ejecutando) {
+                    pthread_mutex_unlock(&mutex_interrupcion);
                     pthread_mutex_lock(&mutex_interrupcion);
                     motivo_interrupcion = motivo;
                     pthread_mutex_unlock(&mutex_interrupcion);
                     loggear_info(logger, mutex_logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
                 } else {
+                    pthread_mutex_unlock(&mutex_interrupcion);
                     loggear_warning(logger, mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_ejecutando);
                 }
                 break;
@@ -281,13 +290,17 @@ void *atender_memory(void *arg)
 
                 list_destroy_and_destroy_elements(campos, free); // una vez deserializado todo, ya no se necesita el paquete
 
+                pthread_mutex_lock(&mutex_contexto);
                 contexto_compartido = contexto;
+                pthread_mutex_unlock(&mutex_contexto);
                 sem_post(&sem_contexto_listo); // avisa a pedir_contexto que ya tiene el contexto
                 break;
             }
             case OP_ENVIAR_INSTRUCCION: { // recibir instrucción pedida en fetch
                 t_list* valores = recibir_paquete(socket_memory);
+                pthread_mutex_lock(&mutex_instruccion);
                 instruccion_compartida = strdup((char*) list_get(valores, 0)); // se hace una copia del string para no depender de la memoria del paquete
+                pthread_mutex_unlock(&mutex_instruccion);
                 list_destroy_and_destroy_elements(valores, free);
 
                 sem_post(&sem_instruccion_lista); // avisa a fetch que ya tiene la instruccion
@@ -352,10 +365,7 @@ int main(int argc, char** argv) {
     enviar_handshake_id_cpu(socket_scheduler_interrupciones, id_cpu, OP_HELLO_CPU_INTERRUPCIONES); 
     loggear_info(logger, mutex_logger, "Che me conecté con Kernel Scheduler (interrupciones)");
 
-    pthread_create(&hilo_scheduler_peticiones, NULL, atender_scheduler_peticiones,
-                (void*)(intptr_t)socket_scheduler_peticiones);
-    pthread_create(&hilo_scheduler_interrupciones, NULL, atender_scheduler_interrupciones,
-                (void*)(intptr_t)socket_scheduler_interrupciones);
+    
 
     // Conexion con Kernel Memory ------------------------------------
     socket_memory = crear_conexion(ip_memory, puerto_memory);
@@ -371,7 +381,14 @@ int main(int argc, char** argv) {
     loggear_info(logger, mutex_logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
 
     pthread_create(&hilo_memory, NULL, atender_memory, (void*)(intptr_t)socket_memory);
-    pthread_detach(hilo_memory);
+    
+    pthread_create(&hilo_scheduler_peticiones, NULL, atender_scheduler_peticiones,
+                (void*)(intptr_t)socket_scheduler_peticiones);
+    pthread_create(&hilo_scheduler_interrupciones, NULL, atender_scheduler_interrupciones,
+                (void*)(intptr_t)socket_scheduler_interrupciones);
+    pthread_detach(hilo_memory);    
+    pthread_detach(hilo_scheduler_interrupciones);
+    pthread_detach(hilo_scheduler_peticiones);
 
     while(correr)
     {
