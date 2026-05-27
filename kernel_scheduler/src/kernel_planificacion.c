@@ -188,8 +188,7 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket);
-    enviar_paquete(p, args->socket_interrupciones);
+    enviar_paquete(p, args->socket_peticiones);
     eliminar_paquete(p);
 }
 
