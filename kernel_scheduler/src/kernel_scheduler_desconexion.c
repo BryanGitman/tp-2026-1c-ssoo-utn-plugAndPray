@@ -27,12 +27,23 @@ t_io* buscar_io_por_socket(int socket) {
     return resultadoIO;
 }
 
-t_cpu_scheduler* buscar_cpu_por_socket(int socket) {
+t_cpu_scheduler* buscar_cpu_por_socket_peticiones(int socket) {
     t_cpu_scheduler* resultadoC = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
     for (int i = 0; i < list_size(listaCPUsConectados); ++i) { //recorro todos los cpus conectados
         t_cpu_scheduler* c = list_get(listaCPUsConectados, i); 
         if (c->socket_peticiones == socket) { resultadoC = c; break; } //si el cpu tiene el socket que busco sigo
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+    return resultadoC;
+}
+
+t_cpu_scheduler* buscar_cpu_por_socket_interrupciones(int socket) {
+    t_cpu_scheduler* resultadoC = NULL;
+    pthread_mutex_lock(&mutexCPUsConectados);
+    for (int i = 0; i < list_size(listaCPUsConectados); ++i) {
+        t_cpu_scheduler* c = list_get(listaCPUsConectados, i);
+        if (c->socket_interrupciones == socket) { resultadoC = c; break; }
     }
     pthread_mutex_unlock(&mutexCPUsConectados);
     return resultadoC;
@@ -84,13 +95,15 @@ void manejar_desconexion_io(int socket)
 }
 
 void manejar_desconexion_cpu(int socket) {
-    t_cpu_scheduler* cpu = buscar_cpu_por_socket(socket);
+    t_cpu_scheduler* cpu = buscar_cpu_por_socket_peticiones(socket);
+    if (!cpu)
+        cpu = buscar_cpu_por_socket_interrupciones(socket);
     
     if (!cpu) {
         log_warning(logger, "CPU con socket %d no encontrado", socket);
         return;
     }
-
+    
     pthread_mutex_lock(&mutexCPUsConectados);
     
     /* Si estaba ejecutando una query PENSAR PARA PROCESOS
@@ -110,9 +123,7 @@ void manejar_desconexion_cpu(int socket) {
         enviar_fin_query(q, "Cancelada por desconexion del Worker");
         
     } else {*/
-        log_info(logger, 
-                 "## Se desconecta el CPU %d",
-                 cpu->id);
+        log_info(logger, "## Se desconecta el CPU %d", cpu->id);
     //}
     
     // Remover de la lista
@@ -154,4 +165,3 @@ void destruir_io(void *elem) {
 
     free(i);
 }
-

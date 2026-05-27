@@ -36,6 +36,7 @@ enum op_code {
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_SYSCALL_MAS_CONTEXTO = 2004, // CPU -> Kernel Scheduler: en caso de syscall, CPU le manda pid, tipo de syscall con sus operandos y devuelve el contexto a Scheduler (antes: OP_SYSCALL_CPU y OP_DEVOLVER_CONTEXTO)
     OP_FETCH = 2005, // CPU -> Kernel Memory: pide siguiente instruccion
+    OP_INTERRUPCION_MAS_CONTEXTO = 2006, 
 
     //Memory Stick
     OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto

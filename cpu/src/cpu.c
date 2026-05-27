@@ -26,7 +26,6 @@ static char* puerto_memory;
 // ya no se usan ip y puerto fijos de memorystick, los manda Kernel Memory en tiempo de ejecución
 static uint32_t id_cpu;
 static int socket_memory;
-volatile uint32_t motivo_interrupcion = 0;
 
 static int correr = 1;
 
@@ -38,21 +37,22 @@ t_contexto_ejecucion* contexto_compartido = NULL;
 sem_t sem_instruccion_lista;
 char* instruccion_compartida = NULL;
 
-// Funcion para enviar handshake + id
-void enviar_handshake_id_cpu(int socket, uint32_t id_cpu){ 
-    int op_hello_cpu = OP_HELLO_CPU;
-    send(socket, &op_hello_cpu, sizeof(op_hello_cpu), 0);
+volatile uint32_t motivo_interrupcion = 0;
+volatile uint32_t pid_ejecutando = 0;
+pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
 
+// Función para enviar handshake + id
+void enviar_handshake_id_cpu(int socket, uint32_t id_cpu, int code_hello){ 
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_CPU_ID;
+    p->codigo_operacion =  code_hello;
     agregar_a_paquete(p, &id_cpu, sizeof(uint32_t));
     enviar_paquete(p, socket);
     eliminar_paquete(p);
 }
 
-// funcion Scheduler manda el PID 
-int recibir_pid(int socket_scheduler) {
-    t_list* campos = recibir_paquete(socket_scheduler);
+// Función Scheduler manda el PID 
+int recibir_pid(int socket_scheduler_peticiones) {
+    t_list* campos = recibir_paquete(socket_scheduler_peticiones);
     uint32_t pid = *(uint32_t*) list_get(campos, 0);
     log_info(logger, "PID: %u - Recibido desde Kernel Scheduler", pid);
     list_destroy_and_destroy_elements(campos, free);
@@ -107,6 +107,8 @@ void *atender_scheduler_peticiones(void *arg) {
                 uint32_t pid = recibir_pid(sock);
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
                 if (contexto == NULL) break;
+                pid_ejecutando = pid;
+                motivo_interrupcion = 0;
                 ciclo_instruccion(pid, contexto, socket_memory, sock);
                 eliminar_contexto(contexto);
                 break;
@@ -121,8 +123,11 @@ void *atender_scheduler_peticiones(void *arg) {
 
 void *atender_scheduler_interrupciones(void *arg) {
     int sock = (intptr_t) arg;
+    log_info(logger, "[CPU-INTERRUPCIONES] hilo arrancado, escuchando sock=%d", sock);
     while (1) {
+        log_info(logger, "[CPU-INTERRUPCIONES] esperando operacion...");
         int cod_op = recibir_operacion(sock);
+        log_info(logger, "[CPU-INTERRUPCIONES] recibi op=%d", cod_op);
         if (cod_op <= 0) {
             log_error(logger, "Conexión cerrada por Kernel Scheduler (interrupciones), sock=%d",sock);
             correr = 0;
@@ -134,8 +139,16 @@ void *atender_scheduler_interrupciones(void *arg) {
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0);
                 uint32_t pid    = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
-                motivo_interrupcion = motivo;
-                log_info(logger, "##Interrupción recibida - Motivo: %u", motivo);
+                
+                //solo interrumpe si la interrupcion es para el proceso que esta ejecutando
+                if (pid == pid_ejecutando) {
+                    pthread_mutex_lock(&mutex_interrupcion);
+                    motivo_interrupcion = motivo;
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    log_info(logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
+                } else {
+                    log_warning(logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_ejecutando);
+                }
                 break;
             }
             default:
@@ -216,7 +229,7 @@ void *atender_memory(void *arg)
                 log_info(logger, "Conectado a Memory Stick %s:%s", ip_stick, puerto_stick);
 
                 // Handshake Memory Stick
-                enviar_handshake_id_cpu(socket_memorystick, id_cpu);
+                enviar_handshake_id_cpu(socket_memorystick, id_cpu, OP_HELLO_CPU);
                 log_info(logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_stick, id_cpu);
 
                 free(ip_stick);
@@ -329,14 +342,12 @@ int main(int argc, char** argv) {
 
     socket_scheduler_peticiones = crear_conexion(ip_scheduler, puerto_scheduler);
     // Handshake identificando que es el canal de peticiones
-    int op_peticiones = OP_HELLO_CPU_PETICIONES;
-    send(socket_scheduler_peticiones, &op_peticiones, sizeof(op_peticiones), 0);
+    enviar_handshake_id_cpu(socket_scheduler_peticiones, id_cpu, OP_HELLO_CPU_PETICIONES); 
     log_info(logger, "Che me conecté con Kernel Scheduler (peticiones)");
 
     // Socket de INTERRUPCIONES (solo recibe OP_INTERRUPTION)
     socket_scheduler_interrupciones = crear_conexion(ip_scheduler, puerto_scheduler);
-    int op_int = OP_HELLO_CPU_INTERRUPCIONES;
-    send(socket_scheduler_interrupciones, &op_int, sizeof(op_int), 0);
+    enviar_handshake_id_cpu(socket_scheduler_interrupciones, id_cpu, OP_HELLO_CPU_INTERRUPCIONES); 
     log_info(logger, "Che me conecté con Kernel Scheduler (interrupciones)");
 
     pthread_create(&hilo_scheduler_peticiones, NULL, atender_scheduler_peticiones,
@@ -354,7 +365,7 @@ int main(int argc, char** argv) {
     log_info(logger, "Conectado a Kernel Memory, sock:%d",socket_memory);
 
     // Handshake Kernel Memory: tambien le envia su identificador
-    enviar_handshake_id_cpu(socket_memory, id_cpu);
+    enviar_handshake_id_cpu(socket_memory, id_cpu,OP_HELLO_CPU);
     log_info(logger, "Handshake con Kernel Memory enviado (CPU_ID= %u)", id_cpu);
 
     pthread_create(&hilo_memory, NULL, atender_memory, (void*)(intptr_t)socket_memory);
