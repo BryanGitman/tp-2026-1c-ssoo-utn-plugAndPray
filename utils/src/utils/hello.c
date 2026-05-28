@@ -9,9 +9,9 @@ void loggear_info(t_log* logger, pthread_mutex_t* mutex_logger, const char* form
     vsnprintf(buffer, sizeof(buffer), format, args);
     va_end(args);
 
-    pthread_mutex_lock(&mutex_logger);
+    pthread_mutex_lock(mutex_logger);
     log_info(logger, "%s", buffer);
-    pthread_mutex_unlock(&mutex_logger);
+    pthread_mutex_unlock(mutex_logger);
 }
 
 void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
@@ -21,9 +21,9 @@ void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* for
     vsnprintf(buffer, sizeof(buffer), format, args);
     va_end(args);
 
-    pthread_mutex_lock(&mutex_logger);
+    pthread_mutex_lock(mutex_logger);
     log_error(logger, "%s", buffer);
-    pthread_mutex_unlock(&mutex_logger);
+    pthread_mutex_unlock(mutex_logger);
 }
 
 void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
@@ -33,9 +33,9 @@ void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* f
 	vsnprintf(buffer, sizeof(buffer), format, args);
 	va_end(args);
 
-	pthread_mutex_lock(&mutex_logger);
+	pthread_mutex_lock(mutex_logger);
 	log_warning(logger, "%s", buffer);
-	pthread_mutex_unlock(&mutex_logger);
+	pthread_mutex_unlock(mutex_logger);
 }
 
 //Funciones del Servidor
@@ -69,9 +69,9 @@ int iniciar_servidor(const char* puerto, t_log* logger, pthread_mutex_t* mutex_l
 		loggear_error(logger, &mutex_logger, "Error con el puerto %s: %d", puerto, err);
 
 	freeaddrinfo(servinfo);
-	pthread_mutex_lock(&mutex_logger);
+	pthread_mutex_lock(mutex_logger);
 	log_trace(logger, "Listo para escuchar a mi cliente");
-	pthread_mutex_unlock(&mutex_logger);
+	pthread_mutex_unlock(mutex_logger);
 
 	return socket_servidor;
 }
@@ -170,7 +170,7 @@ int crear_conexion(char *ip, char* puerto)
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
-	hints.ai_flags = AI_PASSIVE;
+	//hints.ai_flags = AI_PASSIVE;
 
 	getaddrinfo(ip, puerto, &hints, &server_info);
 
