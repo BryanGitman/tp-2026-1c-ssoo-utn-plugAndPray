@@ -81,7 +81,7 @@ int esperar_cliente(int socket_servidor, t_log* logger, pthread_mutex_t* mutex_l
 
 	// Aceptamos un nuevo cliente --> accept()
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
-	loggear_info(logger, &mutex_logger, "Se conecto un cliente!");
+	loggear_info(logger, mutex_logger, "Se conecto un cliente!");
 
 	return socket_cliente;
 }
@@ -170,7 +170,7 @@ int crear_conexion(char *ip, char* puerto)
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
-	//hints.ai_flags = AI_PASSIVE;
+	hints.ai_flags = AI_PASSIVE;
 
 	getaddrinfo(ip, puerto, &hints, &server_info);
 
