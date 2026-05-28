@@ -66,21 +66,29 @@ void cerrar_servidor()
     }
 
     if (listaCPUsConectados) {
+        pthread_mutex_lock(&mutexCPUsConectados);
         list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
         listaCPUsConectados = NULL;
+        pthread_mutex_unlock(&mutexCPUsConectados);
     }
 
     if (listaSticks) {
+        pthread_mutex_lock(&mutexListaSticks);
         list_destroy_and_destroy_elements(listaSticks, destruir_stick);
         listaSticks = NULL;
+        pthread_mutex_unlock(&mutexListaSticks);
     }
     if (listaContextos){
+        pthread_mutex_lock(&mutexListaContextos);
         list_destroy_and_destroy_elements(listaContextos, eliminar_contexto);
         listaContextos = NULL;
+        pthread_mutex_unlock(&mutexListaContextos);
     }
     if (listaPathsXPID){
+        pthread_mutex_lock(&mutexListaPathsXPID);
         list_destroy_and_destroy_elements(listaPathsXPID, destruir_proceso);
         listaPathsXPID = NULL;
+        pthread_mutex_unlock(&mutexListaPathsXPID);
     }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }

@@ -53,8 +53,10 @@ void cerrar_servidor()
     }
 
     if (listaCPUsConectados) {
+        pthread_mutex_lock(&mutexCPUsConectados);
         list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
         listaCPUsConectados = NULL;
+        pthread_mutex_unlock(&mutexCPUsConectados);
     }
 
     if (memoria) {
