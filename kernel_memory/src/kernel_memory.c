@@ -745,16 +745,6 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo);
     }
 
-                break;
-            }
-            continue;
-        }
-
-        pthread_t hilo;
-        pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
-        pthread_detach(hilo);
-    }
-
     //cerramos servidor y liberamos memoria
     cerrar_servidor();
     

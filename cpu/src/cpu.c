@@ -31,6 +31,8 @@ static int socket_memory;
 
 static int correr = 1;
 
+pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+
 // para compartir contexto entre atender_memory y pedir_contexto
 sem_t sem_contexto_listo;
 t_contexto_ejecucion* contexto_compartido = NULL;

@@ -33,6 +33,8 @@ static int correr = 1;
 
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+
 static int ya_cerrado = 0;
 
 static int seguir_corriendo() {
