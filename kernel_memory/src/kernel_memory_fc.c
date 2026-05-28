@@ -41,6 +41,7 @@ t_stick* buscar_stick_por_socket(int socket) {
 }
 
 void manejar_desconexion_cpu(int socket) {
+
     t_cpu* cpu = buscar_cpu_por_socket(socket);
     
     if (!cpu) {
@@ -49,6 +50,10 @@ void manejar_desconexion_cpu(int socket) {
     }
 
     pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return;
+    }
     
     loggear_info(logger, &mutex_logger, "Se desconecta el CPU %d",cpu->id);
     
@@ -62,11 +67,16 @@ void manejar_desconexion_cpu(int socket) {
 }
 
 void manejar_desconexion_stick(int socket) {
-    pthread_mutex_lock(&mutexListaSticks);
 
     t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
         loggear_warning(logger, &mutex_logger, "Stick con socket %d no encontrado", socket);
+        pthread_mutex_unlock(&mutexListaSticks);
+        return;
+    }
+
+    pthread_mutex_lock(&mutexListaSticks);
+    if (!listaSticks) {
         pthread_mutex_unlock(&mutexListaSticks);
         return;
     }

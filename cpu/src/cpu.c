@@ -46,7 +46,6 @@ volatile uint32_t pid_ejecutando = 0;
 pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_instruccion  = PTHREAD_MUTEX_INITIALIZER; 
 pthread_mutex_t mutex_contexto = PTHREAD_MUTEX_INITIALIZER;
-pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
