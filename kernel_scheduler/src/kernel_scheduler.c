@@ -32,6 +32,15 @@ static int correr = 1;
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
 static int ya_cerrado = 0;
 
+pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+
+static int seguir_corriendo() {
+    pthread_mutex_lock(&mutex_correr);
+    int val = correr;
+    pthread_mutex_unlock(&mutex_correr);
+    return val;
+}
+
 void cerrar_servidor()
 {
     pthread_mutex_lock(&mutex_cerrar);
@@ -42,7 +51,9 @@ void cerrar_servidor()
     ya_cerrado = 1;
     pthread_mutex_unlock(&mutex_cerrar);
 
+    pthread_mutex_lock(&mutex_correr);
     correr = 0;
+    pthread_mutex_unlock(&mutex_correr);
 
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
@@ -90,7 +101,9 @@ void cerrar_servidor()
 
 void sigint(int signum) {
     loggear_info(logger, &mutex_logger, "Cerrando KERNEL SCHEDULER por SIGINT...");
+    pthread_mutex_lock(&mutex_correr);
     correr = 0;
+    pthread_mutex_unlock(&mutex_correr);
     cerrar_servidor();
     exit(EXIT_SUCCESS);
 }
@@ -104,7 +117,7 @@ void *atender_servidor_peticiones(void *arg) {
         loggear_info(logger, &mutex_logger, "DEBUG atender_servidor_peticiones: recibi op=%d", op);
 
         if (op <= 0) {
-            if (correr) {
+            if (seguir_corriendo()) {
                 loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory (peticiones)");
                 cerrar_servidor();
                 exit(EXIT_FAILURE);
@@ -183,7 +196,7 @@ void *atender_servidor_avisos(void *arg) {
         loggear_info(logger, &mutex_logger, "DEBUG atender_servidor_avisos: recibi op=%d", op);
 
         if (op <= 0) {
-            if (correr) {
+            if (seguir_corriendo()) {
                 loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory (avisos)");
                 cerrar_servidor();
                 exit(EXIT_FAILURE);
@@ -719,10 +732,10 @@ int main(int argc, char** argv){
 
     planificar(ruta_cfg, path_proceso0, socket_memory_peticiones);
 
-    while (correr) {
+    while (seguir_corriendo()) {
         int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
         if (socket_cliente < 0) {
-            if (!correr) break;
+            if (!seguir_corriendo()) break;
             continue;
         }
 

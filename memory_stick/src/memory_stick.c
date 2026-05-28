@@ -32,7 +32,15 @@ static void uso(const char* prog){
 static int correr = 1;
 
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 static int ya_cerrado = 0;
+
+static int seguir_corriendo() {
+    pthread_mutex_lock(&mutex_correr);
+    int val = correr;
+    pthread_mutex_unlock(&mutex_correr);
+    return val;
+}
 
 void cerrar_servidor()
 {
@@ -44,7 +52,10 @@ void cerrar_servidor()
     ya_cerrado = 1;
     pthread_mutex_unlock(&mutex_cerrar);
 
+
+    pthread_mutex_lock(&mutex_correr);
     correr = 0; 
+    pthread_mutex_unlock(&mutex_correr);
 
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
@@ -82,8 +93,9 @@ void cerrar_servidor()
 
 void sigint(int signum) {
     loggear_info(logger, &mutex_logger, "Cerrando MEMORY_STICK por SIGINT...");
-
+    pthread_mutex_lock(&mutex_correr);
     correr = 0;
+    pthread_mutex_unlock(&mutex_correr);
 
     // --- Cerrar socket del servidor ---
 
@@ -100,7 +112,7 @@ void *atender_servidor(void *arg)
     while(1) {
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
-            if(correr){
+            if(seguir_corriendo()) {
                 loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory");
                 cerrar_servidor();
                 exit(EXIT_FAILURE);
@@ -277,10 +289,10 @@ int main(int argc, char** argv){
 
     // loop principal: acepta conexiones de cualquier CPU que Memory le indique conectarse
     // cada CPU conectada queda atendida en su propio hilo (atender_cliente)
-    while (correr) {
+    while (seguir_corriendo()) {
         int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
         if (socket_cliente < 0) {
-            if (!correr) break;
+            if (!seguir_corriendo()) break;
             continue;
         }
 

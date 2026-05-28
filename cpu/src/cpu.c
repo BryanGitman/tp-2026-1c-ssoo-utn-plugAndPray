@@ -44,6 +44,14 @@ volatile uint32_t pid_ejecutando = 0;
 pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_instruccion  = PTHREAD_MUTEX_INITIALIZER; 
 pthread_mutex_t mutex_contexto = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
+
+static int seguir_corriendo() {
+    pthread_mutex_lock(&mutex_correr);
+    int val = correr;
+    pthread_mutex_unlock(&mutex_correr);
+    return val;
+}
 
 // Función para enviar handshake + id
 void enviar_handshake_id_cpu(int socket, uint32_t id_cpu, int code_hello){ 
@@ -105,7 +113,9 @@ void *atender_scheduler_peticiones(void *arg) {
         int cod_op = recibir_operacion(sock);
         if (cod_op <= 0) {
             loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler (peticiones), sock=%d",sock);
+            pthread_mutex_lock(&mutex_correr);
             correr = 0;
+            pthread_mutex_unlock(&mutex_correr);
             exit(EXIT_FAILURE);
         }
         switch (cod_op) {
@@ -138,7 +148,9 @@ void *atender_scheduler_interrupciones(void *arg) {
         loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] recibi op=%d", cod_op);
         if (cod_op <= 0) {
             loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler (interrupciones), sock=%d",sock);
+            pthread_mutex_lock(&mutex_correr);
             correr = 0;
+            pthread_mutex_lock(&mutex_correr);
             exit(EXIT_FAILURE);
         }
         switch (cod_op) {
@@ -209,7 +221,9 @@ void *atender_memory(void *arg)
         if (cod_op <= 0) {
             loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Memory");
             liberar_conexion(socket_memory);
+            pthread_mutex_lock(&mutex_correr);
             correr = 0;
+            pthread_mutex_lock(&mutex_correr);
             exit(EXIT_FAILURE);
             break;
         }
@@ -317,7 +331,6 @@ void *atender_memory(void *arg)
     return EXIT_SUCCESS;
 }
 
-
 //
 int main(int argc, char** argv) {
     if(argc < 3){ uso(argv[0]); return EXIT_FAILURE; }
@@ -390,7 +403,7 @@ int main(int argc, char** argv) {
     pthread_detach(hilo_scheduler_interrupciones);
     pthread_detach(hilo_scheduler_peticiones);
 
-    while(correr)
+    while(seguir_corriendo())
     {
 
     }

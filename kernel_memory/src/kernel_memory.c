@@ -28,6 +28,15 @@ static int ya_cerrado = 0;
 
 static char* scripts_basepath = NULL;
 
+pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+
+static int seguir_corriendo() {
+    pthread_mutex_lock(&mutex_correr);
+    int val = correr;
+    pthread_mutex_unlock(&mutex_correr);
+    return val;
+}
+
 void cerrar_servidor()
 {
     pthread_mutex_lock(&mutex_cerrar);
@@ -38,7 +47,9 @@ void cerrar_servidor()
     ya_cerrado = 1;
     pthread_mutex_unlock(&mutex_cerrar);
 
+    pthread_mutex_lock(&mutex_correr);
     correr = 0; 
+    pthread_mutex_unlock(&mutex_correr);
     
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
@@ -110,7 +121,9 @@ static void uso(const char* prog){
 
 void sigint(int signum) {
     loggear_info(logger, &mutex_logger, "Cerrando KERNEL MEMORY por SIGINT...");
+    pthread_mutex_lock(&mutex_correr);
     correr = 0;
+    pthread_mutex_unlock(&mutex_correr);
     cerrar_servidor();
     exit(EXIT_SUCCESS);
 }
@@ -718,10 +731,22 @@ int main(int argc, char* argv[]) {
 
     scripts_basepath = strdup(config_get_string_value(cfg, "SCRIPTS_BASEPATH"));
 
-    while (correr) {
+    while (seguir_corriendo()) {
         int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
         if (socket_cliente < 0) {
-            if (!correr) break;
+            if (!seguir_corriendo()) {
+                break;
+            }
+            continue;
+        }
+
+        pthread_t hilo;
+        pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
+        pthread_detach(hilo);
+    }
+
+                break;
+            }
             continue;
         }
 
