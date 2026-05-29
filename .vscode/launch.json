@@ -1,0 +1,101 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "Debug CPU",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/cpu/bin/cpu",
+        "args": [],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/cpu",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "miDebuggerPath": "/usr/bin/gdb",
+        "preLaunchTask": "Build CPU",
+        "setupCommands": [
+          {
+            "description": "Enable pretty printing",
+            "text": "-enable-pretty-printing",
+            "ignoreFailures": true
+          }
+        ]
+      },
+  
+      {
+        "name": "Debug IO",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/io/bin/io",
+        "args": [],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/io",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "miDebuggerPath": "/usr/bin/gdb",
+        "preLaunchTask": "Build IO"
+      },
+  
+      {
+        "name": "Debug Kernel Memory",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/kernel_memory/bin/kernel_memory",
+        "args": [],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/kernel_memory",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "miDebuggerPath": "/usr/bin/gdb",
+        "preLaunchTask": "Build Kernel Memory"
+      },
+  
+      {
+        "name": "Debug Kernel Scheduler",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/kernel_scheduler/bin/kernel_scheduler",
+        "args": [],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/kernel_scheduler",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "miDebuggerPath": "/usr/bin/gdb",
+        "preLaunchTask": "Build Kernel Scheduler"
+      },
+  
+      {
+        "name": "Debug Memory Stick",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/memory_stick/bin/memory_stick",
+        "args": [],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/memory_stick",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "miDebuggerPath": "/usr/bin/gdb",
+        "preLaunchTask": "Build Memory Stick"
+      },
+  
+      {
+        "name": "Debug Swap",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/swap/bin/swap",
+        "args": [],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/swap",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "miDebuggerPath": "/usr/bin/gdb",
+        "preLaunchTask": "Build Swap"
+      }
+    ]
+  }

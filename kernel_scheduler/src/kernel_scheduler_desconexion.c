@@ -28,6 +28,12 @@ t_io* buscar_io_por_socket(int socket) {
 }
 
 t_cpu_scheduler* buscar_cpu_por_socket_peticiones(int socket) {
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {           // ← agregar esto
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return NULL;
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
     t_cpu_scheduler* resultadoC = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
     for (int i = 0; i < list_size(listaCPUsConectados); ++i) { //recorro todos los cpus conectados
@@ -36,6 +42,7 @@ t_cpu_scheduler* buscar_cpu_por_socket_peticiones(int socket) {
     }
     pthread_mutex_unlock(&mutexCPUsConectados);
     return resultadoC;
+    
 }
 
 t_cpu_scheduler* buscar_cpu_por_socket_interrupciones(int socket) {

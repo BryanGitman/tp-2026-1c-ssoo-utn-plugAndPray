@@ -74,13 +74,17 @@ void cerrar_servidor()
     }
 
     if (listaCPUsConectados) {
+        pthread_mutex_lock(&mutexCPUsConectados);
         list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
         listaCPUsConectados = NULL;
+        pthread_mutex_unlock(&mutexCPUsConectados);
     }
 
     if (listaIOs) {
+        pthread_mutex_lock(&mutexListaIOs);
         list_destroy_and_destroy_elements(listaIOs, destruir_io);
         listaIOs = NULL;
+        pthread_mutex_unlock(&mutexListaIOs);
     }
 
     if (cfg) {
@@ -120,7 +124,7 @@ void *atender_servidor_peticiones(void *arg) {
             if (seguir_corriendo()) {
                 loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory (peticiones)");
                 cerrar_servidor();
-                exit(EXIT_FAILURE);
+                pthread_exit(NULL);  
             }
             break;
         }
@@ -199,7 +203,7 @@ void *atender_servidor_avisos(void *arg) {
             if (seguir_corriendo()) {
                 loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory (avisos)");
                 cerrar_servidor();
-                exit(EXIT_FAILURE);
+                pthread_exit(NULL); 
             }
             break;
         }
