@@ -29,6 +29,8 @@ static int ya_cerrado = 0;
 static char* scripts_basepath = NULL;
 
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_sockets_scheduler = PTHREAD_MUTEX_INITIALIZER;
+
 
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
@@ -57,7 +59,7 @@ void cerrar_servidor()
         fd_servidor = -1;
     }
 
-    // FIX: cerrar ambos sockets del Scheduler por separado
+    pthread_mutex_lock(&mutex_sockets_scheduler);
     if (socket_scheduler_peticiones > 0) {
         shutdown(socket_scheduler_peticiones, SHUT_RDWR);
         close(socket_scheduler_peticiones);
@@ -69,6 +71,7 @@ void cerrar_servidor()
         close(socket_scheduler_avisos);
         socket_scheduler_avisos = -1;
     }
+    pthread_mutex_unlock(&mutex_sockets_scheduler);
 
     if (socket_swap > 0) {
         shutdown(socket_swap, SHUT_RDWR);
@@ -154,7 +157,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
             loggear_info(logger, &mutex_logger, "Scheduler desconectado (peticiones, sock=%d)", sock);
+            pthread_mutex_lock(&mutex_sockets_scheduler);
             socket_scheduler_peticiones = -1;
+            pthread_mutex_unlock(&mutex_sockets_scheduler);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
@@ -388,7 +393,9 @@ void* atender_cliente_scheduler_avisos(void* arg) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
             loggear_info(logger, &mutex_logger, "Scheduler desconectado (avisos, sock=%d)", sock);
+            pthread_mutex_lock(&mutex_sockets_scheduler);
             socket_scheduler_avisos = -1;
+            pthread_mutex_unlock(&mutex_sockets_scheduler);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
@@ -545,7 +552,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
+            pthread_mutex_lock(&mutex_sockets_scheduler);
             socket_scheduler_peticiones = sock;
+            pthread_mutex_unlock(&mutex_sockets_scheduler);
             loggear_info(logger, &mutex_logger, "## Kernel Scheduler - socket PETICIONES conectado (fd=%d)", sock);
 
             // El hilo se queda atendiendo las peticiones del Scheduler
@@ -561,7 +570,9 @@ void *atender_cliente(void *arg)
                 return NULL;
             }
 
+            pthread_mutex_lock(&mutex_sockets_scheduler);
             socket_scheduler_avisos = sock;
+            pthread_mutex_unlock(&mutex_sockets_scheduler);
             loggear_info(logger, &mutex_logger, "## Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
 
             // El hilo se queda atendiendo el canal de avisos
