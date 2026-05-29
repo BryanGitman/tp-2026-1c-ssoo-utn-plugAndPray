@@ -224,8 +224,7 @@ void *atender_memory(void *arg)
             liberar_conexion(socket_memory);
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
-            pthread_mutex_lock(&mutex_correr);
-            exit(EXIT_FAILURE);
+            pthread_mutex_unlock(&mutex_correr);
             break;
         }
 

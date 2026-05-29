@@ -94,5 +94,6 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 void replanificar(int pid);
 const char* syscall_a_string(tipo_instruccion tipo);
 void* hilo_timer(void* arg);
+void destruir_pcb(void* ptr);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_

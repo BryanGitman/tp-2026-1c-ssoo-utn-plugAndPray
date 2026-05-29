@@ -34,6 +34,9 @@ static int ya_cerrado = 0;
 
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
 
+static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
+
+
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
     int val = correr;
@@ -55,11 +58,13 @@ void cerrar_servidor()
     correr = 0;
     pthread_mutex_unlock(&mutex_correr);
 
+    pthread_mutex_lock(&mutex_fd_servidor);
     if (fd_servidor > 0) {
         shutdown(fd_servidor, SHUT_RDWR);
         close(fd_servidor);
         fd_servidor = -1;
     }
+    pthread_mutex_unlock(&mutex_fd_servidor);
 
     if (socket_memory_peticiones > 0) {
         shutdown(socket_memory_peticiones, SHUT_RDWR);
@@ -737,7 +742,10 @@ int main(int argc, char** argv){
     planificar(ruta_cfg, path_proceso0, socket_memory_peticiones);
 
     while (seguir_corriendo()) {
-        int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
+        pthread_mutex_lock(&mutex_fd_servidor);
+        int fd = fd_servidor;
+        pthread_mutex_unlock(&mutex_fd_servidor);
+        int socket_cliente = esperar_cliente(fd, logger, &mutex_logger);
         if (socket_cliente < 0) {
             if (!seguir_corriendo()) break;
             continue;

@@ -317,7 +317,7 @@ void iniciarSemaforos() {
 void destruir_cola_mutex(t_cola_mutex* cola) {
     if (!cola) return;
     pthread_mutex_lock(&cola->mutex);         
-    queue_destroy_and_destroy_elements(cola->cola, free);
+    queue_destroy_and_destroy_elements(cola->cola, destruir_pcb);
     pthread_mutex_unlock(&cola->mutex);         
     pthread_mutex_destroy(&cola->mutex);
     free(cola);
@@ -452,6 +452,13 @@ const char* estado_a_string(estado e) {
         case ESTADO_BLOCK: return "BLOCK";
         default:           return "DESCONOCIDO";
     }
+}
+
+void destruir_pcb(void* ptr) {
+    t_pcb* pcb = (t_pcb*) ptr;
+    if (!pcb) return;
+    sem_destroy(&pcb->sem_cancelado);
+    free(pcb);
 }
 
 void planificar(const char* ruta_config, const char* path_proceso, int socket_memory) {
