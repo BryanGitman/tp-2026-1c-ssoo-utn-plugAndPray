@@ -41,17 +41,17 @@ t_stick* buscar_stick_por_socket(int socket) {
 }
 
 void manejar_desconexion_cpu(int socket) {
-
-    t_cpu* cpu = buscar_cpu_por_socket(socket);
-    
-    if (!cpu) {
-        loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
-        return;
-    }
-
     pthread_mutex_lock(&mutexCPUsConectados);
     if (!listaCPUsConectados) {
         pthread_mutex_unlock(&mutexCPUsConectados);
+        return;
+    }//antes de buscar, verifica si la lista existe 
+    //(si se desconecta km con ctrl c, un hilo puede que este manejando la desconexión)
+
+    t_cpu* cpu = buscar_cpu_por_socket(socket); //el list size 
+    
+    if (!cpu) {
+        loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
     
@@ -67,16 +67,15 @@ void manejar_desconexion_cpu(int socket) {
 }
 
 void manejar_desconexion_stick(int socket) {
+    pthread_mutex_lock(&mutexListaSticks);
+    if (!listaSticks) {
+        pthread_mutex_unlock(&mutexListaSticks);
+        return;
+    } //idem arriba :p
 
     t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
         loggear_warning(logger, &mutex_logger, "Stick con socket %d no encontrado", socket);
-        pthread_mutex_unlock(&mutexListaSticks);
-        return;
-    }
-
-    pthread_mutex_lock(&mutexListaSticks);
-    if (!listaSticks) {
         pthread_mutex_unlock(&mutexListaSticks);
         return;
     }

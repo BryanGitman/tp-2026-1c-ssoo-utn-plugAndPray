@@ -615,14 +615,6 @@ void *atender_cliente(void *arg)
         }
         
         case OP_HELLO_STICK:{
-
-            int op2 = recibir_operacion(sock);
-            if (op2 != OP_STICK_CONFIG) { 
-                loggear_error(logger, &mutex_logger, "ERR0R: Memory Stick no envió tamaño ni puerto (sock=%d)", sock);
-                shutdown(sock, SHUT_RDWR);
-                close(sock);
-                return NULL;
-            }
                 
             t_list* valores = recibir_paquete(sock);
             uint32_t size_stick = *(uint32_t*) list_get(valores, 0);
@@ -658,14 +650,6 @@ void *atender_cliente(void *arg)
 
             if (socket_swap > 0) {
                 loggear_error(logger, &mutex_logger, "ERR0R: Ya existe una instancia activa de SWAP (sock=%d, sock original=%d)", sock, socket_swap);
-                shutdown(sock, SHUT_RDWR);
-                close(sock);
-                return NULL;
-            }
-
-            int op2 = recibir_operacion(sock);
-            if (op2 != OP_SWAP_SIZES) { 
-                loggear_error(logger, &mutex_logger, "ERR0R: Swap no envió el tamaño total ni el del bloque (sock=%d)", sock);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
                 return NULL;

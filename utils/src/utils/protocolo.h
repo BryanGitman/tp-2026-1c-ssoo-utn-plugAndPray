@@ -31,7 +31,7 @@ enum op_code {
     OP_CONECTATE_A_STICK,
 
     // CPU 
-    OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
+    //OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_DEVOLVER_PID = 2002, // SChdeuler -> CPU: cpu que le devuelva el PID a scheduler en caso de syscall/interrupcion
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_SYSCALL_MAS_CONTEXTO = 2004, // CPU -> Kernel Scheduler: en caso de syscall, CPU le manda pid, tipo de syscall con sus operandos y devuelve el contexto a Scheduler (antes: OP_SYSCALL_CPU y OP_DEVOLVER_CONTEXTO)
@@ -39,10 +39,10 @@ enum op_code {
     OP_INTERRUPCION_MAS_CONTEXTO = 2006, 
 
     //Memory Stick
-    OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
+    //OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto. OjO,no se usa más se manda todo en un paquete con OP_HELLO
 
     //Swap
-    OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque
+    //OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque. OjO,idem stick
 
     // Scheduler
     OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso

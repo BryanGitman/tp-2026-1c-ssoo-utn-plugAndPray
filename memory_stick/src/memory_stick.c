@@ -256,13 +256,10 @@ int main(int argc, char** argv){
     socket_memory_global = socket_memory;
 
     // Handshake
-    int op = OP_HELLO_STICK;
-    send(socket_memory, &op, sizeof(op), 0);
-
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
 
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_STICK_CONFIG;
+    p->codigo_operacion = OP_HELLO_STICK;
     agregar_a_paquete(p, &tamanio_memoria, sizeof(tamanio_memoria));
     agregar_a_paquete(p, puerto, strlen(puerto) + 1);
     enviar_paquete(p, socket_memory);

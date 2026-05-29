@@ -1,8 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>  
+#include <pthread.h>
 #include <commons/log.h>
 #include <commons/config.h>
+
 #include <utils/hello.h> // declara crear_conexion, enviar_mensaje, liberar_conexion
 #include <utils/protocolo.h>
 t_log* logger = NULL; 
@@ -41,11 +43,8 @@ int main(int argc, char* argv[]) {
 
     loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory");
 
-    int op_swap = OP_HELLO_SWAP;
-    send(socket_memory, &op_swap, sizeof(op_swap), 0);
-
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_SWAP_SIZES;
+    p->codigo_operacion = OP_HELLO_SWAP;
     agregar_a_paquete(p, &size_block, sizeof(uint32_t));
     agregar_a_paquete(p, &size_total, sizeof(uint32_t));
     enviar_paquete(p, socket_memory);
