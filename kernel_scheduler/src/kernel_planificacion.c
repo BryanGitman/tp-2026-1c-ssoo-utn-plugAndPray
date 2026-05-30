@@ -20,6 +20,9 @@ volatile int bsod_activo = 0;
 pthread_mutex_t mutex_bsod = PTHREAD_MUTEX_INITIALIZER;
 sem_t sem_cpus_terminadas;
 
+static pthread_t hilo_plp;
+static pthread_t hilo_pcp;
+
 void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
 
     inicializar_colas();
@@ -331,12 +334,27 @@ void destruir_cola_mutex_sin_elementos(t_cola_mutex* cola) {
 }
 
 void liberar_colas() {
+
+    sem_post(&sem_hayNew);
+    sem_post(&sem_hayReady);
+    sem_post(&sem_cpusDisponibles);
+
+    pthread_join(hilo_plp, NULL);
+    pthread_join(hilo_pcp, NULL);
+
     destruir_cola_mutex(cola_new);
     destruir_cola_mutex(cola_ready);
     destruir_cola_mutex(cola_execute);
     destruir_cola_mutex_sin_elementos(cola_cpus_libres);
     destruir_cola_mutex(cola_exit);
     destruir_cola_mutex(cola_block);
+
+    sem_destroy(&sem_hayReady);
+    sem_destroy(&sem_cpusDisponibles);
+    sem_destroy(&sem_hayNew);
+    sem_destroy(&sem_hayExit);
+    sem_destroy(&sem_timer);
+    sem_destroy(&sem_cpus_terminadas);
 
     cola_new = cola_ready = cola_execute = cola_cpus_libres = cola_exit = cola_block = NULL;
 
@@ -468,13 +486,8 @@ void planificar(const char* ruta_config, const char* path_proceso, int socket_me
 
     inicializar_planificacion(path_proceso, socket_memory);
 
-    pthread_t hilo_plp, hilo_pcp;
-
     pthread_create(&hilo_plp, NULL, planificador_largo_plazo, NULL);
     pthread_create(&hilo_pcp, NULL, planificador_corto_plazo, (void*) config);
-
-    pthread_detach(hilo_plp);
-    pthread_detach(hilo_pcp);
 }
 
 void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int socket_memory) {

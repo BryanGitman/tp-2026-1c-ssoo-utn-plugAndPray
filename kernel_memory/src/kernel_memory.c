@@ -30,7 +30,7 @@ static char* scripts_basepath = NULL;
 
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_sockets_scheduler = PTHREAD_MUTEX_INITIALIZER;
-
+static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
 
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
@@ -53,11 +53,15 @@ void cerrar_servidor()
     correr = 0; 
     pthread_mutex_unlock(&mutex_correr);
     
-    if (fd_servidor > 0) {
-        shutdown(fd_servidor, SHUT_RDWR);
-        close(fd_servidor);
-        fd_servidor = -1;
-    }
+    pthread_mutex_lock(&mutex_sockets_scheduler);
+    int fd_pet = socket_scheduler_peticiones;
+    int fd_avi = socket_scheduler_avisos;
+    socket_scheduler_peticiones = -1;
+    socket_scheduler_avisos = -1;
+    pthread_mutex_unlock(&mutex_sockets_scheduler);
+
+    if (fd_pet > 0) { shutdown(fd_pet, SHUT_RDWR); close(fd_pet); }
+    if (fd_avi > 0) { shutdown(fd_avi, SHUT_RDWR); close(fd_avi); }
 
     pthread_mutex_lock(&mutex_sockets_scheduler);
     if (socket_scheduler_peticiones > 0) {
@@ -111,11 +115,7 @@ void cerrar_servidor()
 
     if (scripts_basepath) { free(scripts_basepath); scripts_basepath = NULL; }
     if (cfg)    { config_destroy(cfg); cfg = NULL; }
-    if (logger) { 
-        pthread_mutex_lock(&mutex_logger);
-        log_destroy(logger); logger = NULL; 
-        pthread_mutex_unlock(&mutex_logger);
-    }
+    
 }
 
 static void uso(const char* prog){
@@ -128,6 +128,11 @@ void sigint(int signum) {
     correr = 0;
     pthread_mutex_unlock(&mutex_correr);
     cerrar_servidor();
+    if (logger) { 
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger); logger = NULL; 
+        pthread_mutex_unlock(&mutex_logger);
+    }
     exit(EXIT_SUCCESS);
 }
 
@@ -136,7 +141,11 @@ void sigint(int signum) {
 // Usar este socket para todo lo que Memory inicia: corrupciones, BSOD, etc.
 // -----------------------------------------------------------------------
 void notificar_corrupcion(/*uint32_t pid*/) {
-    if (socket_scheduler_avisos < 0) {
+        pthread_mutex_lock(&mutex_sockets_scheduler);
+    int sock_avisos = socket_scheduler_avisos;
+    pthread_mutex_unlock(&mutex_sockets_scheduler);
+
+    if (sock_avisos < 0) {
         loggear_error(logger, &mutex_logger, "No hay socket de avisos del Scheduler activo");
         return;
     }
@@ -742,6 +751,10 @@ int main(int argc, char* argv[]) {
 
     //cerramos servidor y liberamos memoria
     cerrar_servidor();
-    
+    if (logger) { 
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger); logger = NULL; 
+        pthread_mutex_unlock(&mutex_logger);
+    }
     return EXIT_SUCCESS;
 }

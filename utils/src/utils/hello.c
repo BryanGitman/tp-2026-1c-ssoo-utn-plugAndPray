@@ -3,6 +3,7 @@
 // Wrappers de logs seguros para evitar problemas de concurrencia
 
 void loggear_info(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
+	if (!logger) return;
     char buffer[1024];
     va_list args;
     va_start(args, format);
@@ -15,6 +16,7 @@ void loggear_info(t_log* logger, pthread_mutex_t* mutex_logger, const char* form
 }
 
 void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
+	if (!logger) return;
     char buffer[1024];
     va_list args;
     va_start(args, format);
@@ -27,6 +29,7 @@ void loggear_error(t_log* logger, pthread_mutex_t* mutex_logger, const char* for
 }
 
 void loggear_warning(t_log* logger, pthread_mutex_t* mutex_logger, const char* format, ...) {
+	if (!logger) return;
 	char buffer[1024];
 	va_list args;
 	va_start(args, format);

@@ -33,6 +33,8 @@ static int correr = 1;
 
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
+
 
 static int ya_cerrado = 0;
 
@@ -58,17 +60,20 @@ void cerrar_servidor()
     correr = 0; 
     pthread_mutex_unlock(&mutex_correr);
 
-    if (fd_servidor > 0) {
-        shutdown(fd_servidor, SHUT_RDWR);
-        close(fd_servidor);
-        fd_servidor = -1;
-    }
+    pthread_mutex_lock(&mutex_fd_servidor);
+    int fd = fd_servidor;
+    fd_servidor = -1;
+    pthread_mutex_unlock(&mutex_fd_servidor);
+
+    if (fd > 0) { shutdown(fd, SHUT_RDWR); close(fd); }
 
     if (listaCPUsConectados) {
         pthread_mutex_lock(&mutexCPUsConectados);
-        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
+        t_list* copia = listaCPUsConectados;
         listaCPUsConectados = NULL;
-        pthread_mutex_unlock(&mutexCPUsConectados);
+        pthread_mutex_unlock(&mutexCPUsConectados); 
+
+        list_destroy_and_destroy_elements(copia, destruir_cpu);
     }
 
     if (memoria) {
@@ -83,13 +88,6 @@ void cerrar_servidor()
 
     //hay que alamcenar primero el log antes de destruirlo
     //y el logger se destruye a lo ultimo siempre para que nada mas loguee
-    if (logger) {
-        loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
-        pthread_mutex_lock(&mutex_logger);
-        log_destroy(logger);
-        pthread_mutex_unlock(&mutex_logger);
-        logger = NULL;
-    }
 }
 
 void sigint(int signum) {
@@ -101,7 +99,13 @@ void sigint(int signum) {
     // --- Cerrar socket del servidor ---
 
     cerrar_servidor();
-
+    if (logger) {
+        loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger);
+        logger = NULL;
+        pthread_mutex_unlock(&mutex_logger);
+    }
     exit(EXIT_SUCCESS);
 }
 
@@ -116,6 +120,13 @@ void *atender_servidor(void *arg)
             if(seguir_corriendo()) {
                 loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory");
                 cerrar_servidor();
+                if (logger) {
+                    loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
+                    pthread_mutex_lock(&mutex_logger);
+                    log_destroy(logger);
+                    logger = NULL;
+                    pthread_mutex_unlock(&mutex_logger);
+                }
                 exit(EXIT_FAILURE);
             }
             break; 
@@ -288,7 +299,10 @@ int main(int argc, char** argv){
     // loop principal: acepta conexiones de cualquier CPU que Memory le indique conectarse
     // cada CPU conectada queda atendida en su propio hilo (atender_cliente)
     while (seguir_corriendo()) {
-        int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
+        pthread_mutex_lock(&mutex_fd_servidor);
+        int fd = fd_servidor;
+        pthread_mutex_unlock(&mutex_fd_servidor);
+        int socket_cliente = esperar_cliente(fd, logger, &mutex_logger);
         if (socket_cliente < 0) {
             if (!seguir_corriendo()) break;
             continue;
@@ -300,6 +314,12 @@ int main(int argc, char** argv){
     }
 
     cerrar_servidor();
-    
+    if (logger) {
+        loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger);
+        logger = NULL;
+        pthread_mutex_unlock(&mutex_logger);
+    }
     return EXIT_SUCCESS;
 }

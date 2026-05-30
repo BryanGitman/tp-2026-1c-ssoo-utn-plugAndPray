@@ -25,9 +25,16 @@ t_cpu* buscar_cpu_por_socket(int socket) {
 }
 
 void manejar_desconexion_cpu(int socket) {
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return;
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
     t_cpu* cpu = buscar_cpu_por_socket(socket);
     
     if (!cpu) {
+        if (logger)
         loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
@@ -51,9 +58,10 @@ void manejar_desconexion_cpu(int socket) {
         enviar_fin_query(q, "Cancelada por desconexion del Worker");
         
     } else {*/
+    if (logger)
         loggear_info(logger, &mutex_logger, 
                  "## Se desconecta el CPU %d",
-                 cpu->id);
+                 cpu->id);  
     //}
     
     // Remover de la lista

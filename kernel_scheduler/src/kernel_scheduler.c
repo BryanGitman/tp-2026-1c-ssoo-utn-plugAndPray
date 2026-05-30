@@ -59,12 +59,14 @@ void cerrar_servidor()
     pthread_mutex_unlock(&mutex_correr);
 
     pthread_mutex_lock(&mutex_fd_servidor);
-    if (fd_servidor > 0) {
-        shutdown(fd_servidor, SHUT_RDWR);
-        close(fd_servidor);
-        fd_servidor = -1;
-    }
+    int fd = fd_servidor;
+    fd_servidor = -1;
     pthread_mutex_unlock(&mutex_fd_servidor);
+
+    if (fd > 0) {
+        shutdown(fd, SHUT_RDWR);
+        close(fd);
+    }
 
     if (socket_memory_peticiones > 0) {
         shutdown(socket_memory_peticiones, SHUT_RDWR);
@@ -80,16 +82,20 @@ void cerrar_servidor()
 
     if (listaCPUsConectados) {
         pthread_mutex_lock(&mutexCPUsConectados);
-        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
+        t_list* lista_local = listaCPUsConectados;
         listaCPUsConectados = NULL;
         pthread_mutex_unlock(&mutexCPUsConectados);
+
+        list_destroy_and_destroy_elements(lista_local, destruir_cpu);
     }
 
     if (listaIOs) {
         pthread_mutex_lock(&mutexListaIOs);
-        list_destroy_and_destroy_elements(listaIOs, destruir_io);
+        t_list* lista_local = listaIOs;
         listaIOs = NULL;
-        pthread_mutex_unlock(&mutexListaIOs);
+        pthread_mutex_unlock(&mutexListaIOs);  // ← suelta ANTES de tocar los sockets
+
+        list_destroy_and_destroy_elements(lista_local, destruir_io);
     }
 
     if (cfg) {

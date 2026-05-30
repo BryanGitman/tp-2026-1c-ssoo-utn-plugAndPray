@@ -47,7 +47,7 @@ void manejar_desconexion_cpu(int socket) {
         return;
     }//antes de buscar, verifica si la lista existe 
     //(si se desconecta km con ctrl c, un hilo puede que este manejando la desconexión)
-
+    pthread_mutex_unlock(&mutexCPUsConectados);
     t_cpu* cpu = buscar_cpu_por_socket(socket); //el list size 
     
     if (!cpu) {
@@ -56,8 +56,9 @@ void manejar_desconexion_cpu(int socket) {
     }
     
     loggear_info(logger, &mutex_logger, "Se desconecta el CPU %d",cpu->id);
-    
+
     // Remover de la lista
+    pthread_mutex_lock(&mutexCPUsConectados);
     list_remove_element(listaCPUsConectados, cpu);
     
     pthread_mutex_unlock(&mutexCPUsConectados);
@@ -76,9 +77,9 @@ void manejar_desconexion_stick(int socket) {
     t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
         loggear_warning(logger, &mutex_logger, "Stick con socket %d no encontrado", socket);
-        pthread_mutex_unlock(&mutexListaSticks);
         return;
     }
+    pthread_mutex_lock(&mutexListaSticks);
 
     loggear_info(logger, &mutex_logger, "Se desconecta la Memory Stick de %d bytes AYUDAAAAA", stick->size);
     list_remove_element(listaSticks, stick);

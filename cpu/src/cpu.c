@@ -151,7 +151,7 @@ void *atender_scheduler_interrupciones(void *arg) {
             loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler (interrupciones), sock=%d",sock);
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
-            pthread_mutex_lock(&mutex_correr);
+            pthread_mutex_unlock(&mutex_correr);
             exit(EXIT_FAILURE);
         }
         switch (cod_op) {
@@ -162,16 +162,14 @@ void *atender_scheduler_interrupciones(void *arg) {
                 list_destroy_and_destroy_elements(valores, free);
                 
                 pthread_mutex_lock(&mutex_interrupcion);
-                //solo interrumpe si la interrupcion es para el proceso que esta ejecutando
-                if (pid == pid_ejecutando) {
-                    pthread_mutex_unlock(&mutex_interrupcion);
-                    pthread_mutex_lock(&mutex_interrupcion);
-                    motivo_interrupcion = motivo;
-                    pthread_mutex_unlock(&mutex_interrupcion);
-                    loggear_info(logger, &mutex_logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
-                } else {
-                    pthread_mutex_unlock(&mutex_interrupcion);
-                    loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_ejecutando);
+            uint32_t pid_actual = pid_ejecutando;  // ← copiar dentro del mutex
+            if (pid == pid_actual) {
+                motivo_interrupcion = motivo;
+                pthread_mutex_unlock(&mutex_interrupcion);
+                loggear_info(logger, &mutex_logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
+            } else {
+                pthread_mutex_unlock(&mutex_interrupcion);
+                loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
                 }
                 break;
             }
