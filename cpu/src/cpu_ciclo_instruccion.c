@@ -23,6 +23,7 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
     instruccion_compartida = NULL;
     pthread_mutex_unlock(&mutex_instruccion);
 
+    loggear_info(logger, &mutex_logger, "## PID: %u - FETCH - Program Counter: %u", pid, pc); // LOG OBLIGATORIO
     loggear_info(logger, &mutex_logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
     return instruccion; // instruccion formato string para DECODE
 // se debe liberar free(instruccion); luego de usarla
@@ -321,24 +322,24 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
 // instrucciones que si puede ejecutar
 void ejecutar_noop(uint32_t pid) {
     // Instruccion No Operation: no hace nada, solo consume el tiempo del ciclo de instruccion
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: NOOP", pid);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: NOOP", pid); // LOG OBLIGATORIO
 }
 
 void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // asigna al registro(operando1), el valor(operando2) pasado como parametro
     uint32_t valor = (uint32_t) atoi(operando2);
     escribir_registro(operando1, valor, registros);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor); // LOG OBLIGATORIO
 }
 
 void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid) {
     //(falta MMU) 
-     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1);
+     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1); // LOG OBLIGATORIO
 }
 
 void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid) {
     //(falta MMU)
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1); // LOG OBLIGATORIO
 }
 
 void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
@@ -346,7 +347,7 @@ void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint
     uint32_t destino = leer_registro(operando1, registros);
     uint32_t origen  = leer_registro(operando2, registros);
     escribir_registro(operando1, destino + origen, registros);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SUM - %s %s", pid, operando1, operando2);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SUM - %s %s", pid, operando1, operando2); // LOG OBLIGATORIO
 }
 
 void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
@@ -354,7 +355,7 @@ void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint
     uint32_t destino = leer_registro(operando1, registros);
     uint32_t origen  = leer_registro(operando2, registros);
     escribir_registro(operando1, destino - origen, registros);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SUB - %s %s", pid, operando1, operando2);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SUB - %s %s", pid, operando1, operando2); // LOG OBLIGATORIO
 }
 
 void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
@@ -362,12 +363,12 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
     uint32_t valor = leer_registro(operando1, registros);
     if(valor != 0)
         registros->PC = (uint32_t) atoi(operando2);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2); // LOG OBLIGATORIO
 }
 
 void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid) {
     //(falta MMU)
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1); // LOG OBLIGATORIO
 }
 
 void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid) {

@@ -162,14 +162,17 @@ void *atender_scheduler_interrupciones(void *arg) {
                 list_destroy_and_destroy_elements(valores, free);
                 
                 pthread_mutex_lock(&mutex_interrupcion);
-            uint32_t pid_actual = pid_ejecutando;  // ← copiar dentro del mutex
-            if (pid == pid_actual) {
-                motivo_interrupcion = motivo;
-                pthread_mutex_unlock(&mutex_interrupcion);
-                loggear_info(logger, &mutex_logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
-            } else {
-                pthread_mutex_unlock(&mutex_interrupcion);
-                loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
+                uint32_t pid_actual = pid_ejecutando;
+
+                if (pid == pid_actual) {
+                    motivo_interrupcion = motivo;
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    
+                    loggear_info(logger, &mutex_logger, "## Interrupcion recibida"); // LOG OBLIGATORIO
+                    loggear_info(logger, &mutex_logger, "## Interrupcion recibida - Motivo: %u - PID: %u", motivo, pid);
+                } else {
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
                 }
                 break;
             }
@@ -340,8 +343,8 @@ int main(int argc, char** argv) {
     t_config* cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
-    ip_scheduler       = config_get_string_value(cfg, "IP_SCHEDULE");
-    puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
+    ip_scheduler       = config_get_string_value(cfg, "IP_SCHEDULER");
+    puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULER");
     ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
     // se eliminan ip_memorystick y puerto_memorystick del config;
