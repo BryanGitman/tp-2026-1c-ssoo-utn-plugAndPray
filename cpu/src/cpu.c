@@ -47,6 +47,10 @@ pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_instruccion  = PTHREAD_MUTEX_INITIALIZER; 
 pthread_mutex_t mutex_contexto = PTHREAD_MUTEX_INITIALIZER;
 
+sem_t sem_hayReady_cmn;
+int cantidad_colas_cmn = 0;
+
+
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
     int val = correr;
@@ -162,16 +166,20 @@ void *atender_scheduler_interrupciones(void *arg) {
                 list_destroy_and_destroy_elements(valores, free);
                 
                 pthread_mutex_lock(&mutex_interrupcion);
-            uint32_t pid_actual = pid_ejecutando;  // ← copiar dentro del mutex
-            if (pid == pid_actual) {
-                motivo_interrupcion = motivo;
-                pthread_mutex_unlock(&mutex_interrupcion);
-                loggear_info(logger, &mutex_logger, "##Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
-            } else {
-                pthread_mutex_unlock(&mutex_interrupcion);
-                loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
+                uint32_t pid_actual = pid_ejecutando;  // ← copiar dentro del mutex
+                if (motivo == OP_INT_BSOD) {
+                    // BSOD interrumpe sin importar qué PID está corriendo
+                    motivo_interrupcion = motivo;
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    loggear_info(logger, &mutex_logger, "## BSOD recibido - interrumpiendo CPU");
+                } else if (pid == pid_actual) {
+                    motivo_interrupcion = motivo;
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    loggear_info(logger, &mutex_logger, "## Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
+                } else {
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
                 }
-                break;
             }
             default:
                 loggear_warning(logger, &mutex_logger, "Op desconocida en interrupciones: %d, sock=%d", cod_op,sock);
