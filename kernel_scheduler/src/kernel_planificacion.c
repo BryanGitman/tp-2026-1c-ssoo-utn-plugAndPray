@@ -28,26 +28,27 @@ t_cola_cmn** colas_cmn = NULL;
 int cantidad_colas_cmn = 0;
 static sem_t sem_colas_cmn_listas; // ← nuevo: sincroniza PLP con PCP
 
-void mover_a_ready(t_pcb* pcb) {
-    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
-
-    if (strcmp(algoritmo, "CMN") == 0) {
-        t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
-        if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
-
-        estado estado_anterior = pcb->estadoActual;
-        pcb->estadoActual = ESTADO_READY;
-
-        loggear_info(logger, &mutex_logger,
-            "## (%d) Pasa del estado %s al estado READY (cola %d)",
-            pcb->id, estado_a_string(estado_anterior), pcb->prioridadActual);
-
-        push_ready_cmn(pcb);
-        intentar_desalojo_cmn(pcb);
-    } else {
+void mover_a_ready_frente_cmn(t_pcb* pcb) {
+    if (colas_cmn == NULL) {
+        // fallback para FIFO/RR
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
+        return;
     }
+
+    t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
+    if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
+
+    estado estado_anterior = pcb->estadoActual;
+    pcb->estadoActual = ESTADO_READY;
+
+    loggear_info(logger, &mutex_logger,
+        "## (%d) Pasa del estado %s al estado READY (cola %d) [frente]",
+        pcb->id, estado_a_string(estado_anterior), pcb->prioridadActual);
+
+    int prio = pcb->prioridadActual;
+    push_front_cola_mutex(colas_cmn[prio]->cola, pcb);
+    sem_post(&sem_hayReady_cmn);
 }
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
@@ -71,7 +72,6 @@ void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
 }
 
 void *planificador_largo_plazo(void* arg) {
-    // Esperar que PCP inicialice colas_cmn antes de usarlas
     char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
     if (strcmp(algoritmo, "CMN") == 0) {
         sem_wait(&sem_colas_cmn_listas);
@@ -82,7 +82,7 @@ void *planificador_largo_plazo(void* arg) {
         if (bsod_activo) return NULL;
 
         t_pcb* pcb = pop_cola_mutex(cola_new);
-        mover_a_ready_frente_cmn(pcb);
+        mover_a_ready(pcb);  // no mover_a_ready_frente_cmn
     }
     return NULL;
 }
@@ -199,15 +199,10 @@ void* hilo_timer(void* arg) {
 }
 
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
-    while(sem_trywait(&pcb->sem_cancelado) == 0);
-    // ← ya no va cpu->estaOcupada = true acá
-    t_timer_args* args = malloc(sizeof(t_timer_args));
-
     loggear_info(logger, &mutex_logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
              pcb->id, cpu->socket_peticiones, cpu->socket_interrupciones);
 
     while(sem_trywait(&pcb->sem_cancelado) == 0);
-    cpu->estaOcupada = true;
 
     t_timer_args* args = malloc(sizeof(t_timer_args));
     args->pcb = pcb;
@@ -532,7 +527,7 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_ENVIAR_PROCESO_NUEVO;
     agregar_a_paquete(paquete, &id_proceso, sizeof(uint32_t));
-    agregar_a_paquete(paquete, path, strlen(path) + 1);
+    agregar_a_paquete(paquete, (void*)path, strlen(path) + 1);
     enviar_paquete(paquete, socket_memory);
     eliminar_paquete(paquete);
 }
@@ -540,7 +535,7 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb == NULL) return;
-    mover_a_ready_frente_cmn(pcb);
+    mover_a_ready(pcb);  // mover_a_ready ya maneja CMN internamente
 }
 
 void inicializar_colas_cmn(t_config* config) {
@@ -588,8 +583,6 @@ void push_ready_cmn(t_pcb* pcb) {
 }
 
 void planificar_por_cmn() {
-    bool preemption = strcmp(
-        config_get_string_value(cfg, "QUEUE_PREEMPTION"), "TRUE") == 0;
 
     while (1) {
         sem_wait(&sem_hayReady_cmn);
