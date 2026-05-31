@@ -105,11 +105,15 @@ void replanificar(int pid);
 const char* syscall_a_string(tipo_instruccion tipo);
 void* hilo_timer(void* arg);
 void destruir_pcb(void* ptr);
-void mover_a_ready(t_pcb* pcb);
 void intentar_desalojo_cmn(t_pcb* pcb_nuevo);
 void planificar_por_cmn();
 void push_ready_cmn(t_pcb* pcb);
 void inicializar_colas_cmn(t_config* config);
 void sacar_pcb_de_ready_cmn(t_pcb* pcb);
+void mover_a_ready_frente_cmn(t_pcb* pcb); 
+void push_front_cola_mutex(t_cola_mutex* cola, void* info); 
+void mover_a_ready(t_pcb* pcb);
+void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb);
+void notificar_bloqueo_a_memory(uint32_t pid);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
