@@ -26,10 +26,7 @@ static pthread_t hilo_pcp;
 sem_t sem_hayReady_cmn;
 t_cola_cmn** colas_cmn = NULL;
 int cantidad_colas_cmn = 0;
-<<<<<<< HEAD
 static sem_t sem_colas_cmn_listas; // ← nuevo: sincroniza PLP con PCP
-=======
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
 
 void mover_a_ready(t_pcb* pcb) {
     char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
@@ -38,11 +35,7 @@ void mover_a_ready(t_pcb* pcb) {
         t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
         if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
 
-<<<<<<< HEAD
         estado estado_anterior = pcb->estadoActual;
-=======
-        estado estado_anterior = pcb->estadoActual; // <-- guardar antes
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
         pcb->estadoActual = ESTADO_READY;
 
         loggear_info(logger, &mutex_logger,
@@ -89,12 +82,7 @@ void *planificador_largo_plazo(void* arg) {
         if (bsod_activo) return NULL;
 
         t_pcb* pcb = pop_cola_mutex(cola_new);
-<<<<<<< HEAD
         mover_a_ready_frente_cmn(pcb);
-=======
-        mover_a_ready_frente_cmn(pcb); // <-- reemplazar cambiar_estado(pcb, cola_ready)
-        // sem_post(&sem_hayReady) ya no va acá, lo hace mover_a_ready_frente_cmn internamente
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
     }
     return NULL;
 }
@@ -147,11 +135,7 @@ void planificar_por_fifo() {
             continue;
         }
 
-<<<<<<< HEAD
         cpu->pid_actual = proceso->id;
-=======
-        cpu->pid_actual = proceso->id;  
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu(proceso, cpu);
     }
@@ -174,11 +158,7 @@ void planificar_por_rr(int quantum_ms) {
             continue;
         }
 
-<<<<<<< HEAD
         cpu->pid_actual = proceso->id;
-=======
-        cpu->pid_actual = proceso->id;   
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu_rr(proceso, cpu, quantum_ms);
     }
@@ -551,11 +531,7 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb == NULL) return;
-<<<<<<< HEAD
     mover_a_ready_frente_cmn(pcb);
-=======
-    mover_a_ready_frente_cmn(pcb); // <-- ídem
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
 }
 
 void inicializar_colas_cmn(t_config* config) {
@@ -630,12 +606,8 @@ void planificar_por_cmn() {
             if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
             continue;
         }
-<<<<<<< HEAD
 
         cpu->pid_actual = proceso->id;
-=======
-        cpu->pid_actual = proceso->id; 
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
         cambiar_estado(proceso, cola_execute);
 
         if (colas_cmn[nivel]->algoritmo == ALGORITMO_RR)
@@ -650,12 +622,6 @@ void interrumpir_proceso(t_pcb* pcb, uint32_t motivo) {
     for (int i = 0; i < list_size(listaCPUsConectados); i++) {
         t_cpu_scheduler* cpu = list_get(listaCPUsConectados, i);
         if (!cpu->estaOcupada) continue;
-<<<<<<< HEAD
-=======
-
-        // Necesitás saber qué PID está ejecutando cada CPU
-        // Si cpu tiene un campo pid_actual, lo usás acá:
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
         if (cpu->pid_actual != pcb->id) continue;
 
         t_paquete* p = crear_paquete();
@@ -709,10 +675,6 @@ void sacar_pcb_de_ready_cmn(t_pcb* pcb) {
 
 void push_front_cola_mutex(t_cola_mutex* cola, void* info) {
     pthread_mutex_lock(&cola->mutex);
-<<<<<<< HEAD
-=======
-    // list_add_in_index en posición 0 inserta al frente
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
     list_add_in_index(cola->cola->elements, 0, info);
     pthread_mutex_unlock(&cola->mutex);
 }
@@ -731,8 +693,4 @@ void mover_a_ready_frente_cmn(t_pcb* pcb) {
     int prio = pcb->prioridadActual;
     push_front_cola_mutex(colas_cmn[prio]->cola, pcb);
     sem_post(&sem_hayReady_cmn);
-<<<<<<< HEAD
-=======
-    // no llama a intentar_desalojo_cmn porque ya fue desalojado
->>>>>>> 35bf60eb893cf00997f49744f4012a7b89c95156
 }
