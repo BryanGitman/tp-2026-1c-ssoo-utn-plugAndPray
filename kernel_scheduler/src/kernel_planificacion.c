@@ -28,27 +28,26 @@ t_cola_cmn** colas_cmn = NULL;
 int cantidad_colas_cmn = 0;
 static sem_t sem_colas_cmn_listas; // ← nuevo: sincroniza PLP con PCP
 
-void mover_a_ready_frente_cmn(t_pcb* pcb) {
-    if (colas_cmn == NULL) {
-        // fallback para FIFO/RR
+void mover_a_ready(t_pcb* pcb) {
+    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
+
+    if (strcmp(algoritmo, "CMN") == 0) {
+        t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
+        if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
+
+        estado estado_anterior = pcb->estadoActual;
+        pcb->estadoActual = ESTADO_READY;
+
+        loggear_info(logger, &mutex_logger,
+            "## (%d) Pasa del estado %s al estado READY (cola %d)",
+            pcb->id, estado_a_string(estado_anterior), pcb->prioridadActual);
+
+        push_ready_cmn(pcb);
+        intentar_desalojo_cmn(pcb);
+    } else {
         cambiar_estado(pcb, cola_ready);
         sem_post(&sem_hayReady);
-        return;
     }
-
-    t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
-    if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
-
-    estado estado_anterior = pcb->estadoActual;
-    pcb->estadoActual = ESTADO_READY;
-
-    loggear_info(logger, &mutex_logger,
-        "## (%d) Pasa del estado %s al estado READY (cola %d) [frente]",
-        pcb->id, estado_a_string(estado_anterior), pcb->prioridadActual);
-
-    int prio = pcb->prioridadActual;
-    push_front_cola_mutex(colas_cmn[prio]->cola, pcb);
-    sem_post(&sem_hayReady_cmn);
 }
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
@@ -685,6 +684,13 @@ void push_front_cola_mutex(t_cola_mutex* cola, void* info) {
 }
 
 void mover_a_ready_frente_cmn(t_pcb* pcb) {
+    if (colas_cmn == NULL) {
+        // fallback para FIFO/RR
+        cambiar_estado(pcb, cola_ready);
+        sem_post(&sem_hayReady);
+        return;
+    }
+
     t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
     if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
 
