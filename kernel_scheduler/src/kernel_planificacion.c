@@ -194,6 +194,12 @@ void* hilo_timer(void* arg) {
 }
 
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
+    while(sem_trywait(&pcb->sem_cancelado) == 0);
+
+    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
+    cpu->estaOcupada = true;
+    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
+
     loggear_info(logger, &mutex_logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
              pcb->id, cpu->socket_peticiones, cpu->socket_interrupciones);
 
@@ -219,7 +225,10 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
     sem_post(&pcb->sem_cancelado);
+
+    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
     cpu->estaOcupada = true;
+    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_PID;

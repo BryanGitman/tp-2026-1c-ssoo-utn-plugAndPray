@@ -343,8 +343,10 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
                 t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
                 if (cpu_liberada) {
+                    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
                     cpu_liberada->estaOcupada = false;
                     cpu_liberada->pid_actual = 0;
+                    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
                     sem_post(&sem_cpusDisponibles);
                 }
