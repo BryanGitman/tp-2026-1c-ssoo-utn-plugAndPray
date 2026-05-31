@@ -134,8 +134,10 @@ void planificar_por_fifo() {
             if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
             continue;
         }
-
         cpu->pid_actual = proceso->id;
+        pthread_mutex_lock(&mutexCPUsConectados);
+        cpu->estaOcupada = true;
+        pthread_mutex_unlock(&mutexCPUsConectados);
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu(proceso, cpu);
     }
@@ -159,6 +161,9 @@ void planificar_por_rr(int quantum_ms) {
         }
 
         cpu->pid_actual = proceso->id;
+        pthread_mutex_lock(&mutexCPUsConectados);
+        cpu->estaOcupada = true;
+        pthread_mutex_unlock(&mutexCPUsConectados);
         cambiar_estado(proceso, cola_execute);
         enviar_a_cpu_rr(proceso, cpu, quantum_ms);
     }
@@ -195,10 +200,8 @@ void* hilo_timer(void* arg) {
 
 void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
     while(sem_trywait(&pcb->sem_cancelado) == 0);
-
-    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
-    cpu->estaOcupada = true;
-    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
+    // ← ya no va cpu->estaOcupada = true acá
+    t_timer_args* args = malloc(sizeof(t_timer_args));
 
     loggear_info(logger, &mutex_logger, "[RR] PID=%u | socket_peticiones=%d | socket_interrupciones=%d",
              pcb->id, cpu->socket_peticiones, cpu->socket_interrupciones);
@@ -224,13 +227,10 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 }
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
-    sem_post(&pcb->sem_cancelado);
-
-    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
-    cpu->estaOcupada = true;
-    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
-
+ sem_post(&pcb->sem_cancelado);
+    // ← ya no va cpu->estaOcupada = true acá
     t_paquete* p = crear_paquete();
+
     p->codigo_operacion = OP_ENVIAR_PID;
     agregar_a_paquete(p, &pcb->id, sizeof(uint32_t));
     enviar_paquete(p, cpu->socket_peticiones);
@@ -617,6 +617,9 @@ void planificar_por_cmn() {
         }
 
         cpu->pid_actual = proceso->id;
+        pthread_mutex_lock(&mutexCPUsConectados);
+        cpu->estaOcupada = true;
+        pthread_mutex_unlock(&mutexCPUsConectados);
         cambiar_estado(proceso, cola_execute);
 
         if (colas_cmn[nivel]->algoritmo == ALGORITMO_RR)
