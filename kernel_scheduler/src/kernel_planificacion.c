@@ -49,8 +49,8 @@ void *planificador_largo_plazo(void* arg) {
         if (bsod_activo) return NULL;
 
         t_pcb* pcb = pop_cola_mutex(cola_new);
-        cambiar_estado(pcb, cola_ready);
-        sem_post(&sem_hayReady);
+        mover_a_ready(pcb); // <-- reemplazar cambiar_estado(pcb, cola_ready)
+        // sem_post(&sem_hayReady) ya no va acá, lo hace mover_a_ready internamente
     }
     return NULL;
 }
@@ -77,7 +77,8 @@ void *planificador_corto_plazo(void* config) {
             break;
         }
         case ALGORITMO_CMN: {
-            //planificar_por_cmn();
+            inicializar_colas_cmn(config); // <-- agregar esto
+            planificar_por_cmn();
             break;
         }
         default:
@@ -315,6 +316,7 @@ void iniciarSemaforos() {
     sem_init(&sem_hayExit,         0, 0);  // FIX 5: inicializar sem_hayExit
     sem_init(&sem_timer,           0, 0);
     sem_init(&sem_cpus_terminadas, 0, 0);  // FIX 6: inicializar acá en lugar de dentro de manejar_bsod
+    sem_init(&sem_hayReady_cmn, 0, 0);
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {
@@ -338,6 +340,7 @@ void liberar_colas() {
     sem_post(&sem_hayNew);
     sem_post(&sem_hayReady);
     sem_post(&sem_cpusDisponibles);
+    if (colas_cmn) sem_post(&sem_hayReady_cmn); // despertar el PCP si está bloqueado
 
     pthread_join(hilo_plp, NULL);
     pthread_join(hilo_pcp, NULL);
@@ -361,6 +364,16 @@ void liberar_colas() {
     if (io_stdin) {
         list_destroy_and_destroy_elements(io_stdin, free);
         io_stdin = NULL;
+    }
+
+    if (colas_cmn) {
+        for (int i = 0; i < cantidad_colas_cmn; i++) {
+            destruir_cola_mutex(colas_cmn[i]->cola);
+            free(colas_cmn[i]);
+        }
+        free(colas_cmn);
+        colas_cmn = NULL;
+        sem_destroy(&sem_hayReady_cmn);
     }
 }
 
@@ -402,15 +415,25 @@ void manejar_bsod(int socket) {
 
 void finalizar_todos_los_procesos(int socket) {
     t_pcb* pcb;
+    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
 
     while (!queue_is_empty(cola_execute->cola)) {
         pcb = pop_cola_mutex(cola_execute);
         finalizar_proceso(pcb, socket);
     }
 
-    while (!queue_is_empty(cola_ready->cola)) {
-        pcb = pop_cola_mutex(cola_ready);
-        finalizar_proceso(pcb, socket);
+    if (strcmp(algoritmo, "CMN") == 0) {
+        for (int i = 0; i < cantidad_colas_cmn; i++) {
+            while (!queue_is_empty(colas_cmn[i]->cola->cola)) {
+                pcb = pop_cola_mutex(colas_cmn[i]->cola);
+                finalizar_proceso(pcb, socket);
+            }
+        }
+    } else {
+        while (!queue_is_empty(cola_ready->cola)) {
+            pcb = pop_cola_mutex(cola_ready);
+            finalizar_proceso(pcb, socket);
+        }
     }
 
     while (!queue_is_empty(cola_new->cola)) {
@@ -439,6 +462,13 @@ void finalizar_proceso(t_pcb* pcb, int socket) {
     t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
     if (cola_origen) {
         sacar_pcb_de_cola(cola_origen, pcb);
+    }
+
+    if (pcb->estadoActual == ESTADO_READY && colas_cmn != NULL) {
+        sacar_pcb_de_ready_cmn(pcb);
+    } else {
+        t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
+        if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
     }
 
     // FIX 7: primero marcar como EXIT, luego free — así buscar_pcb_por_pid
@@ -502,8 +532,156 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 
 void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
-    if (pcb == NULL)
+    if (pcb == NULL) return;
+    mover_a_ready(pcb); // <-- ídem
+}
+
+void inicializar_colas_cmn(t_config* config) {
+    // config_get_array_value devuelve char** con los algoritmos
+    char** algoritmos = config_get_array_value(config, "QUEUES_ALGORITHMS");
+    int quantum = config_get_int_value(config, "RR_QUANTUM");
+
+    // contar cuántos hay
+    cantidad_colas_cmn = 0;
+    while (algoritmos[cantidad_colas_cmn] != NULL)
+        cantidad_colas_cmn++;
+
+    colas_cmn = malloc(sizeof(t_cola_cmn*) * cantidad_colas_cmn);
+
+    for (int i = 0; i < cantidad_colas_cmn; i++) {
+        colas_cmn[i] = malloc(sizeof(t_cola_cmn));
+        colas_cmn[i]->cola = inicializar_cola_mutex();
+        colas_cmn[i]->cola->tipo_estado = ESTADO_READY; // todas son READY
+
+        if (strcmp(algoritmos[i], "RR") == 0) {
+            colas_cmn[i]->algoritmo  = ALGORITMO_RR;
+            colas_cmn[i]->quantum_ms = quantum;
+        } else {
+            colas_cmn[i]->algoritmo  = ALGORITMO_FIFO;
+            colas_cmn[i]->quantum_ms = 0;
+        }
+    }
+
+    // liberar el array de strings de la config
+    for (int i = 0; i < cantidad_colas_cmn; i++) free(algoritmos[i]);
+    free(algoritmos);
+}
+
+void push_ready_cmn(t_pcb* pcb) {
+    int prio = pcb->prioridadActual;
+
+    // Validar que la prioridad esté en rango
+    if (prio < 0 || prio >= cantidad_colas_cmn) {
+        loggear_error(logger, &mutex_logger,
+            "PID %d tiene prioridad %d fuera de rango (0-%d)",
+            pcb->id, prio, cantidad_colas_cmn - 1);
         return;
-    cambiar_estado(pcb, cola_ready);
-    sem_post(&sem_hayReady);
+    }
+
+    push_cola_mutex(colas_cmn[prio]->cola, pcb);
+    sem_post(&sem_hayReady_cmn);
+}
+
+void planificar_por_cmn() {
+    bool preemption = strcmp(
+        config_get_string_value(cfg, "QUEUE_PREEMPTION"), "TRUE") == 0;
+
+    while (1) {
+        sem_wait(&sem_hayReady_cmn);
+        if (bsod_activo) return;
+        sem_wait(&sem_cpusDisponibles);
+        if (bsod_activo) return;
+
+        // Buscar la cola de mayor prioridad con algo
+        t_pcb* proceso = NULL;
+        int nivel = -1;
+        for (int i = 0; i < cantidad_colas_cmn; i++) {
+            pthread_mutex_lock(&colas_cmn[i]->cola->mutex);
+            bool vacia = queue_is_empty(colas_cmn[i]->cola->cola);
+            pthread_mutex_unlock(&colas_cmn[i]->cola->mutex);
+            if (!vacia) { nivel = i; break; }
+        }
+
+        if (nivel == -1) continue; // no debería pasar
+        proceso = pop_cola_mutex(colas_cmn[nivel]->cola);
+
+        t_cpu_scheduler* cpu = pop_cola_mutex(cola_cpus_libres);
+        if (!proceso || !cpu) {
+            if (proceso) push_cola_mutex(colas_cmn[nivel]->cola, proceso);
+            if (cpu) push_cola_mutex(cola_cpus_libres, cpu);
+            continue;
+        }
+
+        cambiar_estado(proceso, cola_execute);
+
+        if (colas_cmn[nivel]->algoritmo == ALGORITMO_RR)
+            enviar_a_cpu_rr(proceso, cpu, colas_cmn[nivel]->quantum_ms);
+        else
+            enviar_a_cpu(proceso, cpu);
+    }
+}
+
+void intentar_desalojo_cmn(t_pcb* pcb_nuevo) {
+    bool preemption = strcmp(
+        config_get_string_value(cfg, "QUEUE_PREEMPTION"), "TRUE") == 0;
+    if (!preemption) return;
+
+    // Buscar si hay algún proceso ejecutando con menor prioridad
+    pthread_mutex_lock(&cola_execute->mutex);
+    // iteramos la cola de execute (normalmente tiene 1 elemento por CPU)
+    t_list* exec_list = cola_execute->cola->elements;
+    for (int i = 0; i < list_size(exec_list); i++) {
+        t_pcb* en_ejecucion = list_get(exec_list, i);
+        if (en_ejecucion->prioridadActual > pcb_nuevo->prioridadActual) {
+            // desalojar — mandar interrupción a su CPU
+            pthread_mutex_unlock(&cola_execute->mutex);
+            // buscar la cpu que tiene ese proceso y enviarle interrupción
+            interrumpir_proceso(en_ejecucion, OP_INT_PREEMPTION);
+
+            loggear_info(logger, &mutex_logger,
+                "## (%d) Prioridad: %d - Desalojado por cola más prioritaria "
+                "por el proceso %d con prioridad %d",
+                en_ejecucion->id, en_ejecucion->prioridadActual,
+                pcb_nuevo->id,    pcb_nuevo->prioridadActual);
+            return;
+        }
+    }
+    pthread_mutex_unlock(&cola_execute->mutex);
+}
+
+void mover_a_ready(t_pcb* pcb) {
+    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
+
+    if (strcmp(algoritmo, "CMN") == 0) {
+        t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
+        if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
+
+        estado estado_anterior = pcb->estadoActual; // <-- guardar antes
+        pcb->estadoActual = ESTADO_READY;
+
+        loggear_info(logger, &mutex_logger,
+            "## (%d) Pasa del estado %s al estado READY (cola %d)",
+            pcb->id, estado_a_string(estado_anterior), pcb->prioridadActual);
+
+        push_ready_cmn(pcb);
+        intentar_desalojo_cmn(pcb);
+    } else {
+        cambiar_estado(pcb, cola_ready);
+        sem_post(&sem_hayReady);
+    }
+}
+
+void sacar_pcb_de_ready_cmn(t_pcb* pcb) {
+    for (int i = 0; i < cantidad_colas_cmn; i++) {
+        pthread_mutex_lock(&colas_cmn[i]->cola->mutex);
+        t_list* elementos = colas_cmn[i]->cola->cola->elements;
+        for (int j = 0; j < list_size(elementos); j++) {
+            if (list_get(elementos, j) == pcb) {
+                list_remove(elementos, j);
+                pthread_mutex_unlock(&colas_cmn[i]->cola->mutex);
+                return;
+            }
+        }
+        pthread_mutex_unlock(&colas_cmn[i]->cola->mutex);
+    }
 }

@@ -44,6 +44,16 @@ typedef struct {
     estado tipo_estado;
 } t_cola_mutex;
 
+typedef struct {
+    t_cola_mutex* cola;
+    tipo_algoritmo algoritmo;   // ALGORITMO_FIFO o ALGORITMO_RR
+    int            quantum_ms;  // solo relevante si es RR
+} t_cola_cmn;
+
+extern t_cola_cmn** colas_cmn;
+extern int          cantidad_colas_cmn;
+extern sem_t        sem_hayReady_cmn;
+
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
 extern t_config* cfg;
@@ -95,5 +105,11 @@ void replanificar(int pid);
 const char* syscall_a_string(tipo_instruccion tipo);
 void* hilo_timer(void* arg);
 void destruir_pcb(void* ptr);
+void mover_a_ready(t_pcb* pcb);
+void intentar_desalojo_cmn(t_pcb* pcb_nuevo);
+void planificar_por_cmn();
+void push_ready_cmn(t_pcb* pcb);
+void inicializar_colas_cmn(t_config* config);
+void sacar_pcb_de_ready_cmn(t_pcb* pcb);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
