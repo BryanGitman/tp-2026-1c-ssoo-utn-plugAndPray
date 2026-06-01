@@ -335,7 +335,6 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
 
-                // Implementar lógica de malloc aquí
                 if(tamanio > tamanio_memoria) { //en realidad es si no podemos crear un segmento (si no hay hueco disponible)
                     loggear_warning(logger, &mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
@@ -344,6 +343,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
+
+
+
                 loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
                 send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
@@ -449,6 +451,7 @@ void* atender_cliente_cpu(void* arg) {
                 if (!unContexto) {
                     unContexto = crear_contexto_inicializado(pid);
                 }
+                unContexto->tabla_sticks = listaSticks;
                 //y envía el contexto de ejecución
                 enviar_contexto(unContexto, sock);
 
@@ -638,11 +641,12 @@ void *atender_cliente(void *arg)
                 
             t_list* valores = recibir_paquete(sock);
             uint32_t size_stick = *(uint32_t*) list_get(valores, 0);
-            char* puerto_stick  = (char*)      list_get(valores, 1);
+            char* ip_stick    = (char*)      list_get(valores, 1);
+            char* puerto_stick  = (char*)      list_get(valores, 2);
 
-            //agregar? verificar que el memory stick tiene tamaño > 0 o lo hace directamente stick al inicializarse
             t_stick *stick = malloc(sizeof(t_stick));
             stick->socket = sock;
+            stick->ip = strdup(ip_stick);
             stick->puerto = strdup(puerto_stick);
             stick->size   = size_stick;
 

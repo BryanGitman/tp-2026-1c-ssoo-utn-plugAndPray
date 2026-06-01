@@ -48,8 +48,9 @@ typedef struct cpu_scheduler t_cpu_scheduler;
 
 struct stick {
     int socket;
+    char* ip;
     char* puerto;
-    uint32_t size;       
+    uint32_t size;    
 };
 typedef struct stick t_stick;
 
@@ -79,6 +80,7 @@ struct contexto_ejecucion {
     uint32_t pid;
     t_registros* registros;
     t_list* tabla_segmentos;
+    t_list* tabla_sticks;
 };
 typedef struct contexto_ejecucion t_contexto_ejecucion;
 
