@@ -28,10 +28,11 @@ t_cola_cmn** colas_cmn = NULL;
 int cantidad_colas_cmn = 0;
 static sem_t sem_colas_cmn_listas; // ← nuevo: sincroniza PLP con PCP
 
-void mover_a_ready(t_pcb* pcb) {
-    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
+bool algoritmo_es_cmn = false;
+bool preemption_habilitado = false;
 
-    if (strcmp(algoritmo, "CMN") == 0) {
+void mover_a_ready(t_pcb* pcb) {
+    if (algoritmo_es_cmn) {
         t_cola_mutex* cola_origen = obtener_cola_por_estado(pcb->estadoActual);
         if (cola_origen) sacar_pcb_de_cola(cola_origen, pcb);
 
@@ -71,8 +72,11 @@ void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
 }
 
 void *planificador_largo_plazo(void* arg) {
+    // Leer cfg UNA sola vez, antes de que pueda ser destruido
     char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
-    if (strcmp(algoritmo, "CMN") == 0) {
+    bool es_cmn = (strcmp(algoritmo, "CMN") == 0);
+
+    if (es_cmn) {
         sem_wait(&sem_colas_cmn_listas);
     }
 
@@ -81,7 +85,9 @@ void *planificador_largo_plazo(void* arg) {
         if (bsod_activo) return NULL;
 
         t_pcb* pcb = pop_cola_mutex(cola_new);
-        mover_a_ready(pcb);  // no mover_a_ready_frente_cmn
+        if (pcb == NULL) return NULL; // cola vacía al cerrar
+
+        mover_a_ready(pcb);
     }
     return NULL;
 }
@@ -515,8 +521,10 @@ void planificar(const char* ruta_config, const char* path_proceso, int socket_me
     t_config* config = config_create((char*)ruta_config);
     if(!config){ fprintf(stderr, "No pude abrir %s\n", ruta_config); exit(EXIT_FAILURE); }
 
-    inicializar_planificacion(path_proceso, socket_memory);
+    algoritmo_es_cmn = strcmp(config_get_string_value(config, "PLANIFICATION_ALGORITHM"), "CMN") == 0;
+    preemption_habilitado = strcmp(config_get_string_value(config, "QUEUE_PREEMPTION"), "TRUE") == 0;
 
+    inicializar_planificacion(path_proceso, socket_memory);
     pthread_create(&hilo_plp, NULL, planificador_largo_plazo, NULL);
     pthread_create(&hilo_pcp, NULL, planificador_corto_plazo, (void*) config);
 }
@@ -640,9 +648,7 @@ void interrumpir_proceso(t_pcb* pcb, uint32_t motivo) {
 }
 
 void intentar_desalojo_cmn(t_pcb* pcb_nuevo) {
-    bool preemption = strcmp(
-        config_get_string_value(cfg, "QUEUE_PREEMPTION"), "TRUE") == 0;
-    if (!preemption) return;
+    if (!preemption_habilitado) return;
 
     pthread_mutex_lock(&cola_execute->mutex);
     t_list* exec_list = cola_execute->cola->elements;
