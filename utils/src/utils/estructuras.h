@@ -78,7 +78,9 @@ typedef struct segmento t_segmento;
 struct contexto_ejecucion {
     uint32_t pid;
     t_registros* registros;
-    t_list* tabla_segmentos;
+    t_list* tabla_segmentos; 
+    t_list* tabla_sticks;
+    uint32_t tam_max_segmento; // añadir tam_max_segmento?
 };
 typedef struct contexto_ejecucion t_contexto_ejecucion;
 

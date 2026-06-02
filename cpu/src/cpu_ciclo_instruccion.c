@@ -133,7 +133,7 @@ t_instruccion_decodificada decode(char* instruccion_string) {
 // funciones para EXECUTE: -si es syscall->kernel scheduler, sino -ejecutar instruccion
 
 // si la instruccion es una syscall -> Kernel Scheduler-----------------------------------------------------
-void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler) {
+void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     t_paquete* paquete = crear_paquete();
     paquete->codigo_operacion = OP_SYSCALL_MAS_CONTEXTO;
 
@@ -169,10 +169,10 @@ void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_de
         agregar_a_paquete(paquete, seg, sizeof(t_segmento));
     }
 
-    enviar_paquete(paquete, socket_scheduler);
+    enviar_paquete(paquete, socket_scheduler_peticiones);
     eliminar_paquete(paquete);
 
-    loggear_info(logger, &mutex_logger, "PID: %u - Aviso Syscall + Contexto devuelto al Kernel Scheduler (PC=%u)", contexto->pid, contexto->registros->PC);
+    loggear_info(logger, &mutex_logger, "PID: %u - Aviso Syscall + Contexto devuelto al Kernel Scheduler(peticiones) (PC=%u)", contexto->pid, contexto->registros->PC);
 }
 
 bool es_syscall(tipo_instruccion tipo) {
@@ -333,11 +333,13 @@ void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint
 }
 
 void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid) {
+    // MOV_IN (Registro Datos): Lee el valor de memoria correspondiente a la Direccion Logica que se encuentra en el Registro SI y lo almacena en el Registro Datos
     //(falta MMU) 
      loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1); // LOG OBLIGATORIO
 }
 
 void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid) {
+    // MOV_OUT (Registro Datos): Lee el valor del Registro Datos y lo escribe en la direccion fisica de memoria obtenida a partir de la Direccion Logica almacenada en el Registro DI
     //(falta MMU)
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1); // LOG OBLIGATORIO
 }
@@ -367,7 +369,16 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
 }
 
 void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid) {
-    //(falta MMU)
+    // COPY_MEM (Registro Tamaño): Toma la direccion apuntada por el registro SI y copia la cantidad de bytes indicadas en el registro tamaño a la posición de memoria apuntada por el registro DI
+    /*(falta MMU)
+    t_list* accesos = mmu_traducir(dir_logica, tamanio, contexto);
+    if (accesos == NULL) {
+        // devolver proceso al scheduler con motivo SEG_FAULT
+        // (usando interrupcion_avisar_scheduler_y_devolver_contexto con el motivo correspondiente)
+        return;
+    }
+    // usar los accesos para leer/escribir en cada stick
+    mmu_liberar_accesos(accesos);*/
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1); // LOG OBLIGATORIO
 }
 
@@ -426,11 +437,10 @@ void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler_peti
     enviar_paquete(p, socket_scheduler_peticiones);
     eliminar_paquete(p);
 
-    loggear_info(logger, &mutex_logger, "PID: %u - Interrupcion + Contexto devuelto al Scheduler (PC:%u)",
-             contexto->pid, contexto->registros->PC);
+    loggear_info(logger, &mutex_logger, "PID: %u - Interrupcion + Contexto devuelto al Scheduler (PC:%u)", contexto->pid, contexto->registros->PC);
 }
 
-void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler) {
+void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler_peticiones) {
     while(1) {
         // FETCH
         char* instruccion = fetch(socket_memory, pid, contexto->registros->PC);
@@ -444,8 +454,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         // EXECUTE
         if(es_syscall(instr.tipo)) {
             contexto->registros->PC++;
-            //syscall_avisar_scheduler(pid, instr, socket_scheduler);
-            syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler);
+            syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler_peticiones);
 
             destruir_instruccion(&instr);
             break; // corta el ciclo y espera nuevo PID del KS
@@ -467,7 +476,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         pthread_mutex_unlock(&mutex_interrupcion);
         if(motivo != 0) {
             loggear_info(logger, &mutex_logger, "## CPU - Interrupción DETECTADA en ciclo - Motivo: %u - PID: %u - PC: %u", motivo, pid, contexto->registros->PC);
-            interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler, contexto, motivo);
+            interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, motivo);
             break; // corta el ciclo, espera nuevo PID
         }
     }
