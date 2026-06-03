@@ -238,8 +238,13 @@ int main(int argc, char** argv){
 
     //reservamos memoria
     tamanio_memoria = (uint32_t) atoi(argv[2]);  //convierte string a entero
+    if(tamanio_memoria <= 0) {
+        fprintf(stderr, "Tamaño de memoria inválido: %s\n", argv[2]);
+        return EXIT_FAILURE;
+    }
     memoria = malloc(tamanio_memoria);
-
+    memset(memoria, 0, tamanio_memoria); // inicializa toda la memoria
+    
     //creamos el config
     cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
@@ -267,11 +272,13 @@ int main(int argc, char** argv){
     socket_memory_global = socket_memory;
 
     // Handshake
+    char* ip = config_get_string_value(cfg, "IP_STICK");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_HELLO_STICK;
     agregar_a_paquete(p, &tamanio_memoria, sizeof(tamanio_memoria));
+    agregar_a_paquete(p, ip, strlen(ip) + 1);
     agregar_a_paquete(p, puerto, strlen(puerto) + 1);
     enviar_paquete(p, socket_memory);
     eliminar_paquete(p);

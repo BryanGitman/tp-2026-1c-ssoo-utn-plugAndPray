@@ -40,6 +40,7 @@ struct cpu_scheduler {
     int socket_interrupciones; // solo recibe OP_INTERRUPTION del scheduler
     uint32_t id;
     bool estaOcupada;
+    uint32_t pid_actual;
     pthread_mutex_t mutex_registro;
     pthread_cond_t  cond_registro;
     bool ambos_sockets_registrados;
@@ -48,8 +49,9 @@ typedef struct cpu_scheduler t_cpu_scheduler;
 
 struct stick {
     int socket;
+    char* ip;
     char* puerto;
-    uint32_t size;       
+    uint32_t size;    
 };
 typedef struct stick t_stick;
 
@@ -79,8 +81,8 @@ struct contexto_ejecucion {
     uint32_t pid;
     t_registros* registros;
     t_list* tabla_segmentos; 
+    uint32_t tam_max_segmento;
     t_list* tabla_sticks;
-    uint32_t tam_max_segmento; // añadir tam_max_segmento?
 };
 typedef struct contexto_ejecucion t_contexto_ejecucion;
 

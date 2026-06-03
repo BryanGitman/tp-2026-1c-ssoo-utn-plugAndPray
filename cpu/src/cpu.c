@@ -47,6 +47,10 @@ pthread_mutex_t mutex_interrupcion = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_instruccion  = PTHREAD_MUTEX_INITIALIZER; 
 pthread_mutex_t mutex_contexto = PTHREAD_MUTEX_INITIALIZER;
 
+sem_t sem_hayReady_cmn;
+int cantidad_colas_cmn = 0;
+
+
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
     int val = correr;
@@ -162,19 +166,20 @@ void *atender_scheduler_interrupciones(void *arg) {
                 list_destroy_and_destroy_elements(valores, free);
                 
                 pthread_mutex_lock(&mutex_interrupcion);
-                uint32_t pid_actual = pid_ejecutando;
-
-                if (pid == pid_actual) {
+                uint32_t pid_actual = pid_ejecutando;  // ← copiar dentro del mutex
+                if (motivo == OP_INT_BSOD) {
+                    // BSOD interrumpe sin importar qué PID está corriendo
                     motivo_interrupcion = motivo;
                     pthread_mutex_unlock(&mutex_interrupcion);
-
-                    loggear_info(logger, &mutex_logger, "## Interrupcion recibida"); // LOG OBLIGATORIO
-                    loggear_info(logger, &mutex_logger, "## Interrupcion recibida - Motivo: %u - PID: %u", motivo, pid);
+                    loggear_info(logger, &mutex_logger, "## BSOD recibido - interrumpiendo CPU");
+                } else if (pid == pid_actual) {
+                    motivo_interrupcion = motivo;
+                    pthread_mutex_unlock(&mutex_interrupcion);
+                    loggear_info(logger, &mutex_logger, "## Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
                 } else {
                     pthread_mutex_unlock(&mutex_interrupcion);
                     loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
                 }
-                break;
             }
             default:
                 loggear_warning(logger, &mutex_logger, "Op desconocida en interrupciones: %d, sock=%d", cod_op,socket_scheduler_interrupciones);
@@ -231,7 +236,7 @@ void *atender_memory(void *arg)
 
         switch (cod_op) {
             //cases para operaciones 
-            case OP_CONECTATE_A_STICK: { // Kernel Memory le manda a cpu la ip y puerto del memory stick al que debe conectarse
+            /*case OP_CONECTATE_A_STICK: { // Kernel Memory le manda a cpu la ip y puerto del memory stick al que debe conectarse
                 // cada CPU puede conectarse al memory stick que Kernel Memory le indique
                 t_list* campos = recibir_paquete(socket_memory);
                 if (!campos || list_size(campos) < 2) {
@@ -267,10 +272,10 @@ void *atender_memory(void *arg)
                 pthread_detach(hilo_memorystick);
                 
                 break;
-            }
+            }*/
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
                 t_list* campos = recibir_paquete(socket_memory);
-                if (!campos || list_size(campos) < 3) {
+                if (!campos || list_size(campos) < 4) {
                     loggear_error(logger, &mutex_logger, "Paquete OP_ENVIAR_CONTEXTO invalido");
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     break;
@@ -301,6 +306,16 @@ void *atender_memory(void *arg)
                     t_segmento* seg = malloc(sizeof(t_segmento)); // reserva memoria para un segmento
                     memcpy(seg, list_get(campos, 3 + i), sizeof(t_segmento)); // copia desde el paquete al struct
                     list_add(contexto->tabla_segmentos, seg);
+                }
+
+                // cantidad de sticks                
+                int cant_sticks = *(int*) list_get(campos, 4 + cant_segmentos);
+                //lista de sticks
+                contexto->tabla_sticks = list_create();
+                for (int i = 0; i < cant_sticks; i++) {
+                    t_stick* stick = malloc(sizeof(t_stick));
+                    memcpy(stick, list_get(campos, 5 + cant_segmentos + i), sizeof(t_stick));
+                    list_add(contexto->tabla_sticks, stick);
                 }
 
                 list_destroy_and_destroy_elements(campos, free); // una vez deserializado todo, ya no se necesita el paquete

@@ -249,6 +249,14 @@ void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
         agregar_a_paquete(p, seg, sizeof(t_segmento));
     }
 
+    int cant_sticks = list_size(unContexto->tabla_sticks);
+    agregar_a_paquete(p, &cant_sticks, sizeof(int));
+
+    for (int i = 0; i < cant_sticks; i++) {
+        t_stick* stick = list_get(unContexto->tabla_sticks, i);
+        agregar_a_paquete(p, stick, sizeof(t_stick));
+    }
+
     enviar_paquete(p, sock);
     loggear_info(logger, &mutex_logger, "Contexto enviado a CPU (PID:%u)", unContexto->pid);
     eliminar_paquete(p);
@@ -295,7 +303,10 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
         pthread_mutex_unlock(&mutexListaContextos);
         eliminar_contexto(contextoViejo);           // free fuera del lock
     } else {
-        loggear_error(logger, &mutex_logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
+        loggear_warning(logger, &mutex_logger, "Contexto para PID %u no existía, creando nuevo", pid);
+        pthread_mutex_lock(&mutexListaContextos);
+        list_add(listaContextos, contextoNuevo);
+        pthread_mutex_unlock(&mutexListaContextos);
     }
 
     loggear_info(logger, &mutex_logger, "Contexto actualizado para PID=%d", pid);
