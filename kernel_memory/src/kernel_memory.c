@@ -452,6 +452,7 @@ void* atender_cliente_cpu(void* arg) {
                     unContexto = crear_contexto_inicializado(pid);
                 }
                 unContexto->tabla_sticks = listaSticks;
+                unContexto->tam_max_segmento = config_get_int_value(cfg, "SEGMENT_MAX_SIZE");
                 //y envía el contexto de ejecución
                 enviar_contexto(unContexto, sock);
 
@@ -609,25 +610,6 @@ void *atender_cliente(void *arg)
             //agregar? hay problemas si dos cpus se conectan "al mismo tiempo"?
 
             loggear_info(logger, &mutex_logger,"## CPU %d Conectada", id_cpu);
-
-            //provisorio, no lo hace aca pero por ahora le dice al cpu que pruebe conectarse a stick solo una vez cuando se conecta con memory
-
-            pthread_mutex_lock(&mutexListaSticks);
-            t_stick* stick = list_size(listaSticks) > 0 ? list_get(listaSticks, 0) : NULL;
-            pthread_mutex_unlock(&mutexListaSticks);
-
-            if (!stick) {
-                loggear_warning(logger, &mutex_logger, "No hay Memory Sticks conectados todavía para CPU %u", id_cpu);
-                break;
-            }
-
-            t_paquete* p = crear_paquete();
-            p->codigo_operacion = OP_CONECTATE_A_STICK; 
-            char* ip_stick = "127.0.0.1"; 
-            agregar_a_paquete(p, ip_stick, strlen(ip_stick) + 1);
-            agregar_a_paquete(p, stick->puerto, strlen(stick->puerto) + 1);
-            enviar_paquete(p, sock);
-            eliminar_paquete(p);
 
             // Aviso que hay un cpu disponible
             //sem_post(&semCPUsDisponibles);

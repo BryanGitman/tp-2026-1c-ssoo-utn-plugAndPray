@@ -113,11 +113,11 @@ static int socket_scheduler_interrupciones;
 // Separar en dos hilos/funciones:
 
 void *atender_scheduler_peticiones(void *arg) {
-    int sock = (intptr_t) arg;
+    int socket_scheduler_peticiones = (intptr_t) arg;
     while (1) {
-        int cod_op = recibir_operacion(sock);
+        int cod_op = recibir_operacion(socket_scheduler_peticiones);
         if (cod_op <= 0) {
-            loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler (peticiones), sock=%d",sock);
+            loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler(peticiones), sock=%d",socket_scheduler_peticiones);
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
             pthread_mutex_unlock(&mutex_correr);
@@ -125,19 +125,19 @@ void *atender_scheduler_peticiones(void *arg) {
         }
         switch (cod_op) {
             case OP_ENVIAR_PID: {
-                uint32_t pid = recibir_pid(sock);
+                uint32_t pid = recibir_pid(socket_scheduler_peticiones);
                 t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
                 if (contexto == NULL) break;
                 pthread_mutex_lock(&mutex_interrupcion);
                 pid_ejecutando = pid;
                 motivo_interrupcion = 0;
                 pthread_mutex_unlock(&mutex_interrupcion);
-                ciclo_instruccion(pid, contexto, socket_memory, sock);
+                ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler_peticiones);
                 eliminar_contexto(contexto);
                 break;
             }
             default:
-                loggear_warning(logger, &mutex_logger, "Op desconocida en peticiones: %d, sock=%d", cod_op,sock);
+                loggear_warning(logger, &mutex_logger, "Op desconocida en peticiones: %d, sock=%d", cod_op,socket_scheduler_peticiones);
                 break;
         }
     }
@@ -145,14 +145,14 @@ void *atender_scheduler_peticiones(void *arg) {
 }
 
 void *atender_scheduler_interrupciones(void *arg) {
-    int sock = (intptr_t) arg;
-    loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] hilo arrancado, escuchando sock=%d", sock);
+    int socket_scheduler_interrupciones = (intptr_t) arg;
+    loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] hilo arrancado, escuchando sock=%d", socket_scheduler_interrupciones);
     while (1) {
         loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] esperando operacion...");
-        int cod_op = recibir_operacion(sock);
+        int cod_op = recibir_operacion(socket_scheduler_interrupciones);
         loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] recibi op=%d", cod_op);
         if (cod_op <= 0) {
-            loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler (interrupciones), sock=%d",sock);
+            loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Scheduler(interrupciones), sock=%d",socket_scheduler_interrupciones);
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
             pthread_mutex_unlock(&mutex_correr);
@@ -160,7 +160,7 @@ void *atender_scheduler_interrupciones(void *arg) {
         }
         switch (cod_op) {
             case OP_INTERRUPTION: {
-                t_list* valores = recibir_paquete(sock);
+                t_list* valores = recibir_paquete(socket_scheduler_interrupciones);
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0);
                 uint32_t pid    = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
@@ -182,7 +182,7 @@ void *atender_scheduler_interrupciones(void *arg) {
                 }
             }
             default:
-                loggear_warning(logger, &mutex_logger, "Op desconocida en interrupciones: %d, sock=%d", cod_op,sock);
+                loggear_warning(logger, &mutex_logger, "Op desconocida en interrupciones: %d, sock=%d", cod_op,socket_scheduler_interrupciones);
                 break;
         }
     }
@@ -308,13 +308,16 @@ void *atender_memory(void *arg)
                     list_add(contexto->tabla_segmentos, seg);
                 }
 
+                //tamaño maximo segmento
+                contexto->tam_max_segmento = *(int*) list_get(campos, 4 + cant_segmentos);
+
                 // cantidad de sticks                
-                int cant_sticks = *(int*) list_get(campos, 4 + cant_segmentos);
+                int cant_sticks = *(int*) list_get(campos, 5 + cant_segmentos);
                 //lista de sticks
                 contexto->tabla_sticks = list_create();
                 for (int i = 0; i < cant_sticks; i++) {
                     t_stick* stick = malloc(sizeof(t_stick));
-                    memcpy(stick, list_get(campos, 5 + cant_segmentos + i), sizeof(t_stick));
+                    memcpy(stick, list_get(campos, 6 + cant_segmentos + i), sizeof(t_stick));
                     list_add(contexto->tabla_sticks, stick);
                 }
 
@@ -358,8 +361,8 @@ int main(int argc, char** argv) {
     t_config* cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
-    ip_scheduler       = config_get_string_value(cfg, "IP_SCHEDULE");
-    puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULE");
+    ip_scheduler       = config_get_string_value(cfg, "IP_SCHEDULER");
+    puerto_scheduler   = config_get_string_value(cfg, "PUERTO_SCHEDULER");
     ip_memory          = config_get_string_value(cfg, "IP_MEMORY");
     puerto_memory      = config_get_string_value(cfg, "PUERTO_MEMORY");
     // se eliminan ip_memorystick y puerto_memorystick del config;

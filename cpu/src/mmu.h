@@ -1,0 +1,22 @@
+#ifndef MMU_H
+#define MMU_H
+#include <stdint.h>
+#include <utils/estructuras.h>
+
+struct stick_info {
+    uint32_t stick_tam;   // tamaño en bytes de este stick
+};
+typedef struct stick_info t_stick_info;
+
+typedef struct {
+    uint32_t dir_fisica;
+    uint32_t offset_stick;
+    uint32_t id_stick;
+    uint32_t size_en_este_stick;
+} t_acceso_fisico;
+
+t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto);
+
+void mmu_liberar_accesos(t_list* accesos);
+
+#endif
