@@ -86,7 +86,7 @@ void cerrar_servidor()
         listaCPUsConectados = NULL;
         pthread_mutex_unlock(&mutexCPUsConectados);
 
-        list_destroy_and_destroy_elements(lista_local, destruir_cpu);
+        if(lista_local) list_destroy_and_destroy_elements(lista_local, destruir_cpu);
     }
 
     if (listaIOs) {
@@ -95,7 +95,7 @@ void cerrar_servidor()
         listaIOs = NULL;
         pthread_mutex_unlock(&mutexListaIOs);  // ← suelta ANTES de tocar los sockets
 
-        list_destroy_and_destroy_elements(lista_local, destruir_io);
+        if(lista_local) list_destroy_and_destroy_elements(lista_local, destruir_io);
     }
 
     if (cfg) {
@@ -343,7 +343,10 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
                 t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
                 if (cpu_liberada) {
+                    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
                     cpu_liberada->estaOcupada = false;
+                    cpu_liberada->pid_actual = 0;
+                    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
                     sem_post(&sem_cpusDisponibles);
                 }
@@ -356,8 +359,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                         // Re-buscar pcb para no usar puntero potencialmente inválido
                         t_pcb* pcb_init = buscar_pcb_por_pid(pid);
                         if (pcb_init) {
-                            cambiar_estado(pcb_init, cola_ready);
-                            sem_post(&sem_hayReady);
+                            mover_a_ready(pcb_init); // antes: cambiar_estado + sem_post
                         }
                         break;
                     }
@@ -378,8 +380,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                         crear_mutex(nombre_mutex);
                         t_pcb* pcb_mc = buscar_pcb_por_pid(pid);
                         if (pcb_mc) {
-                            cambiar_estado(pcb_mc, cola_ready);
-                            sem_post(&sem_hayReady);
+                            mover_a_ready(pcb_mc);
                         }
                         break;
                     }
@@ -464,11 +465,15 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 t_pcb* pcb_actual = buscar_pcb_por_pid(pid);
                 if (pcb_actual && pcb_actual->estadoActual == ESTADO_EXEC) {
                     loggear_info(logger, &mutex_logger, "[INTERRUPCION] PID=%u | estado=%s | pcb=%p",
-                             pid, estado_a_string(pcb_actual->estadoActual), (void*)pcb_actual);
-                    cambiar_estado(pcb_actual, cola_ready);
-                    loggear_info(logger, &mutex_logger, "[INTERRUPCION] cambiar_estado completado");
-                    sem_post(&sem_hayReady);
-                    loggear_info(logger, &mutex_logger, "[INTERRUPCION] sem_post completado");
+                            pid, estado_a_string(pcb_actual->estadoActual), (void*) pcb_actual);
+
+                    // Acá es donde hay que distinguir el motivo
+                    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
+                    if (strcmp(algoritmo, "CMN") == 0 && motivo == OP_INT_PREEMPTION) {
+                        mover_a_ready_frente_cmn(pcb_actual);
+                    } else {
+                        mover_a_ready(pcb_actual);
+                    }
                 }
 
                 t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
@@ -477,7 +482,6 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
                     sem_post(&sem_cpusDisponibles);
                 }
-
                 loggear_info(logger, &mutex_logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
                 list_destroy_and_destroy_elements(campos, free);
                 break;

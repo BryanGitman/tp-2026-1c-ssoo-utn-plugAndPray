@@ -303,7 +303,10 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
         pthread_mutex_unlock(&mutexListaContextos);
         eliminar_contexto(contextoViejo);           // free fuera del lock
     } else {
-        loggear_error(logger, &mutex_logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
+        loggear_warning(logger, &mutex_logger, "Contexto para PID %u no existía, creando nuevo", pid);
+        pthread_mutex_lock(&mutexListaContextos);
+        list_add(listaContextos, contextoNuevo);
+        pthread_mutex_unlock(&mutexListaContextos);
     }
 
     loggear_info(logger, &mutex_logger, "Contexto actualizado para PID=%d", pid);

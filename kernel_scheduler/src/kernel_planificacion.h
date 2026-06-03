@@ -44,6 +44,16 @@ typedef struct {
     estado tipo_estado;
 } t_cola_mutex;
 
+typedef struct {
+    t_cola_mutex* cola;
+    tipo_algoritmo algoritmo;   // ALGORITMO_FIFO o ALGORITMO_RR
+    int            quantum_ms;  // solo relevante si es RR
+} t_cola_cmn;
+
+extern t_cola_cmn** colas_cmn;
+extern int          cantidad_colas_cmn;
+extern sem_t        sem_hayReady_cmn;
+
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
 extern t_config* cfg;
@@ -68,6 +78,9 @@ extern t_list* io_stdin;
 extern pthread_mutex_t mutex_socket_memory;
 extern t_list*          procesos_pendientes_memory;
 extern pthread_mutex_t  mutex_pendientes_memory;
+
+extern bool algoritmo_es_cmn = false;
+extern bool preemption_habilitado = false;
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);
 void *planificador_largo_plazo(void* arg);
@@ -95,5 +108,15 @@ void replanificar(int pid);
 const char* syscall_a_string(tipo_instruccion tipo);
 void* hilo_timer(void* arg);
 void destruir_pcb(void* ptr);
+void intentar_desalojo_cmn(t_pcb* pcb_nuevo);
+void planificar_por_cmn();
+void push_ready_cmn(t_pcb* pcb);
+void inicializar_colas_cmn(t_config* config);
+void sacar_pcb_de_ready_cmn(t_pcb* pcb);
+void mover_a_ready_frente_cmn(t_pcb* pcb); 
+void push_front_cola_mutex(t_cola_mutex* cola, void* info); 
+void mover_a_ready(t_pcb* pcb);
+void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb);
+void notificar_bloqueo_a_memory(uint32_t pid);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_

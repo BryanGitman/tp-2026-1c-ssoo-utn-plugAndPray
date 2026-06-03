@@ -40,6 +40,7 @@ struct cpu_scheduler {
     int socket_interrupciones; // solo recibe OP_INTERRUPTION del scheduler
     uint32_t id;
     bool estaOcupada;
+    uint32_t pid_actual;
     pthread_mutex_t mutex_registro;
     pthread_cond_t  cond_registro;
     bool ambos_sockets_registrados;
