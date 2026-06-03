@@ -308,13 +308,16 @@ void *atender_memory(void *arg)
                     list_add(contexto->tabla_segmentos, seg);
                 }
 
+                //tamaño maximo segmento
+                contexto->tam_max_segmento = *(int*) list_get(campos, 4 + cant_segmentos);
+
                 // cantidad de sticks                
-                int cant_sticks = *(int*) list_get(campos, 4 + cant_segmentos);
+                int cant_sticks = *(int*) list_get(campos, 5 + cant_segmentos);
                 //lista de sticks
                 contexto->tabla_sticks = list_create();
                 for (int i = 0; i < cant_sticks; i++) {
                     t_stick* stick = malloc(sizeof(t_stick));
-                    memcpy(stick, list_get(campos, 5 + cant_segmentos + i), sizeof(t_stick));
+                    memcpy(stick, list_get(campos, 6 + cant_segmentos + i), sizeof(t_stick));
                     list_add(contexto->tabla_sticks, stick);
                 }
 

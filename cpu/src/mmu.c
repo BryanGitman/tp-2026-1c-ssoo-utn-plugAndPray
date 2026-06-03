@@ -14,7 +14,7 @@ extern pthread_mutex_t mutex_logger;
 
 t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto) { // tamanio de leer/escribir
 
-    uint32_t tam_max = 0;// contexto->tam_max_segmento;
+    uint32_t tam_max = contexto->tam_max_segmento;
 
     // calcular numero de segmento y desplazamiento ---------------------
     uint32_t num_segmento = (uint32_t) floor( (double)dir_logica / tam_max);
@@ -23,7 +23,7 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
     loggear_info(logger, &mutex_logger, "MMU - PID:%u - DirLogica:%u - NumSegmento:%u - DesplazamientoSeg:%u", contexto->pid, dir_logica, num_segmento, desplazamiento_seg);
 
     // buscar el numero de segmento en la tabla ------------------------------------
-    t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento: seg apuntara a el
+    t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento, seg apuntara a el
 
     // buscar el segmento por posicion en la tabla de segmentos enviado en el contexto
     // verifica que num_seg no salga de la tabla, que si exista en la tabla
