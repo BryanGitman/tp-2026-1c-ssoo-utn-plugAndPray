@@ -12,9 +12,9 @@
 extern t_log* logger;
 extern pthread_mutex_t mutex_logger;
 
-t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto) { // tamanio de leer/escribir
+uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto) { // tamanio de leer/escribir
 
-    uint32_t tam_max = contexto->tam_max_segmento;
+    uint32_t tam_max = 0;// contexto->tam_max_segmento;
 
     // calcular numero de segmento y desplazamiento ---------------------
     uint32_t num_segmento = (uint32_t) floor( (double)dir_logica / tam_max);
@@ -23,7 +23,7 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
     loggear_info(logger, &mutex_logger, "MMU - PID:%u - DirLogica:%u - NumSegmento:%u - DesplazamientoSeg:%u", contexto->pid, dir_logica, num_segmento, desplazamiento_seg);
 
     // buscar el numero de segmento en la tabla ------------------------------------
-    t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento, seg apuntara a el
+    t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento: seg apuntara a el
 
     // buscar el segmento por posicion en la tabla de segmentos enviado en el contexto
     // verifica que num_seg no salga de la tabla, que si exista en la tabla
@@ -32,7 +32,7 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
         return NULL; // error SEG_FAULT
     }
     // si encontro el segmento, lo guarda en seg
-    t_segmento* seg = list_get(contexto->tabla_segmentos, num_segmento); // obtengo el segmento en posicion num_seg
+    seg = list_get(contexto->tabla_segmentos, num_segmento); // obtengo el segmento en posicion num_seg
 
     if (seg == NULL) {
         loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe", contexto->pid, num_segmento);
@@ -50,7 +50,10 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
     uint32_t dir_fisica = seg->base + desplazamiento_seg;
 
     loggear_info(logger, &mutex_logger, "MMU - PID:%u - DirFisica:%u (base:%u + desp:%u)", contexto->pid, dir_fisica, seg->base, desplazamiento_seg);
+    return dir_fisica;
+}
 
+t_list* mmu_traducir_df_definitiva(uint32_t dir_fisica, uint32_t tamanio, t_contexto_ejecucion* contexto) {
     // distribuir en sticks (pueden ser varios si la op abarca mas de uno)
     // calcular direccion fisica posta posta -------------------------------------
     t_list* accesos = list_create(); // crear lista de accesos

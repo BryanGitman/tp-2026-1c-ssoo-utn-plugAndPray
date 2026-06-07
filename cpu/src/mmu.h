@@ -15,8 +15,8 @@ typedef struct {
     uint32_t size_en_este_stick;
 } t_acceso_fisico;
 
-t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto);
-
+uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto);
+t_list* mmu_traducir_df_definitiva(uint32_t dir_fisica, uint32_t tamanio, t_contexto_ejecucion* contexto);
 void mmu_liberar_accesos(t_list* accesos);
 
 #endif

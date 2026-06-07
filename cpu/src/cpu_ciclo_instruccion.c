@@ -141,13 +141,13 @@ void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_de
     agregar_a_paquete(paquete, &pid, sizeof(uint32_t)); // pid
     agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion));// que tipo de syscall es
     
-    if (instr.tipo == INSTR_STDIN || instr.tipo == INSTR_STDOUT) { // usan registros ej STDOUT(AX, BX)->(dirlogica, tamaño) se leen sus valores reales y se envian como numeros 
+      if (instr.tipo == INSTR_STDIN || instr.tipo == INSTR_STDOUT) { // usan registros ej STDOUT(AX, BX)->(dirlogica, tamaño) se leen sus valores reales y se envian como numeros 
         uint32_t dir_logica = leer_registro(instr.operando1, contexto->registros);
         uint32_t tamanio = leer_registro(instr.operando2, contexto->registros);
-
-        agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
+        uint32_t dir_fisica = mmu_traducir_dl_df(dir_logica, tamanio, contexto);
+        agregar_a_paquete(paquete, &dir_fisica, sizeof(uint32_t));
         agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
-    } 
+    }
     else // para las de mas syscalls
     {
     if(instr.operando1)// si existe, lo agrega
