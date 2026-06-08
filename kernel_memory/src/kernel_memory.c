@@ -6,6 +6,7 @@
 
 #include <utils/estructuras.h>
 #include <kernel_memory_fc.h>
+#include <manejo_memoria.h>
 
 t_log* logger = NULL; 
 pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
@@ -27,6 +28,8 @@ static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
 static int ya_cerrado = 0;
 
 static char* scripts_basepath = NULL;
+static int delay_instruccion = 0;
+//static int delay_compactacion = 0;
 
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_sockets_scheduler = PTHREAD_MUTEX_INITIALIZER;
@@ -108,6 +111,18 @@ void cerrar_servidor()
         listaPathsXPID = NULL;
         pthread_mutex_unlock(&mutexListaPathsXPID);
     }
+    if(tablaGeneralSegmentos){
+        pthread_mutex_lock(&mutexTablaGeneralSegmentos);
+        list_destroy_and_destroy_elements(tablaGeneralSegmentos, free);
+        tablaGeneralSegmentos = NULL;
+        pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
+    }
+    if(tablaHuecosLibres){
+        pthread_mutex_lock(&mutexTablaHuecosLibres);
+        list_destroy_and_destroy_elements(tablaHuecosLibres, free);
+        tablaHuecosLibres = NULL;
+        pthread_mutex_unlock(&mutexTablaHuecosLibres);
+    }
     //if (size_swap) { free(size_swap); size_swap = NULL; }
     //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
 
@@ -115,6 +130,12 @@ void cerrar_servidor()
 
     if (scripts_basepath) { free(scripts_basepath); scripts_basepath = NULL; }
     if (cfg)    { config_destroy(cfg); cfg = NULL; }
+
+    if (logger) { 
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger); logger = NULL; 
+        pthread_mutex_unlock(&mutex_logger);
+    }
     
 }
 
@@ -128,11 +149,6 @@ void sigint(int signum) {
     correr = 0;
     pthread_mutex_unlock(&mutex_correr);
     cerrar_servidor();
-    if (logger) { 
-        pthread_mutex_lock(&mutex_logger);
-        log_destroy(logger); logger = NULL; 
-        pthread_mutex_unlock(&mutex_logger);
-    }
     exit(EXIT_SUCCESS);
 }
 
@@ -335,7 +351,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
 
-                if(tamanio > tamanio_memoria) { //en realidad es si no podemos crear un segmento (si no hay hueco disponible)
+                if(tamanio > tamanio_memoria) { //el tamaño del segmento es mayor que el total
                     loggear_warning(logger, &mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
                     send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
@@ -343,8 +359,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-
-
+                
+                mem_alloc(pid, id_segmento, tamanio);
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
@@ -477,6 +493,7 @@ void* atender_cliente_cpu(void* arg) {
                 t_paquete* p = crear_paquete();
                 p->codigo_operacion = OP_ENVIAR_INSTRUCCION;
                 agregar_a_paquete(p, linea, strlen(linea) + 1);
+                usleep(delay_instruccion);
                 enviar_paquete(p, sock);
                 eliminar_paquete(p);
 
@@ -641,6 +658,30 @@ void *atender_cliente(void *arg)
             loggear_info(logger, &mutex_logger,"## Memory Stick de %d bytes Conectada", size_stick);
             loggear_info(logger, &mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
             
+            
+            //evaluar si el último hueco libre está al final de la memoria, si es así, extenderlo, sino agregar un nuevo hueco al final de la memoria
+            pthread_mutex_lock(&mutexTablaHuecosLibres);
+            t_hueco ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
+            pthread_mutex_unlock(&mutexTablaHuecosLibres);
+            if(ultimoHueco && ultimoHueco->base + ultimoHueco->limite == tamanio_memoria) {
+                // Si el último hueco libre está al final de la memoria, lo extendemos
+                pthread_mutex_lock(&mutexTablaHuecosLibres);
+                list_remove(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
+                t_hueco* nuevoHueco = malloc(sizeof(t_hueco));
+                nuevoHueco->base = ultimoHueco->base;
+                nuevoHueco->limite = ultimoHueco->limite + size_stick;
+                list_add(tablaHuecosLibres, nuevoHueco);
+                pthread_mutex_unlock(&mutexTablaHuecosLibres);
+                free(ultimoHueco);
+            }
+            else{ //si no hay huecos libres o el último hueco libre no está al final de la memoria, agregamos un nuevo hueco al final de la memoria
+                t_hueco* nuevoHueco = malloc(sizeof(t_hueco));
+                nuevoHueco->base = tamanio_memoria;
+                nuevoHueco->limite = size_stick;
+                pthread_mutex_lock(&mutexTablaHuecosLibres);
+                list_add(tablaHuecosLibres, nuevoHueco);
+                pthread_mutex_unlock(&mutexTablaHuecosLibres);
+            }
             //aumentar tamaño máximo de la memoria total y notificar al Scheduler
             tamanio_memoria += size_stick;
             int op_notificar = OP_TAMANIO_MEMORIA_ACTUALIZADO;
@@ -704,6 +745,8 @@ int main(int argc, char* argv[]) {
     listaSticks         = list_create();
     listaContextos      = list_create();
     listaPathsXPID      = list_create();
+    tablaGeneralSegmentos = list_create();
+    tablaHuecosLibres = list_create();
 
     loggear_info(logger, &mutex_logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
@@ -720,6 +763,8 @@ int main(int argc, char* argv[]) {
     signal(SIGINT, sigint);
 
     scripts_basepath = strdup(config_get_string_value(cfg, "SCRIPTS_BASEPATH"));
+    delay_instruccion = config_get_int_value(cfg, "INSTRUCTION_DELAY")*1000;
+    //delay_compactacion = config_get_int_value(cfg, "COMPACTION_DELAY")*1000;
 
     while (seguir_corriendo()) {
         int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);
@@ -737,10 +782,5 @@ int main(int argc, char* argv[]) {
 
     //cerramos servidor y liberamos memoria
     cerrar_servidor();
-    if (logger) { 
-        pthread_mutex_lock(&mutex_logger);
-        log_destroy(logger); logger = NULL; 
-        pthread_mutex_unlock(&mutex_logger);
-    }
     return EXIT_SUCCESS;
 }
