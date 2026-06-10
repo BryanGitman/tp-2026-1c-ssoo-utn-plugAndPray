@@ -32,7 +32,7 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
         return NULL; // error SEG_FAULT
     }
     // si encontro el segmento, lo guarda en seg
-    t_segmento* seg = list_get(contexto->tabla_segmentos, num_segmento); // obtengo el segmento en posicion num_seg
+    seg = list_get(contexto->tabla_segmentos, num_segmento); // obtengo el segmento en posicion num_seg
 
     if (seg == NULL) {
         loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe", contexto->pid, num_segmento);
