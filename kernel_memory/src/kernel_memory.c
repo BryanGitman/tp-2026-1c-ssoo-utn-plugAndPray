@@ -28,7 +28,6 @@ static int ya_cerrado = 0;
 
 static char* scripts_basepath = NULL;
 static int delay_instruccion = 0;
-//static int delay_compactacion = 0;
 
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_sockets_scheduler = PTHREAD_MUTEX_INITIALIZER;
@@ -350,8 +349,16 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
+                if(buscar_segmento_por_id(buscar_contexto_por_pid(pid)->tabla_segmentos, id_segmento)) { //no se pueden crear dos segmentos con el mismo id para un mismo proceso
+                    loggear_warning(logger, &mutex_logger, "PID: %d - Ya existe segmento con ID %d", pid, id_segmento);
+                    int op_notificar = OP_MEM_ALLOC_FAIL;
+                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+
+                    list_destroy_and_destroy_elements(campos, free);
+                    break;
+                }
                 
-                mem_alloc(pid, id_segmento, tamanio);
+                mem_alloc(pid, id_segmento, tamanio, cfg);
 
                 loggear_info(logger, &mutex_logger, "PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
@@ -754,7 +761,6 @@ int main(int argc, char* argv[]) {
 
     scripts_basepath = strdup(config_get_string_value(cfg, "SCRIPTS_BASEPATH"));
     delay_instruccion = config_get_int_value(cfg, "INSTRUCTION_DELAY")*1000;
-    //delay_compactacion = config_get_int_value(cfg, "COMPACTION_DELAY")*1000;
 
     while (seguir_corriendo()) {
         int socket_cliente = esperar_cliente(fd_servidor, logger, &mutex_logger);

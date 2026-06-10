@@ -25,6 +25,12 @@ struct hueco {
 };
 typedef struct hueco t_hueco;
 
-void mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio);
+typedef enum {
+    ALGORITMO_WORST_FIT,
+    ALGORITMO_BEST_FIT,
+} tipo_algoritmo;
+
+t_segmento* buscar_segmento_por_id(t_list* tabla_segmentos, int id_segmento);
+void mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, t_config* cfg);
 
 #endif
