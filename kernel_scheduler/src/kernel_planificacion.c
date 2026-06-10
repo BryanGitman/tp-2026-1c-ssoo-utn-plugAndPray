@@ -711,3 +711,4 @@ void mover_a_ready_frente_cmn(t_pcb* pcb) {
     push_front_cola_mutex(colas_cmn[prio]->cola, pcb);
     sem_post(&sem_hayReady_cmn);
 }
+

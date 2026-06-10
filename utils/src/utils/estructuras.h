@@ -89,8 +89,9 @@ typedef struct contexto_ejecucion t_contexto_ejecucion;
 typedef struct {
     char* nombre;
     int valor;
+    uint32_t pid_duenio;       // ← NUEVO
     t_list* procesosBloqueados;
-    pthread_mutex_t mutex; 
+    pthread_mutex_t mutex;
 } t_mutex;
 
 typedef enum {
