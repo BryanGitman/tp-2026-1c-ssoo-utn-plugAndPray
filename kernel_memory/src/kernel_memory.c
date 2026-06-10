@@ -64,20 +64,6 @@ void cerrar_servidor()
     if (fd_pet > 0) { shutdown(fd_pet, SHUT_RDWR); close(fd_pet); }
     if (fd_avi > 0) { shutdown(fd_avi, SHUT_RDWR); close(fd_avi); }
 
-    pthread_mutex_lock(&mutex_sockets_scheduler);
-    if (socket_scheduler_peticiones > 0) {
-        shutdown(socket_scheduler_peticiones, SHUT_RDWR);
-        close(socket_scheduler_peticiones);
-        socket_scheduler_peticiones = -1;
-    }
-
-    if (socket_scheduler_avisos > 0) {
-        shutdown(socket_scheduler_avisos, SHUT_RDWR);
-        close(socket_scheduler_avisos);
-        socket_scheduler_avisos = -1;
-    }
-    pthread_mutex_unlock(&mutex_sockets_scheduler);
-
     if (socket_swap > 0) {
         shutdown(socket_swap, SHUT_RDWR);
         close(socket_swap);
@@ -580,7 +566,8 @@ void *atender_cliente(void *arg)
             pthread_mutex_lock(&mutex_sockets_scheduler);
             socket_scheduler_peticiones = sock;
             pthread_mutex_unlock(&mutex_sockets_scheduler);
-            loggear_info(logger, &mutex_logger, "## Kernel Scheduler - socket PETICIONES conectado (fd=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Kernel Scheduler - socket PETICIONES conectado (fd=%d)", sock);
+            if(socket_scheduler_avisos > 0) loggear_info(logger, &mutex_logger, "## Kernel Scheduler Conectado - FD del socket: %d", socket_scheduler_peticiones);
 
             // El hilo se queda atendiendo las peticiones del Scheduler
             atender_cliente_scheduler_peticiones((void*)(intptr_t) sock);
@@ -598,7 +585,8 @@ void *atender_cliente(void *arg)
             pthread_mutex_lock(&mutex_sockets_scheduler);
             socket_scheduler_avisos = sock;
             pthread_mutex_unlock(&mutex_sockets_scheduler);
-            loggear_info(logger, &mutex_logger, "## Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
+            if(socket_scheduler_peticiones > 0) loggear_info(logger, &mutex_logger, "## Kernel Scheduler Conectado - FD del socket: %d", socket_scheduler_peticiones);
 
             // El hilo se queda atendiendo el canal de avisos
             atender_cliente_scheduler_avisos((void*)(intptr_t) sock);
