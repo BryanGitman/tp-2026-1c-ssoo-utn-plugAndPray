@@ -48,14 +48,14 @@ void manejar_desconexion_cpu(int socket) {
     }//antes de buscar, verifica si la lista existe 
     //(si se desconecta km con ctrl c, un hilo puede que este manejando la desconexión)
     pthread_mutex_unlock(&mutexCPUsConectados);
-    t_cpu* cpu = buscar_cpu_por_socket(socket); //el list size 
+    t_cpu* cpu = buscar_cpu_por_socket(socket); //lo de arriba está antes por el list size :/
     
     if (!cpu) {
         loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
     
-    loggear_info(logger, &mutex_logger, "Se desconecta el CPU %d",cpu->id);
+    loggear_info(logger, &mutex_logger, "Se desconecta la CPU %d",cpu->id);
 
     // Remover de la lista
     pthread_mutex_lock(&mutexCPUsConectados);
@@ -182,11 +182,10 @@ t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid){
     unContexto->registros = malloc(sizeof(t_registros));
     unContexto->tabla_segmentos = list_create();
     inicializar_registros(unContexto);
-    //(?) se inicializa la tabla de segmentos ?
+    //(?) se inicializa la tabla de segmentos ? nop
     pthread_mutex_lock(&mutexListaContextos);
     list_add(listaContextos,unContexto);
     pthread_mutex_unlock(&mutexListaContextos);
-    //(?) existe el caso que pidan contexto que ya está creado en base al PID ?
     return unContexto;
 }
 
@@ -202,36 +201,6 @@ void inicializar_registros(t_contexto_ejecucion* unContexto){
     unContexto->registros->EDX=0;
     unContexto->registros->SI=0;
     unContexto->registros->DI=0;
-}
-
-void* serializar_contexto(t_contexto_ejecucion* unContexto, int* size) {
-    int cant_segmentos = list_size(unContexto->tabla_segmentos);
-    *size = sizeof(uint32_t)//pid
-             + sizeof(t_registros)//registros
-             + sizeof(int)//cantidad de segmentos
-             + sizeof(t_segmento) * cant_segmentos;//segmentos
-    void* buffer = malloc(*size);
-    int offset = 0;
-
-    //pid
-    memcpy(buffer + offset, &unContexto->pid, sizeof(uint32_t));
-    offset += sizeof(uint32_t);
-
-    //registros
-    memcpy(buffer + offset, unContexto->registros, sizeof(t_registros));
-    offset += sizeof(t_registros);
-
-    //cantidad de segmentos
-    memcpy(buffer + offset, &cant_segmentos, sizeof(int));
-    offset += sizeof(int);
-
-    //cada segmento
-    for (int i = 0; i < cant_segmentos; i++) {
-        t_segmento* seg = list_get(unContexto->tabla_segmentos, i);
-        memcpy(buffer + offset, seg, sizeof(t_segmento));
-        offset += sizeof(t_segmento);
-    }
-    return buffer;
 }
 
 void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {

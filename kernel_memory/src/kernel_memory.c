@@ -14,7 +14,6 @@ pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 int fd_servidor;
 t_config *cfg = NULL;
 
-// FIX: dos variables separadas para los dos sockets del Scheduler
 int socket_scheduler_peticiones = -1;
 int socket_scheduler_avisos     = -1;
 
@@ -152,17 +151,13 @@ void sigint(int signum) {
     exit(EXIT_SUCCESS);
 }
 
-// -----------------------------------------------------------------------
-// Notificar al Scheduler por el canal de AVISOS (proactivo desde Memory)
-// Usar este socket para todo lo que Memory inicia: corrupciones, BSOD, etc.
-// -----------------------------------------------------------------------
 void notificar_corrupcion(/*uint32_t pid*/) {
         pthread_mutex_lock(&mutex_sockets_scheduler);
     int sock_avisos = socket_scheduler_avisos;
     pthread_mutex_unlock(&mutex_sockets_scheduler);
 
     if (sock_avisos < 0) {
-        loggear_error(logger, &mutex_logger, "No hay socket de avisos del Scheduler activo");
+        loggear_error(logger, &mutex_logger, "No hay socket de avisos del Scheduler activo para notificar corrupcion");
         return;
     }
     int op = OP_ATENDER_CORRUPCION;
@@ -173,7 +168,7 @@ void notificar_corrupcion(/*uint32_t pid*/) {
 // -----------------------------------------------------------------------
 // Canal de PETICIONES del Scheduler:
 // Atiende todo lo que el Scheduler le pide a Memory
-// (crear proceso, devolver contexto, stdout, stdin, finalizar, etc.)
+// (crear proceso, stdout, stdin, recibir contexto actualizado, finalizar, ..)
 // -----------------------------------------------------------------------
 void* atender_cliente_scheduler_peticiones(void* arg) {
     int sock = (intptr_t) arg;
@@ -241,10 +236,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
                 int pid        = *(int*)  list_get(campos, 0);
-                int dir_logica = *(int*)  list_get(campos, 1);
+                int dir_fisica = *(int*)  list_get(campos, 1);
                 int tamanio    = *(int*)  list_get(campos, 2);
-
-                int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
 
@@ -268,10 +261,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
                 int pid         = *(int*)  list_get(campos, 0);
-                int dir_logica  = *(int*)  list_get(campos, 1);
+                int dir_fisica  = *(int*)  list_get(campos, 1);
                 char* contenido = (char*)  list_get(campos, 2);
-
-                int dir_fisica = dir_logica; // acá habría que traducir la dirección lógica a física, pero por ahora solo uso la misma dirección
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
 
@@ -351,7 +342,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
 
-                if(tamanio > tamanio_memoria) { //el tamaño del segmento es mayor que el total
+                if(tamanio > tamanio_memoria) { //el tamaño del segmento no puede ser mayor que el total
                     loggear_warning(logger, &mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
                     send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
@@ -362,7 +353,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 
                 mem_alloc(pid, id_segmento, tamanio);
 
-                loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
+                loggear_info(logger, &mutex_logger, "PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
                 send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
@@ -410,7 +401,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
 // -----------------------------------------------------------------------
 // Canal de AVISOS del Scheduler:
-// Memory usa este socket para notificar proactivamente al Scheduler.
+// Memory usa este socket para notificar al Scheduler.
 // El Scheduler normalmente no envía nada por acá.
 // -----------------------------------------------------------------------
 void* atender_cliente_scheduler_avisos(void* arg) {
@@ -454,8 +445,6 @@ void* atender_cliente_cpu(void* arg) {
             case OP_PEDIR_CONTEXTO:
             {
                 //recibe el PID ((pero también el path de un archivo de instrucciones? -->NO, scheduler lo manda!!))
-                /*uint32_t pid;
-                recv(sock, &pid, sizeof(pid), MSG_WAITALL);*/
                 t_list* valores = recibir_paquete(sock);
                 uint32_t pid = *(uint32_t*) list_get(valores, 0);
                 list_destroy_and_destroy_elements(valores, free);
@@ -467,7 +456,7 @@ void* atender_cliente_cpu(void* arg) {
                 if (!unContexto) {
                     unContexto = crear_contexto_inicializado(pid);
                 }
-                unContexto->tabla_sticks = listaSticks;
+                unContexto->tabla_sticks = listaSticks; //enviamos tabla de sticks actualizada, cpu no debería modificarla por lo que no hace falta que la devuelva 
                 unContexto->tam_max_segmento = config_get_int_value(cfg, "SEGMENT_MAX_SIZE");
                 //y envía el contexto de ejecución
                 enviar_contexto(unContexto, sock);
@@ -493,7 +482,7 @@ void* atender_cliente_cpu(void* arg) {
                 t_paquete* p = crear_paquete();
                 p->codigo_operacion = OP_ENVIAR_INSTRUCCION;
                 agregar_a_paquete(p, linea, strlen(linea) + 1);
-                usleep(delay_instruccion);
+                usleep(delay_instruccion); //tranqui, no hace falta apurarse :p
                 enviar_paquete(p, sock);
                 eliminar_paquete(p);
 
@@ -523,7 +512,7 @@ void* atender_cliente_stick(void* arg) {
             loggear_info(logger, &mutex_logger, "Memory Stick desconectado (sock=%d)", sock);
             manejar_desconexion_stick(sock);
 
-            notificar_corrupcion(0);
+            notificar_corrupcion(0); //send help
 
             shutdown(sock, SHUT_RDWR);
             close(sock);
@@ -573,7 +562,6 @@ void *atender_cliente(void *arg)
     //identifica quien es el cliente y agrega a una lista (si pueden ser varios: cpus y sticks)
     switch (op) {
 
-        // FIX: dos cases separados, uno por cada socket del Scheduler
         case OP_HELLO_SCHEDULER_PETICIONES: {
             if (socket_scheduler_peticiones > 0) {
                 loggear_error(logger, &mutex_logger, "ERR0R: Ya existe un socket de peticiones activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_peticiones);
@@ -659,12 +647,11 @@ void *atender_cliente(void *arg)
             loggear_info(logger, &mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
             
             
-            //evaluar si el último hueco libre está al final de la memoria, si es así, extenderlo, sino agregar un nuevo hueco al final de la memoria
             pthread_mutex_lock(&mutexTablaHuecosLibres);
             t_hueco ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
             pthread_mutex_unlock(&mutexTablaHuecosLibres);
             if(ultimoHueco && ultimoHueco->base + ultimoHueco->limite == tamanio_memoria) {
-                // Si el último hueco libre está al final de la memoria, lo extendemos
+                //si el último hueco libre está al final de la memoria, lo extendemos
                 pthread_mutex_lock(&mutexTablaHuecosLibres);
                 list_remove(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
                 t_hueco* nuevoHueco = malloc(sizeof(t_hueco));
@@ -674,7 +661,9 @@ void *atender_cliente(void *arg)
                 pthread_mutex_unlock(&mutexTablaHuecosLibres);
                 free(ultimoHueco);
             }
-            else{ //si no hay huecos libres o el último hueco libre no está al final de la memoria, agregamos un nuevo hueco al final de la memoria
+            else{ 
+            //si no hay huecos libres o el último hueco libre no está al final de la memoria,
+            //agregamos un nuevo hueco al final de la memoria
                 t_hueco* nuevoHueco = malloc(sizeof(t_hueco));
                 nuevoHueco->base = tamanio_memoria;
                 nuevoHueco->limite = size_stick;
@@ -682,6 +671,7 @@ void *atender_cliente(void *arg)
                 list_add(tablaHuecosLibres, nuevoHueco);
                 pthread_mutex_unlock(&mutexTablaHuecosLibres);
             }
+
             //aumentar tamaño máximo de la memoria total y notificar al Scheduler
             tamanio_memoria += size_stick;
             int op_notificar = OP_TAMANIO_MEMORIA_ACTUALIZADO;
@@ -740,14 +730,14 @@ int main(int argc, char* argv[]) {
 
     logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_DEBUG);
 
-    //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
     listaCPUsConectados = list_create();
     listaSticks         = list_create();
     listaContextos      = list_create();
     listaPathsXPID      = list_create();
     tablaGeneralSegmentos = list_create();
     tablaHuecosLibres = list_create();
-
+    
+    //creamos servidor (clientes: scheduler, cpus, memory sticks y swap)
     loggear_info(logger, &mutex_logger, "Iniciando servidor KERNEL MEMORY...");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
     fd_servidor = iniciar_servidor(puerto, logger, &mutex_logger);
