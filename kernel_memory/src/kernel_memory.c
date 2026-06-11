@@ -335,16 +335,17 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-                if(buscar_segmento_por_id(buscar_contexto_por_pid(pid)->tabla_segmentos, id_segmento)) { //no se pueden crear dos segmentos con el mismo id para un mismo proceso
+                t_contexto *unContexto = buscar_contexto_por_pid(pid);
+                if(buscar_segmento_por_id(unContexto->tabla_segmentos, id_segmento)) { //no se pueden crear dos segmentos con el mismo id para un mismo proceso
                     loggear_warning(logger, &mutex_logger, "PID: %d - Ya existe segmento con ID %d", pid, id_segmento);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
                     send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
-                    list_destroy_and_destroy_elements(campos, free);
+                    list_destroy_and_destroy_elements(campos, free); //no lo agrego en mem_alloc por esto, para no pasar campos
                     break;
                 }
                 
-                mem_alloc(pid, id_segmento, tamanio, cfg);
+                mem_alloc(unContexto, id_segmento, tamanio, cfg);
 
                 loggear_info(logger, &mutex_logger, "PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
@@ -377,6 +378,11 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
 
                 list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
+            case OP_CPU_DESALOJADAS: {
+                loggear_info(logger, &mutex_logger, "Kernel Scheduler notifica que todas las CPUs fueron desalojadas por compactación");
+                sem_post(&sePuedeCompactar); //signal para que se prosiga con la compactación
                 break;
             }
 
