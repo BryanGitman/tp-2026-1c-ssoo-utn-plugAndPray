@@ -6,6 +6,7 @@ t_list *tablaHuecosLibres;
 pthread_mutex_t mutexTablaHuecosLibres;
 
 sem_t sePuedeCompactar;
+uint32_t tamanio_total_libre=0;
 
 uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
@@ -63,7 +64,7 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
 
     huecoAsignar = buscar_hueco(tamanio, cond); //de acuerdo al algoritmo, usa una u otra condición
 
-    if(huecoAsignar == NULL) { //si no encuentra un hueco, hay que COMPACTAAAAAR
+    if(huecoAsignar == NULL && tamanio_total_libre >= tamanio) { //si no encuentra un hueco, hay que COMPACTAAAAAR
         loggear_warning(logger, &mutex_logger, "PID: %d - No se encontró hueco para asignar segmento %d de tamaño %d, intentando compactar", contexto->pid, id_segmento, tamanio);
         compactar_memoria(delay_compactacion);
         huecoAsignar = list_get(tablaHuecosLibres, 0); //después de compactar debería quedar un único hueco con toda la memoria libre
@@ -84,6 +85,7 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
         free(huecoAsignar);
     }
+    tamanio_total_libre -= tamanio;
     
     //agregar segmento a tabla general
     t_segmentoMem* nuevoSegmentoGral = malloc(sizeof(t_segmentoMem));

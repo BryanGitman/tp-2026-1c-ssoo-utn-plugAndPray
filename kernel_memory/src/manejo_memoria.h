@@ -31,6 +31,7 @@ typedef enum {
 } tipo_algoritmo;
 
 extern sem_t sePuedeCompactar;
+extern uint32_t tamanio_total_libre;
 
 t_segmento* buscar_segmento_por_id(t_list* tabla_segmentos, int id_segmento);
 t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));

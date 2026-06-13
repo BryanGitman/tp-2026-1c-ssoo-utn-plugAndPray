@@ -672,6 +672,7 @@ void *atender_cliente(void *arg)
                 list_add(tablaHuecosLibres, nuevoHueco);
                 pthread_mutex_unlock(&mutexTablaHuecosLibres);
             }
+            tamanio_total_libre += size_stick;
 
             //aumentar tamaño máximo de la memoria total y notificar al Scheduler
             tamanio_memoria += size_stick;
