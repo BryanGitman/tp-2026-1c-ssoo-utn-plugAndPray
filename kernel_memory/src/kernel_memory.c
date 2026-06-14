@@ -223,13 +223,14 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 int pid        = *(int*)  list_get(campos, 0);
                 int dir_fisica = *(int*)  list_get(campos, 1);
                 int tamanio    = *(int*)  list_get(campos, 2);
-
-                loggear_info(logger, &mutex_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
-
+                
                 t_paquete* resp = crear_paquete();
                 resp->codigo_operacion = OP_DATOS_STDOUT;
-                char* contenido = "OK, ya leí y no hay nada xd"; // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
-                int tamanioContenido = strlen(contenido) + 1; 
+                t_segmentoMem* pseudoSegmento = malloc(sizeof(t_segmentoMem));
+                pseudoSegmento->base = dir_fisica;
+                pseudoSegmento->limite = tamanio;
+                char* contenido = (char*)leer_memoria(pseudoSegmento);
+                int tamanioContenido = strlen(contenido) + 1;
                 agregar_a_paquete(resp, &tamanioContenido, sizeof(int));
                 agregar_a_paquete(resp, contenido, tamanioContenido);
                 enviar_paquete(resp, sock); //aca cambio el socket_scheduler por el sock porque
@@ -237,6 +238,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //esto generara que se envie mal la info
                 eliminar_paquete(resp);
 
+                loggear_info(logger, &mutex_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
+                free(pseudoSegmento);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
@@ -249,18 +252,21 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 int dir_fisica  = *(int*)  list_get(campos, 1);
                 char* contenido = (char*)  list_get(campos, 2);
 
-                loggear_info(logger, &mutex_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
-
                 t_paquete* resp = crear_paquete();
                 resp->codigo_operacion = OP_ESCRITURA_STDIN;
-                char* contenido_respuesta = string_from_format("OK, escribí %s", contenido); // acá habría que leer el contenido de la dirección lógica indicada, pero por ahora solo mando un OK
+                t_segmentoMem* pseudoSegmento = malloc(sizeof(t_segmentoMem));
+                pseudoSegmento->base = dir_fisica;
+                pseudoSegmento->limite = strlen(contenido) + 1;
+                escribir_memoria(pseudoSegmento, (void*) contenido);
+                char* contenido_respuesta = string_from_format("OK, escribí %s", contenido);
                 agregar_a_paquete(resp, contenido_respuesta, strlen(contenido_respuesta) + 1);
                 enviar_paquete(resp, sock);
                 eliminar_paquete(resp); //aca cambio el socket_scheduler por el sock porque
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
-                free(contenido_respuesta);
-
+                free(pseudoSegmento);
+                
+                loggear_info(logger, &mutex_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
@@ -347,7 +353,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 
                 mem_alloc(unContexto, id_segmento, tamanio, cfg);
 
-                loggear_info(logger, &mutex_logger, "PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
+                loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
                 send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
 
@@ -360,9 +366,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
 
                 actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
-                // Implementar lógica de free aquí
-                t_list* tabla_segmentos = buscar_contexto_por_pid(pid)->tabla_segmentos;
-                t_segmento* segmento = buscar_segmento_por_id(tabla_segmentos, id_segmento);
+
+                t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
+                t_segmento* segmento = buscar_segmento_por_id(contexto->tabla_segmentos, id_segmento);
                 if (!segmento) {
                     loggear_warning(logger, &mutex_logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
                     int op_notificar = OP_MEM_FREE_FAIL;
@@ -371,8 +377,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-                list_remove_element(tabla_segmentos, segmento);
-                //buscar el segmento en memoria y liberarlo y marcarlo como libre (aún no implementado)
+                
+                mem_free(contexto, id_segmento); //buscar_contexto_por_pid ya toma su propio mutex internamente
+
                 int op_notificar = OP_MEM_FREE_OK;
                 send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
                 loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);

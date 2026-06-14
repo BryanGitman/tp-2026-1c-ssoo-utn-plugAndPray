@@ -24,6 +24,18 @@ t_segmento* buscar_segmento_por_id(t_list* tabla_segmentos, int id_segmento){
     return resultado;
 }
 
+t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, int id_segmento, uint32_t pid){
+    t_segmentoMem* resultado = NULL;
+    for (int i = 0; i < list_size(tabla_segmentos); ++i) {
+        t_segmentoMem* seg = list_get(tabla_segmentos, i);
+        if (seg->id == id_segmento && seg->pid == pid) {
+            resultado = seg;
+            break;
+        }
+    }
+    return resultado;
+}
+
 t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t)) {
     t_hueco* resultado = NULL;
     for (int i = 0; i < list_size(tablaHuecosLibres); ++i) {
@@ -37,9 +49,12 @@ t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t)) {
     return resultado;
 }
 
-bool ordenar_por_base(void* a, void* b) {
-    return ((t_segmentoMem*)a)->base <
-           ((t_segmentoMem*)b)->base;
+bool ordenar_segmentos_por_base(void* a, void* b) {
+    return ((t_segmentoMem*)a)->base < ((t_segmentoMem*)b)->base;
+}
+
+bool ordenar_huecos_por_base(void* a, void* b) {
+    return ((t_hueco*)a)->base < ((t_hueco*)b)->base;
 }
 
 void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio, t_config* cfg) {
@@ -104,6 +119,7 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
 
     pthread_mutex_lock(&mutexTablaGeneralSegmentos);
     list_add(tablaGeneralSegmentos, nuevoSegmentoGral);
+    list_sort(tablaGeneralSegmentos, ordenar_segmentos_por_base);
     pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
 
     //agregar segmento a la tabla de segmentos del contexto
@@ -135,7 +151,7 @@ void* compactar_memoria(int delay_compactacion) {
     uint32_t proxima_base=0;//base a la que debería apuntar un segmento para que esté contiguo al anterior
     pthread_mutex_lock(&mutexTablaGeneralSegmentos);
     uint32_t tamanioTablaGeneralSegmentos = list_size(tablaGeneralSegmentos); 
-    list_sort(tablaGeneralSegmentos, ordenar_por_base);
+    list_sort(tablaGeneralSegmentos, ordenar_segmentos_por_base);
     for(int i=0; i<tamanioTablaGeneralSegmentos; i++) {
         t_segmentoMem* unSegmento = list_get(tablaGeneralSegmentos, i);
         
@@ -317,4 +333,45 @@ void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
     }
     pthread_mutex_unlock(&mutexListaSticks);
     return buffer;
+}
+
+void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
+    //buscar segmento en tabla general para obtener base y limite, sino no se puede liberar
+    t_segmentoMem* segmentoGral = buscar_segmentoMem_por_id(tablaGeneralSegmentos, id_segmento, contexto->pid);
+
+    if (segmentoGral == NULL) {
+        loggear_warning(logger, &mutex_logger, "No se encontró segmento %d para PID %u en tabla general al liberar", id_segmento, contexto->pid);
+        return;
+    }
+
+    //liberar el espacio que ocupaba el segmento, es decir agregar un nuevo hueco a la tabla de huecos libres
+    t_hueco* nuevoHueco = malloc(sizeof(t_hueco));
+    nuevoHueco->base = segmentoGral->base;
+    nuevoHueco->limite = segmentoGral->limite;
+
+    pthread_mutex_lock(&mutexTablaHuecosLibres);
+    list_add(tablaHuecosLibres, nuevoHueco);
+    list_sort(tablaHuecosLibres, ordenar_huecos_por_base);
+    pthread_mutex_unlock(&mutexTablaHuecosLibres);
+
+    pthread_mutex_lock(&mutexTamanioTotalLibre);
+    tamanio_total_libre += segmentoGral->limite;
+    pthread_mutex_unlock(&mutexTamanioTotalLibre);
+
+    //eliminar el segmento de la tabla general
+    pthread_mutex_lock(&mutexTablaGeneralSegmentos);
+    list_remove_element(tablaGeneralSegmentos, segmentoGral);
+    pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
+    free(segmentoGral);
+
+    //eliminar el segmento de la tabla de segmentos del contexto
+    t_segmento* segmentoContexto = buscar_segmento_por_id(contexto->tabla_segmentos, id_segmento);
+    if (segmentoContexto) {
+        pthread_mutex_lock(&mutexListaContextos);
+        list_remove_element(contexto->tabla_segmentos, segmentoContexto);
+        pthread_mutex_unlock(&mutexListaContextos);
+        free(segmentoContexto);
+    } else {
+        loggear_warning(logger, &mutex_logger, "No se encontró segmento %d en tabla de segmentos del contexto de PID %u al liberar", id_segmento, contexto->pid);
+    }
 }

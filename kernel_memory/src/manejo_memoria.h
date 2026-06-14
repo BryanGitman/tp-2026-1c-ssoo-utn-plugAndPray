@@ -37,6 +37,7 @@ extern uint32_t tamanio_total_libre;
 extern pthread_mutex_t mutexTamanioTotalLibre;
 
 t_segmento* buscar_segmento_por_id(t_list* tabla_segmentos, int id_segmento);
+t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, int id_segmento);
 t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));
 bool ordenar_por_base(void* a, void* b);
 
@@ -46,6 +47,8 @@ void mover_segmento(t_segmentoMem* segmento, uint32_t nueva_base);
 void actualizar_segmento_contexto(t_segmentoMem* segmento, uint32_t nueva_base);
 
 void* leer_memoria(t_segmentoMem* segmento);
-void escribir_memoria(uint32_t nueva_base, t_segmentoMem* segmento, void* buffer);
+void escribir_memoria(t_segmentoMem* segmento, void* buffer);
+
+void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento);
 
 #endif
