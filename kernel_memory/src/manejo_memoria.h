@@ -4,6 +4,8 @@
 #include <semaphore.h>
 
 #include "utils/estructuras.h"
+#include "utils/hello.h"
+#include "kernel_memory_fc.h"
 
 extern t_list *tablaGeneralSegmentos;
 extern pthread_mutex_t mutexTablaGeneralSegmentos;

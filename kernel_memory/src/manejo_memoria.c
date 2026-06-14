@@ -141,7 +141,6 @@ void* compactar_memoria(int delay_compactacion) {
         
         if(unSegmento->base != proxima_base) {
             mover_segmento(unSegmento, proxima_base);
-            unSegmento->base = proxima_base; //como es un puntero ya modifica el segmentoo de la tabla general
             actualizar_segmento_contexto(unSegmento, proxima_base);
         }
         
@@ -170,7 +169,8 @@ void mover_segmento(t_segmentoMem* segmento, uint32_t nueva_base) {
     //traerse el segmento de las sticks
     void* buffer = leer_memoria(segmento);
     //moverlo a la nueva base, OjO puede ser que el segmento termine en varias sticks
-    escribir_memoria(nueva_base, segmento, buffer);
+    segmento->base = nueva_base; //como es un puntero ya modifica el segmentoo de la tabla general
+    escribir_memoria(segmento, buffer);
     free(buffer);
 }
 
@@ -204,15 +204,20 @@ void* leer_memoria(t_segmentoMem* segmento) {
     uint32_t offset_stick = 0;//para posición de stick en memoria
 
     //revisar si en cada stick hay que ir a leer o no
+    pthread_mutex_lock(&mutexListaSticks);
     for(int i=0; i<list_size(listaSticks);i++){
         t_stick* unaStick = list_get(listaSticks, i);
         uint32_t stick_inicio = offset_stick;
         uint32_t stick_fin = stick_inicio + unaStick->size;
 
         //verificar si se solapa el segmento con la stick
-        if (stick_fin > seg_inicio && stick_inicio < seg_final){
-            uint32_t df_posta =;
-            uint32_t tamanio =;
+        if (stick_fin > seg_inicio && stick_inicio < seg_fin){
+            uint32_t inicio_overlap = max(seg_inicio, stick_inicio);
+            uint32_t fin_overlap = min(seg_fin, stick_fin);
+
+            uint32_t df_posta =inicio_overlap - stick_inicio;
+            uint32_t tamanio = fin_overlap - inicio_overlap;
+
             t_paquete* p = crear_paquete();
             p->codigo_operacion = OP_LEER_STICK;
             agregar_a_paquete(p, &df_posta, sizeof(df_posta));
@@ -220,16 +225,96 @@ void* leer_memoria(t_segmentoMem* segmento) {
             enviar_paquete(p, unaStick->socket);
             eliminar_paquete(p);
 
-        //agregar lo leído al buffer, hacer como contenido_compartido y un case en el main?
-        //memcpy
+            int op = recibir_operacion(unaStick->socket);
+            t_list* resp = recibir_paquete(unaStick->socket);
+            if (op != OP_LEIDO || !resp || list_size(resp) < 2) {
+                loggear_error(logger, &mutex_logger,"leer_memoria: respuesta invalida del stick %d", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                free(buffer);
+                return NULL;
+            }
+
+            uint32_t leido = (uint32_t) list_get(resp, 0);
+            void* datos = list_get(resp, 1);
+
+            if (leido != tamanio) {
+                loggear_error(logger, &mutex_logger,"leer_memoria: stick %d devolvio %u bytes, se esperaban %u",i, leido, tamanio);
+            }
+
+            memcpy((uint8_t*)buffer + bytes_leidos, datos, leido);
+            bytes_leidos += leido;
+
+
+            list_destroy_and_destroy_elements(resp, free);
         }
 
         offset_stick += unaStick->size;
         if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
     }
+    pthread_mutex_unlock(&mutexListaSticks);
     return buffer;
 }
 
-void escribir_memoria(uint32_t nueva_base, t_segmentoMem* segmento, void* buffer) {
+void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
+    void* buffer = malloc(segmento->limite); //el contenido
+    uint32_t seg_inicio = segmento->base;
+    uint32_t seg_fin = segmento->base + segmento->limite;
+    uint32_t bytes_escritos = 0;
 
+    uint32_t offset_stick = 0;//para posición de stick en memoria
+
+    //revisar si en cada stick hay que ir a escribir o no
+    pthread_mutex_lock(&mutexListaSticks);
+    for(int i=0; i<list_size(listaSticks);i++){
+        t_stick* unaStick = list_get(listaSticks, i);
+        uint32_t stick_inicio = offset_stick;
+        uint32_t stick_fin = stick_inicio + unaStick->size;
+
+        //verificar si se solapa el segmento con la stick
+        if (stick_fin > seg_inicio && stick_inicio < seg_fin){
+            uint32_t inicio_overlap = max(seg_inicio, stick_inicio);
+            uint32_t fin_overlap = min(seg_fin, stick_fin);
+
+            uint32_t df_posta =inicio_overlap - stick_inicio;
+            uint32_t tamanio = fin_overlap - inicio_overlap;
+            void* chunk = (uint8_t*)buffer + bytes_escritos;
+
+            t_paquete* paq = crear_paquete();
+            paq->codigo_operacion = OP_ESCRIBIR_STICK;
+            agregar_a_paquete(paq, &df_posta, sizeof(df_posta));
+            agregar_a_paquete(paq, &tamanio,sizeof(tamanio));
+            agregar_a_paquete(paq, chunk,tamanio);
+            enviar_paquete(paq, stick->socket);
+            eliminar_paquete(paq);
+
+            int op = recibir_operacion(unaStick->socket);
+            t_list* resp = recibir_paquete(unaStick->socket);
+            if (op != OP_ESCRITO || !resp || list_size(resp) < 1) {
+                loggear_error(logger, &mutex_logger, "escribir_memoria: respuesta invalida del stick %d", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                return;
+            }
+
+
+            uint8_t ok = *(uint8_t*) list_get(resp, 0);
+            list_destroy_and_destroy_elements(resp, free);
+
+
+            if (ok == 0) {
+                loggear_error(logger, &mutex_logger,"escribir_memoria: stick %d reporto error al escribir dir_local=%u tam=%u",i, dir_local, tamanio);
+                pthread_mutex_unlock(&mutexListaSticks);
+                return;
+            }
+
+
+            bytes_escritos += tamanio;
+        }
+
+        offset_stick += unaStick->size;
+        if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
+    }
+    pthread_mutex_unlock(&mutexListaSticks);
+    return buffer;
 }

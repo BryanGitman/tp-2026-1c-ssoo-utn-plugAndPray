@@ -13,17 +13,19 @@ t_log* logger = NULL;
 pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 
 int fd_servidor;
+
 t_config* cfg = NULL;
+
 void* memoria = NULL;
 
 // tamanio global para que atender_cliente y futuros handlers puedan validar rangos
-static uint32_t tamanio_memoria = 0;
+uint32_t tamanio_memoria = 0;
 
 // socket hacia Kernel Memory (global para poder notificarle eventos desde atender_cliente)
 static int socket_memory_global = -1;
 
 // mutex para proteger accesos concurrentes al buffer de memoria entre múltiples CPUs
-static pthread_mutex_t mutex_memoria = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_memoria = PTHREAD_MUTEX_INITIALIZER;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <memory_stick.config> <tamaño>\n", prog);
@@ -133,21 +135,15 @@ void *atender_servidor(void *arg)
         }
 
         switch(op) {
-            case OP_MENSAJE: {
-                t_list* campos = recibir_paquete(sock);
-                if (!campos || list_size(campos) < 1) {
-                    loggear_error(logger, &mutex_logger, "OP_MENSAJE mal formado desde Kernel Memory");
-                    if (campos) list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-
-                char* mensaje = list_get(campos, 0);  // string que mandó el Memory
-
-                loggear_info(logger, &mutex_logger, "## Lectura realizada: %s", mensaje);
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
+            case OP_LEER_STICK: {
+               leer_memoria(sock);
+               break;
+           }
+ 
+           case OP_ESCRIBIR_STICK: {
+               escribir_memoria(sock);
+               break;
+           }
 
             default:
                 loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
@@ -215,10 +211,17 @@ void *atender_cliente(void *arg)
             break;
         }
 
-        // agregar cases según las operaciones que defina el protocolo CPU <-> Memory Stick
-        // por ej: OP_LEER_MEMORIA, OP_ESCRIBIR_MEMORIA, etc.
-        // el acceso al buffer 'memoria' siempre debe hacerse con pthread_mutex_lock(&mutex_memoria)
         switch (op) {
+            case OP_LEER_STICK: {
+               leer_memoria(sock);
+               break;
+           }
+ 
+           case OP_ESCRIBIR_STICK: {
+               escribir_memoria(sock);
+               break;
+           }
+
             default:
                 loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;
