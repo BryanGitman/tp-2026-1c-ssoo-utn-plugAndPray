@@ -153,6 +153,7 @@ void crear_mutex(char* nombre_mutex) {
     t_mutex* mutex = malloc(sizeof(t_mutex));
     mutex->nombre = strdup(nombre_mutex);
     mutex->valor = 1;
+    mutex->pid_duenio = 0;
     mutex->procesosBloqueados = list_create();
     pthread_mutex_init(&mutex->mutex, NULL);
     agregar_mutex_a_lista(mutex);
@@ -163,7 +164,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     t_mutex* mutex = buscar_mutex_por_id(nombre_mutex);
     if (!mutex) {
         loggear_error(logger, &mutex_logger, "No existe el mutex '%s'", nombre_mutex);
-        return false; // no fue bloqueado (error), replanificar igual
+        return false;
     }
 
     pthread_mutex_lock(&mutex->mutex);
@@ -171,6 +172,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
     if (mutex->valor > 0) {
         // mutex libre: el proceso lo toma y sigue ejecutando
         mutex->valor--;
+        mutex->pid_duenio = pid;
         loggear_info(logger, &mutex_logger, "## (%d) Toma el Mutex '%s'", pid, nombre_mutex);
         pthread_mutex_unlock(&mutex->mutex);
         return false; // NO fue bloqueado
@@ -178,6 +180,30 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
         // mutex tomado: el proceso queda bloqueado
         loggear_info(logger, &mutex_logger, "## (%d) Bloqueado esperando Mutex '%s'", pid, nombre_mutex);
         list_add(mutex->procesosBloqueados, (void*)(uintptr_t)pid);
+
+        // Herencia de prioridades: el dueño hereda la prioridad más alta
+        // de todos los procesos que están esperando este mutex.
+        // Prioridad 0 = mayor prioridad, por eso buscamos el valor MÍNIMO.
+        t_pcb* pcb_duenio = buscar_pcb_por_pid(mutex->pid_duenio);
+        t_pcb* pcb_nuevo  = buscar_pcb_por_pid(pid);
+
+        if (pcb_duenio && pcb_nuevo &&
+            pcb_nuevo->prioridadActual < pcb_duenio->prioridadActual) {
+
+            uint32_t prio_anterior = pcb_duenio->prioridadActual;
+            pcb_duenio->prioridadActual = pcb_nuevo->prioridadActual;
+
+            loggear_info(logger, &mutex_logger,
+                "## %d Cambio de prioridad: %d - %d",
+                pcb_duenio->id, prio_anterior, pcb_duenio->prioridadActual);
+
+            // Si el dueño está en READY en CMN, reubicarlo en la cola correcta
+            if (pcb_duenio->estadoActual == ESTADO_READY && algoritmo_es_cmn) {
+                sacar_pcb_de_ready_cmn(pcb_duenio);
+                push_ready_cmn(pcb_duenio);
+            }
+        }
+
         t_pcb* pcb = buscar_pcb_por_pid(pid);
         if (pcb) {
             cambiar_estado(pcb, cola_block);
@@ -196,18 +222,35 @@ void desbloquear_mutex(char* nombre_mutex) {
 
     pthread_mutex_lock(&mutex->mutex);
 
+    // Restaurar prioridad original del proceso que libera el mutex
+    t_pcb* pcb_liberador = buscar_pcb_por_pid(mutex->pid_duenio);
+    if (pcb_liberador &&
+        pcb_liberador->prioridadActual != pcb_liberador->prioridadOriginal) {
+        uint32_t prio_anterior = pcb_liberador->prioridadActual;
+        pcb_liberador->prioridadActual = pcb_liberador->prioridadOriginal;
+        loggear_info(logger, &mutex_logger,
+            "## %d Cambio de prioridad: %d - %d",
+            pcb_liberador->id, prio_anterior, pcb_liberador->prioridadActual);
+    }
+
+    loggear_info(logger, &mutex_logger, "## (%d) Libera el Mutex '%s'", mutex->pid_duenio, nombre_mutex);
+
     if (list_is_empty(mutex->procesosBloqueados)) {
         // nadie esperaba, se libera el mutex
         mutex->valor++;
-        loggear_info(logger, &mutex_logger, "Mutex '%s' liberado", nombre_mutex);
+        mutex->pid_duenio = 0;
     } else {
-        // hay un proceso esperando: lo despertamos
-        uint32_t pid_desbloqueado = (uint32_t)(uintptr_t) list_remove(mutex->procesosBloqueados, 0);
-        loggear_info(logger, &mutex_logger, "## (%d) Libera el Mutex '%s'", pid_desbloqueado, nombre_mutex);
-        t_pcb* pcb = buscar_pcb_por_pid(pid_desbloqueado);
+        // hay un proceso esperando: lo despertamos y pasa a ser el nuevo dueño
+        uint32_t pid_siguiente = (uint32_t)(uintptr_t) list_remove(mutex->procesosBloqueados, 0);
+        mutex->pid_duenio = pid_siguiente;
+        loggear_info(logger, &mutex_logger, "## (%d) Toma el Mutex '%s'", pid_siguiente, nombre_mutex);
+        t_pcb* pcb = buscar_pcb_por_pid(pid_siguiente);
         if (pcb) {
             cambiar_estado(pcb, cola_ready);
-            sem_post(&sem_hayReady);
+            if (algoritmo_es_cmn)
+                sem_post(&sem_hayReady_cmn);
+            else
+                sem_post(&sem_hayReady);
         }
         // el mutex queda tomado por el proceso que acabamos de despertar (valor sigue en 0)
     }

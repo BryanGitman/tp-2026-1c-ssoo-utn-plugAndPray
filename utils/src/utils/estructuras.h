@@ -48,10 +48,10 @@ struct cpu_scheduler {
 typedef struct cpu_scheduler t_cpu_scheduler;
 
 struct stick {
-    int socket;
+    int socket;//es solo el de km-ms, cpu no lo debería usar
     char* ip;
     char* puerto;
-    uint32_t size;    
+    uint32_t size;
 };
 typedef struct stick t_stick;
 
@@ -89,8 +89,9 @@ typedef struct contexto_ejecucion t_contexto_ejecucion;
 typedef struct {
     char* nombre;
     int valor;
+    uint32_t pid_duenio;       // ← NUEVO
     t_list* procesosBloqueados;
-    pthread_mutex_t mutex; 
+    pthread_mutex_t mutex;
 } t_mutex;
 
 typedef enum {
