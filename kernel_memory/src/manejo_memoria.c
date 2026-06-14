@@ -12,19 +12,7 @@ pthread_mutex_t mutexTamanioTotalLibre;
 uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
-t_segmento* buscar_segmento_por_id(t_list* tabla_segmentos, int id_segmento){
-    t_segmento* resultado = NULL;
-    for (int i = 0; i < list_size(tabla_segmentos); ++i) {
-        t_segmento* seg = list_get(tabla_segmentos, i);
-        if (seg->id == id_segmento) {
-            resultado = seg;
-            break;
-        }
-    }
-    return resultado;
-}
-
-t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, int id_segmento, uint32_t pid){
+t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_segmento, uint32_t pid){
     t_segmentoMem* resultado = NULL;
     for (int i = 0; i < list_size(tabla_segmentos); ++i) {
         t_segmentoMem* seg = list_get(tabla_segmentos, i);
@@ -106,7 +94,7 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
         free(huecoAsignar);
     }
-    phread_mutex_lock(&mutexTamanioTotalLibre);
+    pthread_mutex_lock(&mutexTamanioTotalLibre);
     tamanio_total_libre -= tamanio;
     pthread_mutex_unlock(&mutexTamanioTotalLibre);
     
@@ -273,7 +261,6 @@ void* leer_memoria(t_segmentoMem* segmento) {
 }
 
 void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
-    void* buffer = malloc(segmento->limite); //el contenido
     uint32_t seg_inicio = segmento->base;
     uint32_t seg_fin = segmento->base + segmento->limite;
     uint32_t bytes_escritos = 0;
@@ -301,7 +288,7 @@ void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
             agregar_a_paquete(paq, &df_posta, sizeof(df_posta));
             agregar_a_paquete(paq, &tamanio,sizeof(tamanio));
             agregar_a_paquete(paq, chunk,tamanio);
-            enviar_paquete(paq, stick->socket);
+            enviar_paquete(paq, unaStick->socket);
             eliminar_paquete(paq);
 
             int op = recibir_operacion(unaStick->socket);
@@ -319,7 +306,7 @@ void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
 
 
             if (ok == 0) {
-                loggear_error(logger, &mutex_logger,"escribir_memoria: stick %d reporto error al escribir dir_local=%u tam=%u",i, dir_local, tamanio);
+                loggear_error(logger, &mutex_logger,"escribir_memoria: stick %d reporto error al escribir dir_local=%u tam=%u",i, df_posta, tamanio);
                 pthread_mutex_unlock(&mutexListaSticks);
                 return;
             }

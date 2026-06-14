@@ -27,6 +27,9 @@ extern pthread_mutex_t mutexListaContextos;
 extern t_list *listaPathsXPID;
 extern pthread_mutex_t mutexListaPathsXPID;
 
+extern int socket_scheduler_peticiones;
+extern int socket_scheduler_avisos;
+
 t_stick* buscar_stick_por_socket(int socket);
 t_cpu* buscar_cpu_por_socket(int socket);
 

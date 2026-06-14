@@ -341,7 +341,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-                t_contexto *unContexto = buscar_contexto_por_pid(pid);
+                t_contexto_ejecucion *unContexto = buscar_contexto_por_pid(pid);
                 if(buscar_segmento_por_id(unContexto->tabla_segmentos, id_segmento)) { //no se pueden crear dos segmentos con el mismo id para un mismo proceso
                     loggear_warning(logger, &mutex_logger, "PID: %d - Ya existe segmento con ID %d", pid, id_segmento);
                     int op_notificar = OP_MEM_ALLOC_FAIL;
@@ -656,7 +656,7 @@ void *atender_cliente(void *arg)
             
             
             pthread_mutex_lock(&mutexTablaHuecosLibres);
-            t_hueco ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
+            t_hueco* ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
             pthread_mutex_unlock(&mutexTablaHuecosLibres);
             if(ultimoHueco && ultimoHueco->base + ultimoHueco->limite == tamanio_memoria) {
                 //si el último hueco libre está al final de la memoria, lo extendemos

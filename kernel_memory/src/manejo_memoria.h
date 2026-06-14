@@ -36,8 +36,7 @@ extern sem_t sePuedeCompactar;
 extern uint32_t tamanio_total_libre;
 extern pthread_mutex_t mutexTamanioTotalLibre;
 
-t_segmento* buscar_segmento_por_id(t_list* tabla_segmentos, int id_segmento);
-t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, int id_segmento);
+t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_segmento, uint32_t pid);
 t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));
 bool ordenar_por_base(void* a, void* b);
 
