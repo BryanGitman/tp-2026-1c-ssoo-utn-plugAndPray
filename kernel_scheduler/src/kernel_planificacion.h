@@ -79,8 +79,8 @@ extern pthread_mutex_t mutex_socket_memory;
 extern t_list*          procesos_pendientes_memory;
 extern pthread_mutex_t  mutex_pendientes_memory;
 
-extern bool algoritmo_es_cmn = false;
-extern bool preemption_habilitado = false;
+extern bool algoritmo_es_cmn;
+extern bool preemption_habilitado;
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);
 void *planificador_largo_plazo(void* arg);

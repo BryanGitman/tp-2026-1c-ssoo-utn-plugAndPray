@@ -19,6 +19,10 @@ pthread_mutex_t mutexListaIOs;
 t_io* buscar_io_por_socket(int socket) {
     t_io* resultadoIO = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexListaIOs); //bloqueo para que no se agreguen ios mientras buscamos
+    if (!listaIOs) {
+        pthread_mutex_unlock(&mutexListaIOs);
+        return NULL;
+    }
     for (int i = 0; i < list_size(listaIOs); ++i) { //recorro todos los ios conectados
         t_io* io = list_get(listaIOs, i); 
         if (io->socket == socket) { resultadoIO = io; break; } //si el io tiene el socket que busco sigo
