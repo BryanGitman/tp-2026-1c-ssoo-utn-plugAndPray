@@ -39,7 +39,8 @@ enum op_code {
     OP_INTERRUPCION_MAS_CONTEXTO = 2006, 
 
     //Memory Stick
-    //OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto. OjO,no se usa más se manda todo en un paquete con OP_HELLO
+    OP_LEIDO = 3001, //Stick -> Memory: envía el tamaño y el contenido de lo que leyó
+    OP_ESCRITO = 3002, //Stick -> Memory: confirma que se escribió
 
     //Swap
     //OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque. OjO,idem stick
@@ -59,6 +60,7 @@ enum op_code {
     OP_BLOQUEAR_PROCESO = 5012, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
     OP_MEM_ALLOC = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
     OP_MEM_FREE = 5014, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
+    OP_CPU_DESALOJADAS = 5015, //Scheduler -> Memory: avisa que todas las cpus fueron desalojadas
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
@@ -75,7 +77,10 @@ enum op_code {
     OP_MEM_ALLOC_FAIL = 7009, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC fallo por falta de memoria
     OP_MEM_FREE_OK = 7010, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE se realizo con exito
     OP_MEM_FREE_FAIL = 7011, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE fallo porque el proceso no tenia ese bloque asignado o no existe
-    OP_TAMANIO_MEMORIA_ACTUALIZADO = 7012 // Memory -> Scheduler: le avisa a scheduler que el tamaño de la memoria se actualizo por la conexion de un nuevo Memory Stick
+    OP_TAMANIO_MEMORIA_ACTUALIZADO = 7012,// Memory -> Scheduler: le avisa a scheduler que el tamaño de la memoria se actualizo por la conexion de un nuevo Memory Stick
+    OP_HAY_COMPACTACION = 7013,//Memory -> Scheduler: avisa que hay que compactar, así desaloja todas las cpus..
+    OP_LEER_STICK = 7014, // Memory -> Stick: le avisa a stick que tiene que leer
+    OP_ESCRIBIR_STICK = 7015, // Memory -> Stick: le avisa a stick que tiene que escribir
 };
 
 #endif
