@@ -7,6 +7,7 @@ pthread_mutex_t mutexTablaHuecosLibres;
 
 sem_t sePuedeCompactar;
 uint32_t tamanio_total_libre=0;
+pthread_mutex_t mutexTamanioTotalLibre;
 
 uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
@@ -34,6 +35,11 @@ t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t)) {
         }
     }
     return resultado;
+}
+
+bool ordenar_por_base(void* a, void* b) {
+    return ((t_segmentoMem*)a)->base <
+           ((t_segmentoMem*)b)->base;
 }
 
 void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio, t_config* cfg) {
@@ -70,7 +76,7 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
         huecoAsignar = list_get(tablaHuecosLibres, 0); //después de compactar debería quedar un único hueco con toda la memoria libre
         if(huecoAsignar->limite < tamanio) { //y si sigue sin haber suficiente espacio, estamos en el horno
             loggear_warning(logger, &mutex_logger, "PID: %d - No se pudo crear segmento %d de tamaño %d", contexto->pid, id_segmento, tamanio);
-            return(EXIT_FAILURE);
+            return; //(?)hay que cortar la ejecución
         }
     }
 
@@ -85,7 +91,9 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
         free(huecoAsignar);
     }
+    phread_mutex_lock(&mutexTamanioTotalLibre);
     tamanio_total_libre -= tamanio;
+    pthread_mutex_unlock(&mutexTamanioTotalLibre);
     
     //agregar segmento a tabla general
     t_segmentoMem* nuevoSegmentoGral = malloc(sizeof(t_segmentoMem));
@@ -122,11 +130,106 @@ void* compactar_memoria(int delay_compactacion) {
     //wait(sePuedeCompactar); y cuando se reciba confirmación en peticiones, poner signal(sePuedeCompactar)
     sem_wait(&sePuedeCompactar);
     loggear_info(logger, &mutex_logger, "Iniciando compactación en Kernel Memory...");
+    
+    //mover todos los segmentos para que estén contiguos y no haya entre ellos huecos
+    uint32_t proxima_base=0;//base a la que debería apuntar un segmento para que esté contiguo al anterior
+    pthread_mutex_lock(&mutexTablaGeneralSegmentos);
+    uint32_t tamanioTablaGeneralSegmentos = list_size(tablaGeneralSegmentos); 
+    list_sort(tablaGeneralSegmentos, ordenar_por_base);
+    for(int i=0; i<tamanioTablaGeneralSegmentos; i++) {
+        t_segmentoMem* unSegmento = list_get(tablaGeneralSegmentos, i);
+        
+        if(unSegmento->base != proxima_base) {
+            mover_segmento(unSegmento, proxima_base);
+            unSegmento->base = proxima_base; //como es un puntero ya modifica el segmentoo de la tabla general
+            actualizar_segmento_contexto(unSegmento, proxima_base);
+        }
+        
+        proxima_base += unSegmento->limite;
+    }
+    pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
 
-    //acá iría la lógica de compactación..
-
+    //agregar el único hueco a la tabla de huecos libres, que está al final de la memoria
+    t_hueco* unHueco = malloc(sizeof(t_hueco));
+    unHueco->base = proxima_base;
+    pthread_mutex_lock(&mutexTamanioTotalLibre);
+    unHueco->limite = tamanio_total_libre;
+    pthread_mutex_unlock(&mutexTamanioTotalLibre);
+    pthread_mutex_lock(&mutexTablaHuecosLibres);
+    list_clean_and_destroy_elements(tablaHuecosLibres,free);
+    list_add(tablaHuecosLibres, unHueco);
+    pthread_mutex_unlock(&mutexTablaHuecosLibres);
+    
     sem_destroy(&sePuedeCompactar);
     usleep(delay_compactacion);
     loggear_info(logger, &mutex_logger, "Compactación Finalizada!!");
     return NULL;
+}
+
+void mover_segmento(t_segmentoMem* segmento, uint32_t nueva_base) {
+    //traerse el segmento de las sticks
+    void* buffer = leer_memoria(segmento);
+    //moverlo a la nueva base, OjO puede ser que el segmento termine en varias sticks
+    escribir_memoria(nueva_base, segmento, buffer);
+    free(buffer);
+}
+
+void actualizar_segmento_contexto(t_segmentoMem* segmento, uint32_t nueva_base) {
+    //actualizar segmento en la tabla de segmentos del contexto correspondiente
+    t_contexto_ejecucion* contexto = buscar_contexto_por_pid(segmento->pid);
+    if (contexto) {
+        pthread_mutex_lock(&mutexListaContextos);
+        t_segmento* segmentoContexto = buscar_segmento_por_id(contexto->tabla_segmentos, segmento->id);
+        if (segmentoContexto) {
+            segmentoContexto->base = nueva_base;
+            pthread_mutex_unlock(&mutexListaContextos);
+        } 
+        else {
+            pthread_mutex_unlock(&mutexListaContextos);
+            loggear_warning(logger, &mutex_logger, "No se encontró segmento %d en tabla de segmentos del contexto de PID %u al actualizar por compactación", segmento->id, contexto->pid);
+        }
+    } 
+    else {
+        loggear_warning(logger, &mutex_logger, "No se encontró contexto para PID %u al actualizar por compactación", segmento->pid);
+    }
+
+}
+
+void* leer_memoria(t_segmentoMem* segmento) {
+    void* buffer = malloc(segmento->limite); //el contenido
+    uint32_t seg_inicio = segmento->base;
+    uint32_t seg_fin = segmento->base + segmento->limite;
+    uint32_t bytes_leidos = 0;
+
+    uint32_t offset_stick = 0;//para posición de stick en memoria
+
+    //revisar si en cada stick hay que ir a leer o no
+    for(int i=0; i<list_size(listaSticks);i++){
+        t_stick* unaStick = list_get(listaSticks, i);
+        uint32_t stick_inicio = offset_stick;
+        uint32_t stick_fin = stick_inicio + unaStick->size;
+
+        //verificar si se solapa el segmento con la stick
+        if (stick_fin > seg_inicio && stick_inicio < seg_final){
+            uint32_t df_posta =;
+            uint32_t tamanio =;
+            t_paquete* p = crear_paquete();
+            p->codigo_operacion = OP_LEER_STICK;
+            agregar_a_paquete(p, &df_posta, sizeof(df_posta));
+            agregar_a_paquete(p, &tamanio, sizeof(tamanio));
+            enviar_paquete(p, unaStick->socket);
+            eliminar_paquete(p);
+
+        //agregar lo leído al buffer, hacer como contenido_compartido y un case en el main?
+        //memcpy
+        }
+
+        offset_stick += unaStick->size;
+        if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
+    }
+    return buffer;
+}
+
+void escribir_memoria(uint32_t nueva_base, t_segmentoMem* segmento, void* buffer) {
+
 }
