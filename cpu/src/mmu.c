@@ -14,7 +14,7 @@ extern pthread_mutex_t mutex_logger;
 
 uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto) { // tamanio de leer/escribir
 
-    uint32_t tam_max = 0;// contexto->tam_max_segmento;
+    uint32_t tam_max = contexto->tam_max_segmento;
 
     // calcular numero de segmento y desplazamiento ---------------------
     uint32_t num_segmento = (uint32_t) floor( (double)dir_logica / tam_max);
