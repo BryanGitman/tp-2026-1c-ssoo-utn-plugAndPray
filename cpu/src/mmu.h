@@ -18,5 +18,7 @@ typedef struct {
 uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto);
 t_list* mmu_traducir_df_definitiva(uint32_t dir_fisica, uint32_t tamanio, t_contexto_ejecucion* contexto);
 void mmu_liberar_accesos(t_list* accesos);
+void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* mutexListaSticks);
+void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, pthread_mutex_t* mutexListaSticks);
 
 #endif

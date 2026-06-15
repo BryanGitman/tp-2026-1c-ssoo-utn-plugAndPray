@@ -355,42 +355,16 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, t_list* so
         return;
     }
 
-    // paso 2: obtener lista de accesos por stick
-    t_list* accesos = mmu_traducir_df_definitiva(dir_fisica, tamanio, contexto);
-    if (accesos == NULL) {
-        interrupcion_avisar_scheduler_y_devolver_contexto(
-            socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
-    }
-
-    // paso 3: leer bytes de cada stick y ensamblar el valor final
-    uint32_t valor = 0;
-    uint32_t shift = 0;
-    for (int i = 0; i < list_size(accesos); i++) {
-        t_acceso_fisico* ac = list_get(accesos, i);
-        int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
-
-        // enviar pedido de lectura al stick
-        t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_LEER;
-        agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->offset_stick, sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->size_en_este_stick, sizeof(uint32_t));
-        enviar_paquete(p, sock_stick);
-        eliminar_paquete(p);
-
-        // recibir bytes leidos del stick
-        t_list* respuesta = recibir_paquete(sock_stick);
-        uint8_t* bytes = list_get(respuesta, 0);
-        memcpy((uint8_t*)&valor + shift, bytes, ac->size_en_este_stick);
-        shift += ac->size_en_este_stick;
-        list_destroy_and_destroy_elements(respuesta, free);
-    }
+    // paso 2: obtener bytes leidos de memoria a partir de la dir fisica
+    t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
+    pseudoSegmento->base = dir_fisica;
+    pseudoSegmento->limite = tamanio;
+    uint32_t valor = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
+    free(pseudoSegmento);
 
     // paso 4: guardar el valor leido en el Registro Datos
     // escribir_registro hace el cast correcto: trunca a uint8_t si es AX/BX/CX/DX
     escribir_registro(operando1, valor, contexto->registros);
-    mmu_liberar_accesos(accesos);
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", contexto->pid, operando1); // LOG OBLIGATORIO
 
 }
@@ -411,31 +385,12 @@ void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, t_list* s
     }
 
     // paso 2: obtener lista de accesos por stick
-    t_list* accesos = mmu_traducir_df_definitiva(dir_fisica, tamanio, contexto);
-    if (accesos == NULL) {
-        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
-    }
+    t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
+    pseudoSegmento->base = dir_fisica;
+    pseudoSegmento->limite = sizeof(valor);
+    escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, mutex_contexto);
+    free(pseudoSegmento);
 
-    // paso 3: escribir bytes en cada stick
-    uint32_t shift = 0;
-    for (int i = 0; i < list_size(accesos); i++) {
-        t_acceso_fisico* ac = list_get(accesos, i);
-        int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
-
-        t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_ESCRIBIR;
-        agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->offset_stick,sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->size_en_este_stick, sizeof(uint32_t));
-        agregar_a_paquete(p, (uint8_t*)&valor + shift, ac->size_en_este_stick);
-        enviar_paquete(p, sock_stick);
-        eliminar_paquete(p);
-
-        shift += ac->size_en_este_stick;
-    }
-
-    mmu_liberar_accesos(accesos);
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
 
 }
@@ -478,11 +433,6 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
         return;
     }
-    t_list* accesos_origen = mmu_traducir_df_definitiva(df_origen, tamanio, contexto);
-    if (accesos_origen == NULL) {
-        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
-    }
 
     // paso 2: traducir destino
     uint32_t df_destino = mmu_traducir_dl_df(dir_destino, tamanio, contexto);
@@ -491,56 +441,22 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
         return;
     }
-    t_list* accesos_destino = mmu_traducir_df_definitiva(df_destino, tamanio, contexto);
-    if (accesos_destino == NULL) {
-        mmu_liberar_accesos(accesos_origen); // liberar antes de salir
-        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
-    }
 
     // paso 3: leer bytes del origen en un buffer intermedio
-    uint8_t* buffer = malloc(tamanio);
-    uint32_t shift = 0;
-    for (int i = 0; i < list_size(accesos_origen); i++) {
-        t_acceso_fisico* ac = list_get(accesos_origen, i);
-        int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
-
-        t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_LEER;
-        agregar_a_paquete(p, &contexto->pid,              sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->offset_stick,           sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->size_en_este_stick,     sizeof(uint32_t));
-        enviar_paquete(p, sock_stick);
-        eliminar_paquete(p);
-
-        t_list* respuesta = recibir_paquete(sock_stick);
-        uint8_t* bytes = list_get(respuesta, 0);
-        memcpy(buffer + shift, bytes, ac->size_en_este_stick);
-        shift += ac->size_en_este_stick;
-        list_destroy_and_destroy_elements(respuesta, free);
-    }
+    t_segmento* pseudoSegmentoOrigen = malloc(sizeof(t_segmento));
+    pseudoSegmentoOrigen->base = df_origen;
+    pseudoSegmentoOrigen->limite = tamanio;
+    uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, mutex_contexto);
+    free(pseudoSegmentoOrigen);
 
     // paso 4: escribir buffer en el destino
-    shift = 0;
-    for (int i = 0; i < list_size(accesos_destino); i++) {
-        t_acceso_fisico* ac = list_get(accesos_destino, i);
-        int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
-
-        t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_ESCRIBIR;
-        agregar_a_paquete(p, &contexto->pid,              sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->offset_stick,           sizeof(uint32_t));
-        agregar_a_paquete(p, &ac->size_en_este_stick,     sizeof(uint32_t));
-        agregar_a_paquete(p, buffer + shift,              ac->size_en_este_stick);
-        enviar_paquete(p, sock_stick);
-        eliminar_paquete(p);
-
-        shift += ac->size_en_este_stick;
-    }
+    t_segmento* pseudoSegmentoDestino = malloc(sizeof(t_segmento));
+    pseudoSegmentoDestino->base = df_destino;
+    pseudoSegmentoDestino->limite = tamanio;
+    escribir_memoria(pseudoSegmentoDestino, buffer, contexto->tabla_sticks, mutex_contexto);
+    free(pseudoSegmentoDestino);
 
     free(buffer);
-    mmu_liberar_accesos(accesos_origen);
-    mmu_liberar_accesos(accesos_destino);
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", contexto->pid, operando1); // LOG OBLIGATORIO
 }
     

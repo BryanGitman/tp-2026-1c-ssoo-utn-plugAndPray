@@ -244,6 +244,10 @@ void* leer_memoria(t_segmentoMem* segmento) {
 
             if (leido != tamanio) {
                 loggear_error(logger, &mutex_logger,"leer_memoria: stick %d devolvio %u bytes, se esperaban %u",i, leido, tamanio);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                free(buffer);
+                return NULL;
             }
 
             memcpy((uint8_t*)buffer + bytes_leidos, datos, leido);
