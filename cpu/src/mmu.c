@@ -109,6 +109,9 @@ void mmu_liberar_accesos(t_list* accesos) {
         list_destroy_and_destroy_elements(accesos, free);
 }
 
+uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
+uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
 void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* mutexListaSticks) {
     void* buffer = malloc(segmento->limite); //el contenido
     uint32_t seg_inicio = segmento->base;

@@ -359,7 +359,7 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, t_list* so
     t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
     pseudoSegmento->base = dir_fisica;
     pseudoSegmento->limite = tamanio;
-    uint32_t valor = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
+    uint32_t valor = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
     free(pseudoSegmento);
 
     // paso 4: guardar el valor leido en el Registro Datos
@@ -388,7 +388,7 @@ void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, t_list* s
     t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
     pseudoSegmento->base = dir_fisica;
     pseudoSegmento->limite = sizeof(valor);
-    escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, mutex_contexto);
+    escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmento);
 
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
@@ -437,7 +437,7 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
     // paso 2: traducir destino
     uint32_t df_destino = mmu_traducir_dl_df(dir_destino, tamanio, contexto);
     if (df_destino == UINT32_MAX) {
-        mmu_liberar_accesos(accesos_origen); // liberar antes de salir
+    
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
         return;
     }
@@ -446,14 +446,14 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
     t_segmento* pseudoSegmentoOrigen = malloc(sizeof(t_segmento));
     pseudoSegmentoOrigen->base = df_origen;
     pseudoSegmentoOrigen->limite = tamanio;
-    uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, mutex_contexto);
+    uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoOrigen);
 
     // paso 4: escribir buffer en el destino
     t_segmento* pseudoSegmentoDestino = malloc(sizeof(t_segmento));
     pseudoSegmentoDestino->base = df_destino;
     pseudoSegmentoDestino->limite = tamanio;
-    escribir_memoria(pseudoSegmentoDestino, buffer, contexto->tabla_sticks, mutex_contexto);
+    escribir_memoria(pseudoSegmentoDestino, buffer, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoDestino);
 
     free(buffer);
