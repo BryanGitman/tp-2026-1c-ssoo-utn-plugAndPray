@@ -372,7 +372,7 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, t_list* so
 
         // enviar pedido de lectura al stick
         t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_LEER_STICK;
+        p->codigo_operacion = OP_LEER;
         agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t));
         agregar_a_paquete(p, &ac->offset_stick, sizeof(uint32_t));
         agregar_a_paquete(p, &ac->size_en_este_stick, sizeof(uint32_t));
@@ -424,7 +424,7 @@ void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, t_list* s
         int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
 
         t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_ESCRIBIR_STICK;
+        p->codigo_operacion = OP_ESCRIBIR;
         agregar_a_paquete(p, &contexto->pid, sizeof(uint32_t));
         agregar_a_paquete(p, &ac->offset_stick,sizeof(uint32_t));
         agregar_a_paquete(p, &ac->size_en_este_stick, sizeof(uint32_t));
@@ -506,7 +506,7 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
         int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
 
         t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_LEER_STICK;
+        p->codigo_operacion = OP_LEER;
         agregar_a_paquete(p, &contexto->pid,              sizeof(uint32_t));
         agregar_a_paquete(p, &ac->offset_stick,           sizeof(uint32_t));
         agregar_a_paquete(p, &ac->size_en_este_stick,     sizeof(uint32_t));
@@ -527,7 +527,7 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
         int sock_stick = (intptr_t) list_get(sockets_sticks, ac->id_stick);
 
         t_paquete* p = crear_paquete();
-        p->codigo_operacion = OP_ESCRIBIR_STICK;
+        p->codigo_operacion = OP_ESCRIBIR;
         agregar_a_paquete(p, &contexto->pid,              sizeof(uint32_t));
         agregar_a_paquete(p, &ac->offset_stick,           sizeof(uint32_t));
         agregar_a_paquete(p, &ac->size_en_este_stick,     sizeof(uint32_t));

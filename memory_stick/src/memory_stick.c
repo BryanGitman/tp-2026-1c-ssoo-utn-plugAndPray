@@ -212,12 +212,12 @@ void *atender_cliente(void *arg)
         }
 
         switch (op) {
-            case OP_LEER_STICK: {
+            case OP_LEER: {
                leer_memoria(sock);
                break;
            }
  
-           case OP_ESCRIBIR_STICK: {
+           case OP_ESCRIBIR: {
                escribir_memoria(sock);
                break;
            }

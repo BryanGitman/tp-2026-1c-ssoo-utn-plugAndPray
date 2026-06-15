@@ -45,14 +45,14 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros);
 
 void ejecutar_noop();
 void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
-void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid);
-void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid);
+void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, t_list* sockets_sticks, int socket_scheduler_peticiones);
+void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, t_list* sockets_sticks, int socket_scheduler_peticiones);
 void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
 void ejecutar_sub(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
 void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint32_t pid);
-void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid);
+void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* sockets_sticks, int socket_scheduler_peticiones);
 
-void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid);
+void ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones);
 
 void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler_peticiones, t_contexto_ejecucion* contexto, uint32_t motivo);
 
