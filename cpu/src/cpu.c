@@ -180,6 +180,7 @@ void *atender_scheduler_interrupciones(void *arg) {
                     pthread_mutex_unlock(&mutex_interrupcion);
                     loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
                 }
+                break;
             }
             default:
                 loggear_warning(logger, &mutex_logger, "Op desconocida en interrupciones: %d, sock=%d", cod_op,socket_scheduler_interrupciones);
@@ -310,11 +311,11 @@ void *atender_memory(void *arg)
 
                 //tamaño maximo segmento
                 contexto->tam_max_segmento = *(int*) list_get(campos, 3 + cant_segmentos);
-                loggear_error(logger, &mutex_logger, "apenas de deserializar sticks, %d,%d,%d",list_size(campos),cant_segmentos,contexto->tam_max_segmento);
+                loggear_info(logger, &mutex_logger, "apenas de deserializar sticks, %d,%d,%d",list_size(campos),cant_segmentos,contexto->tam_max_segmento);
 
                 // cantidad de sticks                
                 int cant_sticks = *(int*) list_get(campos, 4 + cant_segmentos);
-                 loggear_error(logger, &mutex_logger, "cant sticks %d", cant_sticks);
+                 loggear_info(logger, &mutex_logger, "cant sticks %d", cant_sticks);
                 //lista de sticks
                 contexto->tabla_sticks = list_create();
                 for (int i = 0; i < cant_sticks; i++) {

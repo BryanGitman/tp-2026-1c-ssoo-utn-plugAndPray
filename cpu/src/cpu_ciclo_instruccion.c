@@ -342,7 +342,7 @@ void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor); // LOG OBLIGATORIO
 }
 
-void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, t_list* sockets_sticks, int socket_scheduler_peticiones) {
+void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
  // MOV_IN (Registro Datos): Lee el valor de memoria correspondiente a la Direccion Logica que se encuentra en el Registro SI y lo almacena en el Registro Datos
     
     uint32_t dir_logica = leer_registro("SI", contexto->registros);
@@ -371,7 +371,7 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, t_list* so
     
     
 
-void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, t_list* sockets_sticks, int socket_scheduler_peticiones) {
+void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // MOV_OUT (Registro Datos): Lee el valor del Registro Datos y lo escribe en la direccion fisica de memoria obtenida a partir de la Direccion Logica almacenada en el Registro DI
     uint32_t dir_logica = leer_registro("DI", contexto->registros);
     uint32_t valor = leer_registro(operando1, contexto->registros);
@@ -421,7 +421,7 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2); // LOG OBLIGATORIO
 }
 
-void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* sockets_sticks, int socket_scheduler_peticiones) {
+void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // COPY_MEM (Registro Tamaño): Toma la direccion apuntada por el registro SI y copia la cantidad de bytes indicadas en el registro tamaño a la posición de memoria apuntada por el registro DI
     uint32_t dir_origen  = leer_registro("SI", contexto->registros);
     uint32_t dir_destino = leer_registro("DI", contexto->registros);
@@ -463,7 +463,6 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, t_list* 
     
     
 void ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
-    int sockets_sticks = 0;
     switch(instr.tipo) {
         case INSTR_NOOP:
             ejecutar_noop(contexto->pid);
@@ -472,10 +471,10 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion
             ejecutar_set(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
             break;
         case INSTR_MOV_IN:
-            ejecutar_mov_in(instr.operando1, contexto, sockets_sticks, socket_scheduler_peticiones);
+            ejecutar_mov_in(instr.operando1, contexto, socket_scheduler_peticiones);
             break;
         case INSTR_MOV_OUT:
-            ejecutar_mov_out(instr.operando1, contexto, sockets_sticks, socket_scheduler_peticiones);
+            ejecutar_mov_out(instr.operando1, contexto, socket_scheduler_peticiones);
             break;
         case INSTR_SUM:
             ejecutar_sum(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
@@ -487,7 +486,7 @@ void ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion
             ejecutar_jnz(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
             break;
         case INSTR_COPY_MEM:
-            ejecutar_copy_mem(instr.operando1, contexto, sockets_sticks, socket_scheduler_peticiones);
+            ejecutar_copy_mem(instr.operando1, contexto, socket_scheduler_peticiones);
             break;
         default:
             loggear_error(logger, &mutex_logger, "PID: %u - Instruccion desconocida en EXECUTE", contexto ->pid);
@@ -542,7 +541,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         } else {
             uint32_t pc_antes_ejecucion = contexto->registros->PC;
 
-            ejecutar_instruccion(instr, contexto->registros, pid);
+            ejecutar_instruccion(instr, contexto, socket_scheduler_peticiones);
 
             if(contexto->registros->PC == pc_antes_ejecucion) // si JNZ no se ejecuto no modifico el valor del PC
                 contexto->registros->PC++; // solo suma si no fue syscall ni JNZ 
