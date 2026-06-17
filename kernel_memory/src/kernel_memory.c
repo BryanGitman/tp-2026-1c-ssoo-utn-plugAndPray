@@ -599,6 +599,9 @@ void *atender_cliente(void *arg)
             socket_scheduler_avisos = sock;
             pthread_mutex_unlock(&mutex_sockets_scheduler);
             loggear_info(logger, &mutex_logger, "Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
+            pthread_mutex_lock(&mutex_sockets_scheduler);
+            int fd_peticiones = socket_scheduler_peticiones;
+            pthread_mutex_unlock(&mutex_sockets_scheduler);
             if(socket_scheduler_peticiones > 0) loggear_info(logger, &mutex_logger, "## Kernel Scheduler Conectado - FD del socket: %d", socket_scheduler_peticiones);
 
             // El hilo se queda atendiendo el canal de avisos

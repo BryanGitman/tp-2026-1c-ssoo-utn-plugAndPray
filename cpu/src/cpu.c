@@ -293,7 +293,7 @@ void *atender_memory(void *arg)
                 // cantidad de segmentos
                 int cant_segmentos = *(int*) list_get(campos, 2);
 
-                if ((3 + cant_segmentos) > list_size(campos)) { // chequea que realmente llegaran la cant de elementos esperados, 3 fijos(pid, registros, cant seg) + n segmentos
+                if (list_size(campos) < (size_t)(5 + cant_segmentos)) { // chequea que realmente llegaran la cant de elementos esperados, 3 fijos(pid, registros, cant seg) + n segmentos
                     loggear_error(logger, &mutex_logger, "cant_segmentos inválido: %d", cant_segmentos);
                     // si loguea error: libera memoria: registros, destruye lista y libera estructura principal contexto
                     free(contexto->registros);
@@ -320,7 +320,11 @@ void *atender_memory(void *arg)
                 contexto->tabla_sticks = list_create();
                 for (int i = 0; i < cant_sticks; i++) {
                     t_stick* stick = malloc(sizeof(t_stick));
-                    memcpy(stick, list_get(campos, 5 + cant_segmentos + i), sizeof(t_stick));
+                    int base = 5 + cant_segmentos + (i * 3);
+                    stick->size   = *(uint32_t*) list_get(campos, base);
+                    stick->ip     = strdup((char*) list_get(campos, base + 1));
+                    stick->puerto = strdup((char*) list_get(campos, base + 2));
+                    stick->socket = -1; 
                     list_add(contexto->tabla_sticks, stick);
                 }
 
