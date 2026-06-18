@@ -97,9 +97,19 @@ t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
 // se debe eliminar_contexto(contexto); luego de usarla
 }
 
+static void liberar_stick(void* ptr) {
+    t_stick* s = (t_stick*) ptr;
+    free(s->ip);
+    free(s->puerto);
+    free(s);
+}
+
 void eliminar_contexto(t_contexto_ejecucion* unContexto) {
     free(unContexto->registros);
     list_destroy_and_destroy_elements(unContexto->tabla_segmentos, free);
+    if (unContexto->tabla_sticks) {
+        list_destroy_and_destroy_elements(unContexto->tabla_sticks, liberar_stick);
+    }
     free(unContexto);
 }
 
@@ -315,7 +325,7 @@ void *atender_memory(void *arg)
 
                 // cantidad de sticks                
                 int cant_sticks = *(int*) list_get(campos, 4 + cant_segmentos);
-                 loggear_info(logger, &mutex_logger, "cant sticks %d", cant_sticks);
+                loggear_info(logger, &mutex_logger, "cant sticks %d", cant_sticks);
                 //lista de sticks
                 contexto->tabla_sticks = list_create();
                 for (int i = 0; i < cant_sticks; i++) {
