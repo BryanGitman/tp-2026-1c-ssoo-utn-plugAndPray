@@ -37,7 +37,9 @@ enum op_code {
     OP_SYSCALL_MAS_CONTEXTO = 2004, // CPU -> Kernel Scheduler: en caso de syscall, CPU le manda pid, tipo de syscall con sus operandos y devuelve el contexto a Scheduler (antes: OP_SYSCALL_CPU y OP_DEVOLVER_CONTEXTO)
     OP_FETCH = 2005, // CPU -> Kernel Memory: pide siguiente instruccion
     OP_INTERRUPCION_MAS_CONTEXTO = 2006, 
-
+    OP_LEER   = 2007,  // CPU -> Memory Stick: pide leer bytes
+    OP_ESCRIBIR = 2008, // CPU -> Memory Stick: pide escribir bytes
+    MOTIVO_SEG_FAULT,
     //Memory Stick
     OP_LEIDO = 3001, //Stick -> Memory: envía el tamaño y el contenido de lo que leyó
     OP_ESCRITO = 3002, //Stick -> Memory: confirma que se escribió

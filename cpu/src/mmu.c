@@ -12,7 +12,7 @@
 extern t_log* logger;
 extern pthread_mutex_t mutex_logger;
 
-t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto) { // tamanio de leer/escribir
+uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion* contexto) { // tamanio de leer/escribir
 
     uint32_t tam_max = contexto->tam_max_segmento;
 
@@ -23,7 +23,7 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
     loggear_info(logger, &mutex_logger, "MMU - PID:%u - DirLogica:%u - NumSegmento:%u - DesplazamientoSeg:%u", contexto->pid, dir_logica, num_segmento, desplazamiento_seg);
 
     // buscar el numero de segmento en la tabla ------------------------------------
-    t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento, seg apuntara a el
+    t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento: seg apuntara a el
 
     // buscar el segmento por posicion en la tabla de segmentos enviado en el contexto
     // verifica que num_seg no salga de la tabla, que si exista en la tabla
@@ -50,7 +50,10 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
     uint32_t dir_fisica = seg->base + desplazamiento_seg;
 
     loggear_info(logger, &mutex_logger, "MMU - PID:%u - DirFisica:%u (base:%u + desp:%u)", contexto->pid, dir_fisica, seg->base, desplazamiento_seg);
+    return dir_fisica;
+}
 
+t_list* mmu_traducir_df_definitiva(uint32_t dir_fisica, uint32_t tamanio, t_contexto_ejecucion* contexto) {
     // distribuir en sticks (pueden ser varios si la op abarca mas de uno)
     // calcular direccion fisica posta posta -------------------------------------
     t_list* accesos = list_create(); // crear lista de accesos
@@ -104,4 +107,134 @@ t_list* mmu_traducir(uint32_t dir_logica, uint32_t tamanio, t_contexto_ejecucion
 void mmu_liberar_accesos(t_list* accesos) {
     if (accesos)
         list_destroy_and_destroy_elements(accesos, free);
+}
+
+uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
+uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
+void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* mutexListaSticks) {
+    void* buffer = malloc(segmento->limite); //el contenido
+    uint32_t seg_inicio = segmento->base;
+    uint32_t seg_fin = segmento->base + segmento->limite;
+    uint32_t bytes_leidos = 0;
+
+    uint32_t offset_stick = 0;//para posición de stick en memoria
+
+    //revisar si en cada stick hay que ir a leer o no
+    pthread_mutex_lock(&mutexListaSticks);
+    for(int i=0; i<list_size(listaSticks);i++){
+        t_stick* unaStick = list_get(listaSticks, i);
+        uint32_t stick_inicio = offset_stick;
+        uint32_t stick_fin = stick_inicio + unaStick->size;
+
+        //verificar si se solapa el segmento con la stick
+        if (stick_fin > seg_inicio && stick_inicio < seg_fin){
+            uint32_t inicio_overlap = max(seg_inicio, stick_inicio);
+            uint32_t fin_overlap = min(seg_fin, stick_fin);
+
+            uint32_t df_posta =inicio_overlap - stick_inicio;
+            uint32_t tamanio = fin_overlap - inicio_overlap;
+
+            t_paquete* p = crear_paquete();
+            p->codigo_operacion = OP_LEER_STICK;
+            agregar_a_paquete(p, &df_posta, sizeof(df_posta));
+            agregar_a_paquete(p, &tamanio, sizeof(tamanio));
+            enviar_paquete(p, unaStick->socket);
+            eliminar_paquete(p);
+
+            int op = recibir_operacion(unaStick->socket);
+            t_list* resp = recibir_paquete(unaStick->socket);
+            if (op != OP_LEIDO || !resp || list_size(resp) < 2) {
+                loggear_error(logger, &mutex_logger,"leer_memoria: respuesta invalida del stick %d", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                free(buffer);
+                return NULL;
+            }
+
+            uint32_t leido = (uint32_t) list_get(resp, 0);
+            void* datos = list_get(resp, 1);
+
+            if (leido != tamanio) {
+                loggear_error(logger, &mutex_logger,"leer_memoria: stick %d devolvio %u bytes, se esperaban %u",i, leido, tamanio);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                free(buffer);
+                return NULL;
+            }
+
+            memcpy((uint8_t*)buffer + bytes_leidos, datos, leido);
+            bytes_leidos += leido;
+
+
+            list_destroy_and_destroy_elements(resp, free);
+        }
+
+        offset_stick += unaStick->size;
+        if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
+    }
+    pthread_mutex_unlock(&mutexListaSticks);
+    return buffer;
+}
+
+void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, pthread_mutex_t* mutexListaSticks) {
+    uint32_t seg_inicio = segmento->base;
+    uint32_t seg_fin = segmento->base + segmento->limite;
+    uint32_t bytes_escritos = 0;
+
+    uint32_t offset_stick = 0;//para posición de stick en memoria
+
+    //revisar si en cada stick hay que ir a escribir o no
+    pthread_mutex_lock(&mutexListaSticks);
+    for(int i=0; i<list_size(listaSticks);i++){
+        t_stick* unaStick = list_get(listaSticks, i);
+        uint32_t stick_inicio = offset_stick;
+        uint32_t stick_fin = stick_inicio + unaStick->size;
+
+        //verificar si se solapa el segmento con la stick
+        if (stick_fin > seg_inicio && stick_inicio < seg_fin){
+            uint32_t inicio_overlap = max(seg_inicio, stick_inicio);
+            uint32_t fin_overlap = min(seg_fin, stick_fin);
+
+            uint32_t df_posta =inicio_overlap - stick_inicio;
+            uint32_t tamanio = fin_overlap - inicio_overlap;
+            void* chunk = (uint8_t*)buffer + bytes_escritos;
+
+            t_paquete* paq = crear_paquete();
+            paq->codigo_operacion = OP_ESCRIBIR_STICK;
+            agregar_a_paquete(paq, &df_posta, sizeof(df_posta));
+            agregar_a_paquete(paq, &tamanio,sizeof(tamanio));
+            agregar_a_paquete(paq, chunk,tamanio);
+            enviar_paquete(paq, unaStick->socket);
+            eliminar_paquete(paq);
+
+            int op = recibir_operacion(unaStick->socket);
+            t_list* resp = recibir_paquete(unaStick->socket);
+            if (op != OP_ESCRITO || !resp || list_size(resp) < 1) {
+                loggear_error(logger, &mutex_logger, "escribir_memoria: respuesta invalida del stick %d", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                return;
+            }
+
+
+            uint8_t ok = *(uint8_t*) list_get(resp, 0);
+            list_destroy_and_destroy_elements(resp, free);
+
+
+            if (ok == 0) {
+                loggear_error(logger, &mutex_logger,"escribir_memoria: stick %d reporto error al escribir dir_local=%u tam=%u",i, df_posta, tamanio);
+                pthread_mutex_unlock(&mutexListaSticks);
+                return;
+            }
+
+
+            bytes_escritos += tamanio;
+        }
+
+        offset_stick += unaStick->size;
+        if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
+    }
+    pthread_mutex_unlock(&mutexListaSticks);
+    return buffer;
 }

@@ -103,7 +103,7 @@ void leer_memoria(int sock)
 
     if (dir_local + tamanio > tamanio_memoria) {
         loggear_error(logger, &mutex_logger,
-            "OP_LEER_STICK: rango invalido dir=%u tam=%u (mem=%u)",
+            "lectura de stick: rango invalido dir=%u tam=%u (mem=%u)",
             dir_local, tamanio, tamanio_memoria);
         t_paquete* resp = crear_paquete();
         resp->codigo_operacion = OP_LEIDO;

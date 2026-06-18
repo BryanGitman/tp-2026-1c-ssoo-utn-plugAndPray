@@ -218,12 +218,16 @@ void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
         agregar_a_paquete(p, seg, sizeof(t_segmento));
     }
 
+    agregar_a_paquete(p,&unContexto->tam_max_segmento,sizeof(uint32_t));
+
     int cant_sticks = list_size(unContexto->tabla_sticks);
     agregar_a_paquete(p, &cant_sticks, sizeof(int));
 
     for (int i = 0; i < cant_sticks; i++) {
         t_stick* stick = list_get(unContexto->tabla_sticks, i);
-        agregar_a_paquete(p, stick, sizeof(t_stick));
+        agregar_a_paquete(p, &stick->size, sizeof(uint32_t));
+        agregar_a_paquete(p, stick->ip,    strlen(stick->ip)    + 1);
+        agregar_a_paquete(p, stick->puerto, strlen(stick->puerto) + 1);
     }
 
     enviar_paquete(p, sock);

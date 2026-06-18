@@ -141,13 +141,13 @@ void syscall_avisar_scheduler_y_devolver_contexto(uint32_t pid, t_instruccion_de
     agregar_a_paquete(paquete, &pid, sizeof(uint32_t)); // pid
     agregar_a_paquete(paquete, &instr.tipo, sizeof(tipo_instruccion));// que tipo de syscall es
     
-    if (instr.tipo == INSTR_STDIN || instr.tipo == INSTR_STDOUT) { // usan registros ej STDOUT(AX, BX)->(dirlogica, tamaño) se leen sus valores reales y se envian como numeros 
+      if (instr.tipo == INSTR_STDIN || instr.tipo == INSTR_STDOUT) { // usan registros ej STDOUT(AX, BX)->(dirlogica, tamaño) se leen sus valores reales y se envian como numeros 
         uint32_t dir_logica = leer_registro(instr.operando1, contexto->registros);
         uint32_t tamanio = leer_registro(instr.operando2, contexto->registros);
-
-        agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
+        uint32_t dir_fisica = mmu_traducir_dl_df(dir_logica, tamanio, contexto);
+        agregar_a_paquete(paquete, &dir_fisica, sizeof(uint32_t));
         agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
-    } 
+    }
     else // para las de mas syscalls
     {
     if(instr.operando1)// si existe, lo agrega
@@ -319,6 +319,16 @@ void escribir_registro(char* nombre, uint32_t valor, t_registros* registros) { /
     loggear_error(logger, &mutex_logger, "Registro desconocido: %s", nombre);
 }
 
+// devuelve el tamaño en bytes del registro segun su tipo
+// AX, BX, CX, DX -> 1 byte (uint8_t)
+// EAX, EBX, ECX, EDX, SI, DI -> 4 bytes (uint32_t)
+static uint32_t tamanio_registro(char* nombre) {
+    if (strcmp(nombre, "AX") == 0 || strcmp(nombre, "BX") == 0 ||
+        strcmp(nombre, "CX") == 0 || strcmp(nombre, "DX") == 0)
+        return sizeof(uint8_t);
+    return sizeof(uint32_t);
+}
+
 // instrucciones que si puede ejecutar
 void ejecutar_noop(uint32_t pid) {
     // Instruccion No Operation: no hace nada, solo consume el tiempo del ciclo de instruccion
@@ -332,17 +342,60 @@ void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor); // LOG OBLIGATORIO
 }
 
-void ejecutar_mov_in(char* operando1, t_registros* registros, uint32_t pid) {
-    // MOV_IN (Registro Datos): Lee el valor de memoria correspondiente a la Direccion Logica que se encuentra en el Registro SI y lo almacena en el Registro Datos
-    //(falta MMU) 
-     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", pid, operando1); // LOG OBLIGATORIO
-}
+void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
+ // MOV_IN (Registro Datos): Lee el valor de memoria correspondiente a la Direccion Logica que se encuentra en el Registro SI y lo almacena en el Registro Datos
+    
+    uint32_t dir_logica = leer_registro("SI", contexto->registros);
+    uint32_t tamanio = tamanio_registro(operando1); // 1 byte si AX..DX, 4 bytes si EAX..EDX/SI/DI
 
-void ejecutar_mov_out(char* operando1, t_registros* registros, uint32_t pid) {
-    // MOV_OUT (Registro Datos): Lee el valor del Registro Datos y lo escribe en la direccion fisica de memoria obtenida a partir de la Direccion Logica almacenada en el Registro DI
-    //(falta MMU)
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", pid, operando1); // LOG OBLIGATORIO
+    // paso 1: traducir dir logica a dir fisica
+    uint32_t dir_fisica = mmu_traducir_dl_df(dir_logica, tamanio, contexto);
+    if (dir_fisica == UINT32_MAX) {
+        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
+        return;
+    }
+
+    // paso 2: obtener bytes leidos de memoria a partir de la dir fisica
+    t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
+    pseudoSegmento->base = dir_fisica;
+    pseudoSegmento->limite = tamanio;
+    uint32_t valor = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
+    free(pseudoSegmento);
+
+    // paso 4: guardar el valor leido en el Registro Datos
+    // escribir_registro hace el cast correcto: trunca a uint8_t si es AX/BX/CX/DX
+    escribir_registro(operando1, valor, contexto->registros);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+
 }
+    
+    
+
+void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
+    // MOV_OUT (Registro Datos): Lee el valor del Registro Datos y lo escribe en la direccion fisica de memoria obtenida a partir de la Direccion Logica almacenada en el Registro DI
+    uint32_t dir_logica = leer_registro("DI", contexto->registros);
+    uint32_t valor = leer_registro(operando1, contexto->registros);
+    uint32_t tamanio = tamanio_registro(operando1); // mismo tamaño que el registro fuente
+
+    // paso 1: traducir dir logica a dir fisica
+    uint32_t dir_fisica = mmu_traducir_dl_df(dir_logica, tamanio, contexto);
+    if (dir_fisica == UINT32_MAX) {
+        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
+        return;
+    }
+
+    // paso 2: obtener lista de accesos por stick
+    t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
+    pseudoSegmento->base = dir_fisica;
+    pseudoSegmento->limite = sizeof(valor);
+    escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, &mutex_contexto);
+    free(pseudoSegmento);
+
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
+
+}
+    
+    
 
 void ejecutar_sum(char* operando1, char* operando2, t_registros* registros, uint32_t pid) {
     // suma al registro destino(operando1) el registro origen(operando2) y deja el resultado en el registro destino(operando1)
@@ -368,48 +421,75 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2); // LOG OBLIGATORIO
 }
 
-void ejecutar_copy_mem(char* operando1, t_registros* registros, uint32_t pid) {
+void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // COPY_MEM (Registro Tamaño): Toma la direccion apuntada por el registro SI y copia la cantidad de bytes indicadas en el registro tamaño a la posición de memoria apuntada por el registro DI
-    /*(falta MMU)
-    t_list* accesos = mmu_traducir(dir_logica, tamanio, contexto);
-    if (accesos == NULL) {
-        // devolver proceso al scheduler con motivo SEG_FAULT
-        // (usando interrupcion_avisar_scheduler_y_devolver_contexto con el motivo correspondiente)
+    uint32_t dir_origen  = leer_registro("SI", contexto->registros);
+    uint32_t dir_destino = leer_registro("DI", contexto->registros);
+    uint32_t tamanio     = leer_registro(operando1, contexto->registros); // valor del registro tamaño
+
+    // paso 1: traducir origen
+    uint32_t df_origen = mmu_traducir_dl_df(dir_origen, tamanio, contexto);
+    if (df_origen == UINT32_MAX) {
+        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
         return;
     }
-    // usar los accesos para leer/escribir en cada stick
-    mmu_liberar_accesos(accesos);*/
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", pid, operando1); // LOG OBLIGATORIO
-}
 
-void ejecutar_instruccion(t_instruccion_decodificada instr, t_registros* registros, uint32_t pid) {
+    // paso 2: traducir destino
+    uint32_t df_destino = mmu_traducir_dl_df(dir_destino, tamanio, contexto);
+    if (df_destino == UINT32_MAX) {
+    
+        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
+        return;
+    }
+
+    // paso 3: leer bytes del origen en un buffer intermedio
+    t_segmento* pseudoSegmentoOrigen = malloc(sizeof(t_segmento));
+    pseudoSegmentoOrigen->base = df_origen;
+    pseudoSegmentoOrigen->limite = tamanio;
+    uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, &mutex_contexto);
+    free(pseudoSegmentoOrigen);
+
+    // paso 4: escribir buffer en el destino
+    t_segmento* pseudoSegmentoDestino = malloc(sizeof(t_segmento));
+    pseudoSegmentoDestino->base = df_destino;
+    pseudoSegmentoDestino->limite = tamanio;
+    escribir_memoria(pseudoSegmentoDestino, buffer, contexto->tabla_sticks, &mutex_contexto);
+    free(pseudoSegmentoDestino);
+
+    free(buffer);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+}
+    
+    
+    
+void ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     switch(instr.tipo) {
         case INSTR_NOOP:
-            ejecutar_noop(pid);
+            ejecutar_noop(contexto->pid);
             break;
         case INSTR_SET:
-            ejecutar_set(instr.operando1, instr.operando2, registros, pid);
+            ejecutar_set(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
             break;
         case INSTR_MOV_IN:
-            ejecutar_mov_in(instr.operando1, registros, pid);
+            ejecutar_mov_in(instr.operando1, contexto, socket_scheduler_peticiones);
             break;
         case INSTR_MOV_OUT:
-            ejecutar_mov_out(instr.operando1, registros, pid);
+            ejecutar_mov_out(instr.operando1, contexto, socket_scheduler_peticiones);
             break;
         case INSTR_SUM:
-            ejecutar_sum(instr.operando1, instr.operando2, registros, pid);
+            ejecutar_sum(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
             break;
         case INSTR_SUB:
-            ejecutar_sub(instr.operando1, instr.operando2, registros, pid);
+            ejecutar_sub(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
             break;
         case INSTR_JNZ:
-            ejecutar_jnz(instr.operando1, instr.operando2, registros, pid);
+            ejecutar_jnz(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
             break;
         case INSTR_COPY_MEM:
-            ejecutar_copy_mem(instr.operando1, registros, pid);
+            ejecutar_copy_mem(instr.operando1, contexto, socket_scheduler_peticiones);
             break;
         default:
-            loggear_error(logger, &mutex_logger, "PID: %u - Instruccion desconocida en EXECUTE", pid);
+            loggear_error(logger, &mutex_logger, "PID: %u - Instruccion desconocida en EXECUTE", contexto ->pid);
             break;
     }
 }
@@ -461,7 +541,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         } else {
             uint32_t pc_antes_ejecucion = contexto->registros->PC;
 
-            ejecutar_instruccion(instr, contexto->registros, pid);
+            ejecutar_instruccion(instr, contexto, socket_scheduler_peticiones);
 
             if(contexto->registros->PC == pc_antes_ejecucion) // si JNZ no se ejecuto no modifico el valor del PC
                 contexto->registros->PC++; // solo suma si no fue syscall ni JNZ 

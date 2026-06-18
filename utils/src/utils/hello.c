@@ -84,9 +84,10 @@ int esperar_cliente(int socket_servidor, t_log* logger, pthread_mutex_t* mutex_l
 
 	// Aceptamos un nuevo cliente --> accept()
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
-	loggear_info(logger, mutex_logger, "Se conecto un cliente!");
-
-	return socket_cliente;
+	if (socket_cliente >= 0) {
+        loggear_info(logger, mutex_logger, "Se conecto un cliente!");
+    }
+    return socket_cliente;
 }
 
 //Recibimos la operacion del socket cliente

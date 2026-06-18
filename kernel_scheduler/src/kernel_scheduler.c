@@ -644,19 +644,23 @@ void *atender_cliente(void *arg)
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);
 
-            t_cpu_scheduler* cpu = buscar_cpu_por_id(id_cpu);
-            if (cpu) {
-                cpu->socket_interrupciones = sock;
-
-                pthread_mutex_lock(&cpu->mutex_registro);
-                cpu->ambos_sockets_registrados = true;
-                pthread_cond_signal(&cpu->cond_registro);
-                pthread_mutex_unlock(&cpu->mutex_registro);
-
-                push_cola_mutex(cola_cpus_libres, cpu);
-                sem_post(&sem_cpusDisponibles);
-                loggear_info(logger, &mutex_logger, "## CPU %d lista (ambos sockets)", id_cpu);
+            // Esperar hasta que PETICIONES haya registrado la CPU
+            t_cpu_scheduler* cpu = NULL;
+            while (cpu == NULL) {
+                cpu = buscar_cpu_por_id(id_cpu);
+                if (cpu == NULL) usleep(1000); // 1ms, espera activa corta
             }
+
+            cpu->socket_interrupciones = sock;
+
+            pthread_mutex_lock(&cpu->mutex_registro);
+            cpu->ambos_sockets_registrados = true;
+            pthread_cond_signal(&cpu->cond_registro);
+            pthread_mutex_unlock(&cpu->mutex_registro);
+
+            push_cola_mutex(cola_cpus_libres, cpu);
+            sem_post(&sem_cpusDisponibles);
+            loggear_info(logger, &mutex_logger, "## CPU %d lista (ambos sockets)", id_cpu);
 
             atender_cliente_cpu_interrupciones((void*)(intptr_t) sock);
             break;

@@ -599,6 +599,9 @@ void *atender_cliente(void *arg)
             socket_scheduler_avisos = sock;
             pthread_mutex_unlock(&mutex_sockets_scheduler);
             loggear_info(logger, &mutex_logger, "Kernel Scheduler - socket AVISOS conectado (fd=%d)", sock);
+            pthread_mutex_lock(&mutex_sockets_scheduler);
+            int fd_peticiones = socket_scheduler_peticiones;
+            pthread_mutex_unlock(&mutex_sockets_scheduler);
             if(socket_scheduler_peticiones > 0) loggear_info(logger, &mutex_logger, "## Kernel Scheduler Conectado - FD del socket: %d", socket_scheduler_peticiones);
 
             // El hilo se queda atendiendo el canal de avisos
@@ -654,9 +657,12 @@ void *atender_cliente(void *arg)
             loggear_info(logger, &mutex_logger,"## Memory Stick de %d bytes Conectada", size_stick);
             loggear_info(logger, &mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
             
-            
+            t_hueco* ultimoHueco;
             pthread_mutex_lock(&mutexTablaHuecosLibres);
-            t_hueco* ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
+            if(!list_is_empty(tablaHuecosLibres)){
+                ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
+            }//la primera vez que se agrega un stick, el tamaño de la tabla es 0, 
+            //entonces quedaría, en la posición de list_get, 0-1 y no se puede acceder al valor -1 de una lista
             pthread_mutex_unlock(&mutexTablaHuecosLibres);
             if(ultimoHueco && ultimoHueco->base + ultimoHueco->limite == tamanio_memoria) {
                 //si el último hueco libre está al final de la memoria, lo extendemos
@@ -686,7 +692,7 @@ void *atender_cliente(void *arg)
             //aumentar tamaño máximo de la memoria total y notificar al Scheduler
             tamanio_memoria += size_stick;
             int op_notificar = OP_TAMANIO_MEMORIA_ACTUALIZADO;
-            send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+            send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);//(?)ks se conecta siempre antes que stick
             loggear_info(logger, &mutex_logger, "Tamaño de la memoria actualizado de %d a %d bytes", tamanio_memoria - size_stick, tamanio_memoria);
 
             // El hilo se queda atendiendo este Stick
