@@ -176,12 +176,23 @@ void *atender_scheduler_interrupciones(void *arg) {
                 list_destroy_and_destroy_elements(valores, free);
                 
                 pthread_mutex_lock(&mutex_interrupcion);
-                uint32_t pid_actual = pid_ejecutando;  // ← copiar dentro del mutex
+                uint32_t pid_actual = pid_ejecutando; 
                 if (motivo == OP_INT_BSOD) {
                     // BSOD interrumpe sin importar qué PID está corriendo
                     motivo_interrupcion = motivo;
                     pthread_mutex_unlock(&mutex_interrupcion);
                     loggear_info(logger, &mutex_logger, "## BSOD recibido - interrumpiendo CPU");
+ 
+                    if (pid_actual == 0) {
+                        t_paquete* p = crear_paquete();
+                        p->codigo_operacion = OP_INTERRUPTION;
+                        uint32_t motivo_bsod = OP_INT_BSOD;
+                        uint32_t pid_idle    = 0;
+                        agregar_a_paquete(p, &motivo_bsod, sizeof(uint32_t));
+                        agregar_a_paquete(p, &pid_idle,    sizeof(uint32_t));
+                        enviar_paquete(p, socket_scheduler_interrupciones);
+                        eliminar_paquete(p);
+                    }
                 } else if (pid == pid_actual) {
                     motivo_interrupcion = motivo;
                     pthread_mutex_unlock(&mutex_interrupcion);

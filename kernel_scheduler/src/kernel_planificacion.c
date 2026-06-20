@@ -427,6 +427,9 @@ void manejar_bsod(int socket) {
 
     finalizar_todos_los_procesos(socket);
 
+    int op = OP_FINALIZAR_TODOS_LOS_PROCESOS;
+    send(socket_memory_peticiones, &op, sizeof(op), 0);
+
     loggear_info(logger, &mutex_logger, "Kernel Scheduler finalizando por BSOD");
     exit(EXIT_SUCCESS);
 }
