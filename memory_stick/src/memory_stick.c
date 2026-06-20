@@ -31,7 +31,8 @@ static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <memory_stick.config> <tamaño>\n", prog);
 }
 
-static int correr = 1;
+//static int correr = 1;
+volatile sig_atomic_t correr = 1;
 
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
@@ -91,7 +92,7 @@ void cerrar_servidor()
     //hay que alamcenar primero el log antes de destruirlo
     //y el logger se destruye a lo ultimo siempre para que nada mas loguee
 }
-
+/*
 void sigint(int signum) {
     loggear_info(logger, &mutex_logger, "Cerrando MEMORY_STICK por SIGINT...");
     pthread_mutex_lock(&mutex_correr);
@@ -109,6 +110,12 @@ void sigint(int signum) {
         pthread_mutex_unlock(&mutex_logger);
     }
     exit(EXIT_SUCCESS);
+}*/
+
+void sigint(int signum) {
+    correr = 0;
+    if (socket_memory_global > 0) shutdown(socket_memory_global, SHUT_RDWR);
+    if (fd_servidor > 0) shutdown(fd_servidor, SHUT_RDWR);
 }
 
 void *atender_servidor(void *arg)
