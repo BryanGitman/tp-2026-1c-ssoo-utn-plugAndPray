@@ -93,7 +93,7 @@ void cerrar_servidor()
         pthread_mutex_lock(&mutexListaIOs);
         t_list* lista_local = listaIOs;
         listaIOs = NULL;
-        pthread_mutex_unlock(&mutexListaIOs);  // ← suelta ANTES de tocar los sockets
+        pthread_mutex_unlock(&mutexListaIOs); 
 
         if(lista_local) list_destroy_and_destroy_elements(lista_local, destruir_io);
     }
@@ -343,10 +343,10 @@ void* atender_cliente_cpu_peticiones(void* arg) {
 
                 t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
                 if (cpu_liberada) {
-                    pthread_mutex_lock(&mutexCPUsConectados);  // ← agregar
+                    pthread_mutex_lock(&mutexCPUsConectados);  
                     cpu_liberada->estaOcupada = false;
                     cpu_liberada->pid_actual = 0;
-                    pthread_mutex_unlock(&mutexCPUsConectados); // ← agregar
+                    pthread_mutex_unlock(&mutexCPUsConectados); 
                     push_cola_mutex(cola_cpus_libres, cpu_liberada);
                     sem_post(&sem_cpusDisponibles);
                 }
@@ -420,15 +420,13 @@ void* atender_cliente_cpu_peticiones(void* arg) {
             }
             case OP_INTERRUPCION_MAS_CONTEXTO: {
                 t_list* campos = recibir_paquete(sock);
-
+ 
                 uint32_t pid    = *(uint32_t*) list_get(campos, 0);
                 uint32_t motivo = *(uint32_t*) list_get(campos, 1);
-
-                // FIX 1: cancelar timer antes de buscar el pcb
+ 
                 t_pcb* pcb = buscar_pcb_por_pid(pid);
                 if (pcb) sem_post(&pcb->sem_cancelado);
 
-                // FIX 2: chequear que pcb no sea NULL antes de acceder a sus campos
                 if (pcb) {
                     loggear_info(logger, &mutex_logger, "[INTERRUPCION] PID=%u estado actual antes de cambiar: %s",
                              pid, estado_a_string(pcb->estadoActual));
@@ -437,17 +435,17 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     list_destroy_and_destroy_elements(campos, free);
                     break;
                 }
-
+ 
                 t_registros* registros_copia = malloc(sizeof(t_registros));
                 memcpy(registros_copia, list_get(campos, 2), sizeof(t_registros));
-
+ 
                 int cantidad_segmentos = *(int*) list_get(campos, 3);
                 int* cantidad_segmentos_copia = malloc(sizeof(int));
                 *cantidad_segmentos_copia = cantidad_segmentos;
-
+ 
                 uint32_t* pid_copia = malloc(sizeof(uint32_t));
                 *pid_copia = pid;
-
+ 
                 t_list* campos_contexto = list_create();
                 list_add(campos_contexto, pid_copia);
                 list_add(campos_contexto, registros_copia);
@@ -457,30 +455,33 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     memcpy(seg_copia, list_get(campos, 4 + i), sizeof(t_segmento));
                     list_add(campos_contexto, seg_copia);
                 }
-
+ 
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
-
-                // FIX 3: re-buscar el pcb porque puede haber cambiado entre el primer buscar y acá
-                // (otro hilo puede haberlo finalizado mientras procesábamos el contexto)
+ 
                 t_pcb* pcb_actual = buscar_pcb_por_pid(pid);
                 if (pcb_actual && pcb_actual->estadoActual == ESTADO_EXEC) {
                     loggear_info(logger, &mutex_logger, "[INTERRUPCION] PID=%u | estado=%s | pcb=%p",
                             pid, estado_a_string(pcb_actual->estadoActual), (void*) pcb_actual);
-
-                    // Acá es donde hay que distinguir el motivo
-                    char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
-                    if (strcmp(algoritmo, "CMN") == 0 && motivo == OP_INT_PREEMPTION) {
-                        mover_a_ready_frente_cmn(pcb_actual);
+ 
+                    if (motivo == OP_INT_BSOD) {
+                        sem_post(&sem_cpus_terminadas);
                     } else {
-                        mover_a_ready(pcb_actual);
+                        char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
+                        if (strcmp(algoritmo, "CMN") == 0 && motivo == OP_INT_PREEMPTION) {
+                            mover_a_ready_frente_cmn(pcb_actual);
+                        } else {
+                            mover_a_ready(pcb_actual);
+                        }
                     }
                 }
-
+ 
                 t_cpu_scheduler* cpu_liberada = buscar_cpu_por_socket_peticiones(sock);
                 if (cpu_liberada) {
                     cpu_liberada->estaOcupada = false;
-                    push_cola_mutex(cola_cpus_libres, cpu_liberada);
-                    sem_post(&sem_cpusDisponibles);
+                    if (motivo != OP_INT_BSOD) {
+                        push_cola_mutex(cola_cpus_libres, cpu_liberada);
+                        sem_post(&sem_cpusDisponibles);
+                    }
                 }
                 loggear_info(logger, &mutex_logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
                 list_destroy_and_destroy_elements(campos, free);
