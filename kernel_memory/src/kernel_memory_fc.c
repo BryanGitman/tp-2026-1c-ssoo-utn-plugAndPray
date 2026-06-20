@@ -74,6 +74,8 @@ void manejar_desconexion_stick(int socket) {
         return;
     } //idem arriba :p
 
+    pthread_mutex_unlock(&mutexListaSticks);
+
     t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
         loggear_warning(logger, &mutex_logger, "Stick con socket %d no encontrado", socket);

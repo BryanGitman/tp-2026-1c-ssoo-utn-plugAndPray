@@ -392,7 +392,11 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 sem_post(&sePuedeCompactar); //signal para que se prosiga con la compactación
                 break;
             }
-
+            case OP_FINALIZAR_TODOS_LOS_PROCESOS: {
+                loggear_info(logger, &mutex_logger, "Kernel Scheduler notifica que ya finalizaron todos los procesos por manejo de BSOD");
+                cerrar_servidor();
+                break;
+            }
             default:{
                 loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 //shutdown(sock, SHUT_RDWR);
@@ -518,7 +522,7 @@ void* atender_cliente_stick(void* arg) {
             loggear_info(logger, &mutex_logger, "Memory Stick desconectado (sock=%d)", sock);
             manejar_desconexion_stick(sock);
 
-            notificar_corrupcion(0); //send help
+            notificar_corrupcion(); //send help
 
             shutdown(sock, SHUT_RDWR);
             close(sock);
