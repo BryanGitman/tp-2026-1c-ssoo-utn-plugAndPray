@@ -9,18 +9,23 @@
 #include <utils/estructuras.h> // t_registros
 #include <memory_stick_fc.h> // buscar_cpu_por_socket, manejar_desconexion_cpu, destruir_cpu
 
+t_log* logger = NULL; 
+pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
+
 int fd_servidor;
+
 t_config* cfg = NULL;
+
 void* memoria = NULL;
 
 // tamanio global para que atender_cliente y futuros handlers puedan validar rangos
-static uint32_t tamanio_memoria = 0;
+uint32_t tamanio_memoria = 0;
 
 // socket hacia Kernel Memory (global para poder notificarle eventos desde atender_cliente)
 static int socket_memory_global = -1;
 
 // mutex para proteger accesos concurrentes al buffer de memoria entre múltiples CPUs
-static pthread_mutex_t mutex_memoria = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_memoria = PTHREAD_MUTEX_INITIALIZER;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <memory_stick.config> <tamaño>\n", prog);
@@ -29,7 +34,18 @@ static void uso(const char* prog){
 static int correr = 1;
 
 static pthread_mutex_t mutex_cerrar = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
+
+
 static int ya_cerrado = 0;
+
+static int seguir_corriendo() {
+    pthread_mutex_lock(&mutex_correr);
+    int val = correr;
+    pthread_mutex_unlock(&mutex_correr);
+    return val;
+}
 
 void cerrar_servidor()
 {
@@ -41,17 +57,25 @@ void cerrar_servidor()
     ya_cerrado = 1;
     pthread_mutex_unlock(&mutex_cerrar);
 
-    correr = 0; 
 
-    if (fd_servidor > 0) {
-        shutdown(fd_servidor, SHUT_RDWR);
-        close(fd_servidor);
-        fd_servidor = -1;
-    }
+    pthread_mutex_lock(&mutex_correr);
+    correr = 0; 
+    pthread_mutex_unlock(&mutex_correr);
+
+    pthread_mutex_lock(&mutex_fd_servidor);
+    int fd = fd_servidor;
+    fd_servidor = -1;
+    pthread_mutex_unlock(&mutex_fd_servidor);
+
+    if (fd > 0) { shutdown(fd, SHUT_RDWR); close(fd); }
 
     if (listaCPUsConectados) {
-        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
+        pthread_mutex_lock(&mutexCPUsConectados);
+        t_list* copia = listaCPUsConectados;
         listaCPUsConectados = NULL;
+        pthread_mutex_unlock(&mutexCPUsConectados); 
+
+        list_destroy_and_destroy_elements(copia, destruir_cpu);
     }
 
     if (memoria) {
@@ -66,22 +90,24 @@ void cerrar_servidor()
 
     //hay que alamcenar primero el log antes de destruirlo
     //y el logger se destruye a lo ultimo siempre para que nada mas loguee
-    if (logger) {
-        log_info(logger, "MEMORY_STICK cerrado correctamente.");
-        log_destroy(logger);
-        logger = NULL;
-    }
 }
 
 void sigint(int signum) {
-    log_info(logger, "Cerrando MEMORY_STICK por SIGINT...");
-
+    loggear_info(logger, &mutex_logger, "Cerrando MEMORY_STICK por SIGINT...");
+    pthread_mutex_lock(&mutex_correr);
     correr = 0;
+    pthread_mutex_unlock(&mutex_correr);
 
     // --- Cerrar socket del servidor ---
 
     cerrar_servidor();
-
+    if (logger) {
+        loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger);
+        logger = NULL;
+        pthread_mutex_unlock(&mutex_logger);
+    }
     exit(EXIT_SUCCESS);
 }
 
@@ -93,33 +119,34 @@ void *atender_servidor(void *arg)
     while(1) {
         int op = recibir_operacion(sock); //bloquea hasta recibir el codigo de operacion
         if(op <= 0) {
-            if(correr){
-                log_error(logger, "Conexión cerrada por el Kernel Memory");
+            if(seguir_corriendo()) {
+                loggear_error(logger, &mutex_logger, "Conexión cerrada por el Kernel Memory");
                 cerrar_servidor();
+                if (logger) {
+                    loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
+                    pthread_mutex_lock(&mutex_logger);
+                    log_destroy(logger);
+                    logger = NULL;
+                    pthread_mutex_unlock(&mutex_logger);
+                }
                 exit(EXIT_FAILURE);
             }
             break; 
         }
 
         switch(op) {
-            case OP_MENSAJE: {
-                t_list* campos = recibir_paquete(sock);
-                if (!campos || list_size(campos) < 1) {
-                    log_error(logger, "OP_MENSAJE mal formado desde Kernel Memory");
-                    if (campos) list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-
-                char* mensaje = list_get(campos, 0);  // string que mandó el Memory
-
-                log_info(logger, "## Lectura realizada: %s", mensaje);
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
+            case OP_LEER_STICK: {
+               leer_memoria(sock);
+               break;
+           }
+ 
+           case OP_ESCRIBIR_STICK: {
+               escribir_memoria(sock);
+               break;
+           }
 
             default:
-                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;
         }
     }
@@ -135,7 +162,7 @@ void *atender_cliente(void *arg)
 
     int op = recibir_operacion(sock);
     if (op <= 0) {
-        log_info(logger, "Cliente se desconecta antes (sock=%d)", sock);
+        loggear_info(logger, &mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
         shutdown(sock, SHUT_RDWR);
         close(sock);
         return NULL;
@@ -144,14 +171,7 @@ void *atender_cliente(void *arg)
     // ------------- HANDSHAKE INICIAL -------------
     switch (op) {
         case OP_HELLO_CPU: {
-            uint32_t op2 = recibir_operacion(sock);
-            if (op2 != OP_CPU_ID) {
-                log_error(logger, "Error: CPU no envió OP_CPU_ID (sock=%d)", sock);
-                shutdown(sock, SHUT_RDWR);
-                close(sock);
-                return NULL;
-            }
-
+            
             t_list* valores = recibir_paquete(sock);
             uint32_t id_cpu = *(uint32_t*) list_get(valores, 0);
             list_destroy_and_destroy_elements(valores, free);
@@ -165,13 +185,13 @@ void *atender_cliente(void *arg)
             list_add(listaCPUsConectados, cpu);
             pthread_mutex_unlock(&mutexCPUsConectados);
 
-            log_info(logger,"## CPU %d Conectada", id_cpu);
+            loggear_info(logger, &mutex_logger,"## CPU %d Conectada", id_cpu);
 
             break;
         }
 
         default:
-            log_warning(logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
+            loggear_warning(logger, &mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             return NULL;
@@ -184,19 +204,26 @@ void *atender_cliente(void *arg)
         op = recibir_operacion(sock);
 
         if (op <= 0) {
-            log_info(logger, "Cliente desconectado (sock=%d)", sock);
+            loggear_info(logger, &mutex_logger, "Cliente desconectado (sock=%d)", sock);
             manejar_desconexion_cpu(sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
             break;
         }
 
-        // agregar cases según las operaciones que defina el protocolo CPU <-> Memory Stick
-        // por ej: OP_LEER_MEMORIA, OP_ESCRIBIR_MEMORIA, etc.
-        // el acceso al buffer 'memoria' siempre debe hacerse con pthread_mutex_lock(&mutex_memoria)
         switch (op) {
+            case OP_LEER: {
+               leer_memoria(sock);
+               break;
+           }
+ 
+           case OP_ESCRIBIR: {
+               escribir_memoria(sock);
+               break;
+           }
+
             default:
-                log_warning(logger, "Operación desconocida (%d) en sock=%d", op, sock);
+                loggear_warning(logger, &mutex_logger, "Operación desconocida (%d) en sock=%d", op, sock);
                 break;
         }
     }
@@ -214,8 +241,13 @@ int main(int argc, char** argv){
 
     //reservamos memoria
     tamanio_memoria = (uint32_t) atoi(argv[2]);  //convierte string a entero
+    if(tamanio_memoria <= 0) {
+        fprintf(stderr, "Tamaño de memoria inválido: %s\n", argv[2]);
+        return EXIT_FAILURE;
+    }
     memoria = malloc(tamanio_memoria);
-
+    memset(memoria, 0, tamanio_memoria); // inicializa toda la memoria
+    
     //creamos el config
     cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
@@ -230,25 +262,26 @@ int main(int argc, char** argv){
     //conexion con Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
     if(socket_memory < 0){
-        log_error(logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
+        loggear_error(logger, &mutex_logger, "No pude conectar al Kernel Memory %s:%s", ip_memory, puerto_memory);
         config_destroy(cfg);
+        pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
+        pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
-    log_info(logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     // guardar socket global para poder notificar eventos a Memory desde atender_cliente
     socket_memory_global = socket_memory;
 
     // Handshake
-    int op = OP_HELLO_STICK;
-    send(socket_memory, &op, sizeof(op), 0);
-
+    char* ip = config_get_string_value(cfg, "IP_STICK");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
 
     t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_STICK_CONFIG;
+    p->codigo_operacion = OP_HELLO_STICK;
     agregar_a_paquete(p, &tamanio_memoria, sizeof(tamanio_memoria));
+    agregar_a_paquete(p, ip, strlen(ip) + 1);
     agregar_a_paquete(p, puerto, strlen(puerto) + 1);
     enviar_paquete(p, socket_memory);
     eliminar_paquete(p);
@@ -259,24 +292,29 @@ int main(int argc, char** argv){
 
     listaCPUsConectados = list_create();
 
-    log_info(logger, "Iniciando servidor Memory Stick...");
+    loggear_info(logger, &mutex_logger, "Iniciando servidor Memory Stick...");
     
-    fd_servidor = iniciar_servidor(puerto);
+    fd_servidor = iniciar_servidor(puerto, logger, &mutex_logger);
     if (fd_servidor < 0) {
-        log_error(logger, "Error al crear servidor");
+        loggear_error(logger, &mutex_logger, "Error al crear servidor");
+        pthread_mutex_lock(&mutex_logger);
         log_destroy(logger);
+        pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
 
-    log_info(logger, "Servidor escuchando en puerto %s", puerto);
+    loggear_info(logger, &mutex_logger, "Servidor escuchando en puerto %s", puerto);
     signal(SIGINT, sigint);
 
     // loop principal: acepta conexiones de cualquier CPU que Memory le indique conectarse
     // cada CPU conectada queda atendida en su propio hilo (atender_cliente)
-    while (correr) {
-        int socket_cliente = esperar_cliente(fd_servidor);
+    while (seguir_corriendo()) {
+        pthread_mutex_lock(&mutex_fd_servidor);
+        int fd = fd_servidor;
+        pthread_mutex_unlock(&mutex_fd_servidor);
+        int socket_cliente = esperar_cliente(fd, logger, &mutex_logger);
         if (socket_cliente < 0) {
-            if (!correr) break;
+            if (!seguir_corriendo()) break;
             continue;
         }
 
@@ -286,6 +324,12 @@ int main(int argc, char** argv){
     }
 
     cerrar_servidor();
-    
+    if (logger) {
+        loggear_info(logger, &mutex_logger, "MEMORY_STICK cerrado correctamente.");
+        pthread_mutex_lock(&mutex_logger);
+        log_destroy(logger);
+        logger = NULL;
+        pthread_mutex_unlock(&mutex_logger);
+    }
     return EXIT_SUCCESS;
 }

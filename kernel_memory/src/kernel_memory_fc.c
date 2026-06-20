@@ -41,18 +41,24 @@ t_stick* buscar_stick_por_socket(int socket) {
 }
 
 void manejar_desconexion_cpu(int socket) {
-    t_cpu* cpu = buscar_cpu_por_socket(socket);
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return;
+    }//antes de buscar, verifica si la lista existe 
+    //(si se desconecta km con ctrl c, un hilo puede que este manejando la desconexión)
+    pthread_mutex_unlock(&mutexCPUsConectados);
+    t_cpu* cpu = buscar_cpu_por_socket(socket); //lo de arriba está antes por el list size :/
     
     if (!cpu) {
-        log_warning(logger, "CPU con socket %d no encontrado", socket);
+        loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
+    
+    loggear_info(logger, &mutex_logger, "Se desconecta la CPU %d",cpu->id);
 
-    pthread_mutex_lock(&mutexCPUsConectados);
-    
-    log_info(logger, "Se desconecta el CPU %d",cpu->id);
-    
     // Remover de la lista
+    pthread_mutex_lock(&mutexCPUsConectados);
     list_remove_element(listaCPUsConectados, cpu);
     
     pthread_mutex_unlock(&mutexCPUsConectados);
@@ -63,15 +69,19 @@ void manejar_desconexion_cpu(int socket) {
 
 void manejar_desconexion_stick(int socket) {
     pthread_mutex_lock(&mutexListaSticks);
+    if (!listaSticks) {
+        pthread_mutex_unlock(&mutexListaSticks);
+        return;
+    } //idem arriba :p
 
     t_stick* stick = buscar_stick_por_socket(socket); 
     if (!stick) {
-        log_warning(logger, "Stick con socket %d no encontrado", socket);
-        pthread_mutex_unlock(&mutexListaSticks);
+        loggear_warning(logger, &mutex_logger, "Stick con socket %d no encontrado", socket);
         return;
     }
+    pthread_mutex_lock(&mutexListaSticks);
 
-    log_info(logger, "Se desconecta la Memory Stick de %d bytes AYUDAAAAA", stick->size);
+    loggear_info(logger, &mutex_logger, "Se desconecta la Memory Stick de %d bytes AYUDAAAAA", stick->size);
     list_remove_element(listaSticks, stick);
 
     pthread_mutex_unlock(&mutexListaSticks);
@@ -172,11 +182,10 @@ t_contexto_ejecucion* crear_contexto_inicializado(uint32_t pid){
     unContexto->registros = malloc(sizeof(t_registros));
     unContexto->tabla_segmentos = list_create();
     inicializar_registros(unContexto);
-    //(?) se inicializa la tabla de segmentos ?
+    //(?) se inicializa la tabla de segmentos ? nop
     pthread_mutex_lock(&mutexListaContextos);
     list_add(listaContextos,unContexto);
     pthread_mutex_unlock(&mutexListaContextos);
-    //(?) existe el caso que pidan contexto que ya está creado en base al PID ?
     return unContexto;
 }
 
@@ -194,36 +203,6 @@ void inicializar_registros(t_contexto_ejecucion* unContexto){
     unContexto->registros->DI=0;
 }
 
-void* serializar_contexto(t_contexto_ejecucion* unContexto, int* size) {
-    int cant_segmentos = list_size(unContexto->tabla_segmentos);
-    *size = sizeof(uint32_t)//pid
-             + sizeof(t_registros)//registros
-             + sizeof(int)//cantidad de segmentos
-             + sizeof(t_segmento) * cant_segmentos;//segmentos
-    void* buffer = malloc(*size);
-    int offset = 0;
-
-    //pid
-    memcpy(buffer + offset, &unContexto->pid, sizeof(uint32_t));
-    offset += sizeof(uint32_t);
-
-    //registros
-    memcpy(buffer + offset, unContexto->registros, sizeof(t_registros));
-    offset += sizeof(t_registros);
-
-    //cantidad de segmentos
-    memcpy(buffer + offset, &cant_segmentos, sizeof(int));
-    offset += sizeof(int);
-
-    //cada segmento
-    for (int i = 0; i < cant_segmentos; i++) {
-        t_segmento* seg = list_get(unContexto->tabla_segmentos, i);
-        memcpy(buffer + offset, seg, sizeof(t_segmento));
-        offset += sizeof(t_segmento);
-    }
-    return buffer;
-}
-
 void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_ENVIAR_CONTEXTO;
@@ -239,8 +218,20 @@ void enviar_contexto(t_contexto_ejecucion* unContexto, int sock) {
         agregar_a_paquete(p, seg, sizeof(t_segmento));
     }
 
+    agregar_a_paquete(p,&unContexto->tam_max_segmento,sizeof(uint32_t));
+
+    int cant_sticks = list_size(unContexto->tabla_sticks);
+    agregar_a_paquete(p, &cant_sticks, sizeof(int));
+
+    for (int i = 0; i < cant_sticks; i++) {
+        t_stick* stick = list_get(unContexto->tabla_sticks, i);
+        agregar_a_paquete(p, &stick->size, sizeof(uint32_t));
+        agregar_a_paquete(p, stick->ip,    strlen(stick->ip)    + 1);
+        agregar_a_paquete(p, stick->puerto, strlen(stick->puerto) + 1);
+    }
+
     enviar_paquete(p, sock);
-    log_info(logger, "Contexto enviado a CPU (PID:%u)", unContexto->pid);
+    loggear_info(logger, &mutex_logger, "Contexto enviado a CPU (PID:%u)", unContexto->pid);
     eliminar_paquete(p);
 }
 
@@ -258,7 +249,7 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
     int cant_segmentos = *(int*) list_get(campos, index_contexto + 1);
 
     if ((3 + cant_segmentos) > list_size(campos)) {
-        log_error(logger, "cant_segmentos inválido: %d", cant_segmentos);
+        loggear_error(logger, &mutex_logger, "cant_segmentos inválido: %d", cant_segmentos);
         free(registros);
         return;
     }
@@ -285,10 +276,13 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
         pthread_mutex_unlock(&mutexListaContextos);
         eliminar_contexto(contextoViejo);           // free fuera del lock
     } else {
-        log_error(logger, "No se encontró contexto para PID %u al recibir OP_DEVOLVER_CONTEXTO", pid);
+        loggear_warning(logger, &mutex_logger, "Contexto para PID %u no existía, creando nuevo", pid);
+        pthread_mutex_lock(&mutexListaContextos);
+        list_add(listaContextos, contextoNuevo);
+        pthread_mutex_unlock(&mutexListaContextos);
     }
 
-    log_info(logger, "Contexto actualizado para PID=%d", pid);
+    loggear_info(logger, &mutex_logger, "Contexto actualizado para PID=%d", pid);
 
     //avisar a scheduler que el contexto fue actualizado
     int op_avisar = OP_CONTEXTO_ACTUALIZADO;
@@ -299,7 +293,7 @@ t_list* cargar_instrucciones(const char* path) {
     t_list* instrucciones = list_create();
     FILE* archivo = fopen(path, "r");
     if (!archivo) {
-        log_error(logger, "No se pudo abrir %s", path);
+        loggear_error(logger, &mutex_logger, "No se pudo abrir %s", path);
         return instrucciones;
     }
 

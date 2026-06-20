@@ -19,6 +19,10 @@ pthread_mutex_t mutexListaIOs;
 t_io* buscar_io_por_socket(int socket) {
     t_io* resultadoIO = NULL; //almacena el resultado de la busqueda
     pthread_mutex_lock(&mutexListaIOs); //bloqueo para que no se agreguen ios mientras buscamos
+    if (!listaIOs) {
+        pthread_mutex_unlock(&mutexListaIOs);
+        return NULL;
+    }
     for (int i = 0; i < list_size(listaIOs); ++i) { //recorro todos los ios conectados
         t_io* io = list_get(listaIOs, i); 
         if (io->socket == socket) { resultadoIO = io; break; } //si el io tiene el socket que busco sigo
@@ -27,12 +31,31 @@ t_io* buscar_io_por_socket(int socket) {
     return resultadoIO;
 }
 
-t_cpu* buscar_cpu_por_socket(int socket) {
-    t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
-    pthread_mutex_lock(&mutexCPUsConectados); //bloqueo para que no se agreguen cpus mientras buscamos
-    for (int i = 0; i < list_size(listaCPUsConectados); ++i) { //recorro todos los cpus conectados
-        t_cpu* c = list_get(listaCPUsConectados, i); 
-        if (c->socket == socket) { resultadoC = c; break; } //si el cpu tiene el socket que busco sigo
+t_cpu_scheduler* buscar_cpu_por_socket_peticiones(int socket) {
+    t_cpu_scheduler* resultadoC = NULL;
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return NULL;
+    }
+    for (int i = 0; i < list_size(listaCPUsConectados); ++i) {
+        t_cpu_scheduler* c = list_get(listaCPUsConectados, i);
+        if (c->socket_peticiones == socket) { resultadoC = c; break; }
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+    return resultadoC;
+}
+
+t_cpu_scheduler* buscar_cpu_por_socket_interrupciones(int socket) {
+    t_cpu_scheduler* resultadoC = NULL;
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {   // ← agregar este chequeo
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return NULL;
+    }
+    for (int i = 0; i < list_size(listaCPUsConectados); ++i) {
+        t_cpu_scheduler* c = list_get(listaCPUsConectados, i);
+        if (c->socket_interrupciones == socket) { resultadoC = c; break; }
     }
     pthread_mutex_unlock(&mutexCPUsConectados);
     return resultadoC;
@@ -40,14 +63,14 @@ t_cpu* buscar_cpu_por_socket(int socket) {
 
 void manejar_desconexion_io(int socket)
 {
-    log_info(logger,
+    loggear_info(logger, &mutex_logger,
              "## Se detecta desconexión del IO (socket=%d)",
              socket);
 
     t_io* io = buscar_io_por_socket(socket);
 
     if (!io) {
-        log_warning(logger,
+        loggear_warning(logger, &mutex_logger,
                     "## No hay IO asociada al socket %d",
                     socket);
         return;
@@ -70,7 +93,7 @@ void manejar_desconexion_io(int socket)
             break;
     }
 
-    log_info(logger, "## Se desconecta la IO %s", nombreTipo);
+    loggear_info(logger, &mutex_logger, "## Se desconecta la IO %s", nombreTipo);
 
     pthread_mutex_lock(&mutexListaIOs);
 
@@ -84,20 +107,22 @@ void manejar_desconexion_io(int socket)
 }
 
 void manejar_desconexion_cpu(int socket) {
-    t_cpu* cpu = buscar_cpu_por_socket(socket);
+    t_cpu_scheduler* cpu = buscar_cpu_por_socket_peticiones(socket);
+    if (!cpu)
+        cpu = buscar_cpu_por_socket_interrupciones(socket);
     
     if (!cpu) {
-        log_warning(logger, "CPU con socket %d no encontrado", socket);
+        loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
-
+    
     pthread_mutex_lock(&mutexCPUsConectados);
     
     /* Si estaba ejecutando una query PENSAR PARA PROCESOS
     if (worker->ejecutando != NULL) {
         t_query* q = worker->ejecutando;
         
-        log_info(logger, 
+        loggear_info(logger, &mutex_logger, 
                  "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
                  worker->id, q->qid, list_size(listaCPUsConectados) - 1);
         
@@ -110,9 +135,7 @@ void manejar_desconexion_cpu(int socket) {
         enviar_fin_query(q, "Cancelada por desconexion del Worker");
         
     } else {*/
-        log_info(logger, 
-                 "## Se desconecta el CPU %d",
-                 cpu->id);
+        loggear_info(logger, &mutex_logger, "## Se desconecta el CPU %d", cpu->id);
     //}
     
     // Remover de la lista
@@ -127,13 +150,14 @@ void manejar_desconexion_cpu(int socket) {
 void destruir_cpu(void *elem) {
     if (!elem) return;
 
-    t_cpu *c = (t_cpu *)elem;
+    t_cpu_scheduler *c = (t_cpu_scheduler *)elem;
 
-    // Cerrar socket si está abierto
-    if (c->socket > 0) {
-        shutdown(c->socket, SHUT_RDWR);
-        close(c->socket);
-        c->socket = -1;
+    // Cerrar socket si está abierto 
+    // CHEQUEAR DESCONEXIONES CUANDO PODAMOS PENSAR BIEN YA NO DAMOS MAS
+    if (c->socket_peticiones > 0) {
+        shutdown(c->socket_peticiones, SHUT_RDWR);
+        close(c->socket_peticiones);
+        c->socket_peticiones = -1;
     }
 
     free(c);
@@ -153,4 +177,3 @@ void destruir_io(void *elem) {
 
     free(i);
 }
-

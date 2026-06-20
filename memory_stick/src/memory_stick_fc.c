@@ -25,10 +25,17 @@ t_cpu* buscar_cpu_por_socket(int socket) {
 }
 
 void manejar_desconexion_cpu(int socket) {
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (!listaCPUsConectados) {
+        pthread_mutex_unlock(&mutexCPUsConectados);
+        return;
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
     t_cpu* cpu = buscar_cpu_por_socket(socket);
     
     if (!cpu) {
-        log_warning(logger, "CPU con socket %d no encontrado", socket);
+        if (logger)
+        loggear_warning(logger, &mutex_logger, "CPU con socket %d no encontrado", socket);
         return;
     }
 
@@ -38,7 +45,7 @@ void manejar_desconexion_cpu(int socket) {
     if (worker->ejecutando != NULL) {
         t_query* q = worker->ejecutando;
         
-        log_info(logger, 
+        loggear_info(logger, &mutex_logger, 
                  "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
                  worker->id, q->qid, list_size(listaCPUsConectados) - 1);
         
@@ -51,9 +58,10 @@ void manejar_desconexion_cpu(int socket) {
         enviar_fin_query(q, "Cancelada por desconexion del Worker");
         
     } else {*/
-        log_info(logger, 
+    if (logger)
+        loggear_info(logger, &mutex_logger, 
                  "## Se desconecta el CPU %d",
-                 cpu->id);
+                 cpu->id);  
     //}
     
     // Remover de la lista
@@ -78,5 +86,82 @@ void destruir_cpu(void *elem) {
     }
 
     free(c);
+}
+
+void leer_memoria(int sock)
+{
+    t_list* campos = recibir_paquete(sock);
+    if (!campos || list_size(campos) < 2) {
+        loggear_error(logger, &mutex_logger, "OP_LEER_STICK: paquete mal formado");
+        if (campos) list_destroy_and_destroy_elements(campos, free);
+        return;
+    }
+
+    uint32_t dir_local = *(uint32_t*) list_get(campos, 0);
+    uint32_t tamanio   = *(uint32_t*) list_get(campos, 1);
+    list_destroy_and_destroy_elements(campos, free);
+
+    if (dir_local + tamanio > tamanio_memoria) {
+        loggear_error(logger, &mutex_logger,
+            "lectura de stick: rango invalido dir=%u tam=%u (mem=%u)",
+            dir_local, tamanio, tamanio_memoria);
+        t_paquete* resp = crear_paquete();
+        resp->codigo_operacion = OP_LEIDO;
+        agregar_a_paquete(resp, 0, sizeof(uint32_t)); // tamaño 0 para indicar error
+        agregar_a_paquete(resp, NULL, sizeof(NULL)); // sin datos
+        enviar_paquete(resp, sock);
+        eliminar_paquete(resp);
+        return;
+    }
+    
+    void* datos = malloc(tamanio);
+    pthread_mutex_lock(&mutex_memoria);
+    memcpy(datos, (uint8_t*)memoria + dir_local, tamanio);
+    pthread_mutex_unlock(&mutex_memoria);
+    
+    t_paquete* resp = crear_paquete();
+    resp->codigo_operacion = OP_LEIDO;
+    agregar_a_paquete(resp, &tamanio, sizeof(tamanio));
+    agregar_a_paquete(resp, datos, tamanio);
+    enviar_paquete(resp, sock);
+    eliminar_paquete(resp);
+    free(datos);
+
+    loggear_info(logger, &mutex_logger, "## Lectura de %u bytes", tamanio);
+}
+
+void escribir_memoria(int sock)
+{
+    t_list* campos = recibir_paquete(sock);
+    if (!campos || list_size(campos) < 3) {
+        loggear_error(logger, &mutex_logger, "OP_ESCRIBIR_STICK: paquete mal formado");
+        if (campos) list_destroy_and_destroy_elements(campos, free);
+        return;
+    }
+
+    uint32_t dir_local = *(uint32_t*) list_get(campos, 0);
+    uint32_t tamanio   = *(uint32_t*) list_get(campos, 1);
+    void*    datos     =               list_get(campos, 2);
+
+    uint8_t ok = 1;
+    if (dir_local + tamanio > tamanio_memoria) {
+        loggear_error(logger, &mutex_logger,
+            "OP_ESCRIBIR_STICK: rango invalido dir=%u tam=%u (mem=%u)",
+            dir_local, tamanio, tamanio_memoria);
+        ok = 0;
+    } else {
+        pthread_mutex_lock(&mutex_memoria);
+        memcpy((uint8_t*)memoria + dir_local, datos, tamanio);
+        pthread_mutex_unlock(&mutex_memoria);
+        loggear_info(logger, &mutex_logger, "## Escritura de %u bytes", tamanio);
+    }
+
+    list_destroy_and_destroy_elements(campos, free);
+
+    t_paquete* resp = crear_paquete();
+    resp->codigo_operacion = OP_ESCRITO;
+    agregar_a_paquete(resp, &ok, sizeof(ok));
+    enviar_paquete(resp, sock);
+    eliminar_paquete(resp);
 }
 

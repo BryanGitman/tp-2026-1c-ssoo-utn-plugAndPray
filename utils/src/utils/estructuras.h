@@ -29,16 +29,29 @@ struct ioSTDIN {
 };
 typedef struct ioSTDIN t_ioSTDIN;
 struct cpu {
-    int socket;       
-    uint32_t id;  
+    int socket; // pensar ma;ana pq yo ya no puedo pensar :'v
+    uint32_t id;
     bool estaOcupada;
 };
 typedef struct cpu t_cpu;
 
+struct cpu_scheduler {
+    int socket_peticiones;       // recibe PIDs, devuelve contexto
+    int socket_interrupciones; // solo recibe OP_INTERRUPTION del scheduler
+    uint32_t id;
+    bool estaOcupada;
+    uint32_t pid_actual;
+    pthread_mutex_t mutex_registro;
+    pthread_cond_t  cond_registro;
+    bool ambos_sockets_registrados;
+};
+typedef struct cpu_scheduler t_cpu_scheduler;
+
 struct stick {
-    int socket;
+    int socket;//es solo el de km-ms, cpu no lo debería usar
+    char* ip;
     char* puerto;
-    uint32_t size;       
+    uint32_t size;
 };
 typedef struct stick t_stick;
 
@@ -67,15 +80,18 @@ typedef struct segmento t_segmento;
 struct contexto_ejecucion {
     uint32_t pid;
     t_registros* registros;
-    t_list* tabla_segmentos;
+    t_list* tabla_segmentos; 
+    uint32_t tam_max_segmento;
+    t_list* tabla_sticks;
 };
 typedef struct contexto_ejecucion t_contexto_ejecucion;
 
 typedef struct {
     char* nombre;
     int valor;
+    uint32_t pid_duenio;       // ← NUEVO
     t_list* procesosBloqueados;
-    pthread_mutex_t mutex; 
+    pthread_mutex_t mutex;
 } t_mutex;
 
 typedef enum {

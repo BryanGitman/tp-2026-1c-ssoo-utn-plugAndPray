@@ -22,24 +22,30 @@ enum op_code {
     OP_HELLO_SCHEDULER_AVISOS      = 10,  // cliente avisa que es Kernel Scheduler
     OP_HELLO_SCHEDULER_PETICIONES = 11,  // cliente avisa que es Kernel Scheduler
     OP_HELLO_IO     = 12,  // cliente avisa que es IO
-    OP_HELLO_CPU    =13, //cliente avisa que es CPU
-    OP_BYE_IO = 14, // cliente avisa al kernel que IO termino
+    OP_HELLO_CPU_PETICIONES = 13, //cliente avisa que es CPU
+    OP_HELLO_CPU_INTERRUPCIONES = 14,
+    OP_HELLO_CPU = 15,
+    OP_BYE_IO = 16, // cliente avisa al kernel que IO termino
     OP_HELLO_SWAP,  //cliente avisa que es SWAP
     OP_HELLO_STICK, //cliente avisa que es Memory Stick
     OP_CONECTATE_A_STICK,
 
     // CPU 
-    OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
+    //OP_CPU_ID        = 2001, // CPU -> Scheduler: envía int id_cpu
     OP_DEVOLVER_PID = 2002, // SChdeuler -> CPU: cpu que le devuelva el PID a scheduler en caso de syscall/interrupcion
     OP_PEDIR_CONTEXTO = 2003, // CPU -> Kernel Memory: pide contexto
     OP_SYSCALL_MAS_CONTEXTO = 2004, // CPU -> Kernel Scheduler: en caso de syscall, CPU le manda pid, tipo de syscall con sus operandos y devuelve el contexto a Scheduler (antes: OP_SYSCALL_CPU y OP_DEVOLVER_CONTEXTO)
     OP_FETCH = 2005, // CPU -> Kernel Memory: pide siguiente instruccion
-
+    OP_INTERRUPCION_MAS_CONTEXTO = 2006, 
+    OP_LEER   = 2007,  // CPU -> Memory Stick: pide leer bytes
+    OP_ESCRIBIR = 2008, // CPU -> Memory Stick: pide escribir bytes
+    MOTIVO_SEG_FAULT,
     //Memory Stick
-    OP_STICK_CONFIG = 3001, //Stick -> Memory: envía el tamaño y el puerto
+    OP_LEIDO = 3001, //Stick -> Memory: envía el tamaño y el contenido de lo que leyó
+    OP_ESCRITO = 3002, //Stick -> Memory: confirma que se escribió
 
     //Swap
-    OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque
+    //OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque. OjO,idem stick
 
     // Scheduler
     OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso
@@ -49,12 +55,14 @@ enum op_code {
     OP_ENVIAR_PROCESO_NUEVO = 5005, // Scheduler -> Memory: envia el pid y el path del archivo de instrucciones del proceso nuevo :D
     OP_INT_QUANTUM = 5006, // Scheduler -> CPU le enviamos que hay una interrupcion de quantum
     OP_INT_BSOD = 5007, // Scheduler -> CPU le enviamos que hay una interrupcion de BOSD (bluee screen)
-    OP_SOLICITAR_ESCRITURA_STDIN = 5008, // scheduler -> memory le solicitamos los datos a memory para stdin
-    OP_SOLICITAR_DATOS_STDOUT = 5009, // scheduler -> memory solicitamos datos stdout
-    OP_DEVOLVER_CONTEXTO = 5010, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
-    OP_BLOQUEAR_PROCESO = 5011, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
-    OP_MEM_ALLOC = 5012, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
-    OP_MEM_FREE = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
+    OP_INT_PREEMPTION = 5008, // Scheduler -> CPU: le enviamos que hay una interrupcion por proceso mas prioritario
+    OP_SOLICITAR_ESCRITURA_STDIN = 5009, // scheduler -> memory le solicitamos los datos a memory para stdin
+    OP_SOLICITAR_DATOS_STDOUT = 5010, // scheduler -> memory solicitamos datos stdout
+    OP_DEVOLVER_CONTEXTO = 5011, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
+    OP_BLOQUEAR_PROCESO = 5012, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
+    OP_MEM_ALLOC = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
+    OP_MEM_FREE = 5014, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
+    OP_CPU_DESALOJADAS = 5015, //Scheduler -> Memory: avisa que todas las cpus fueron desalojadas
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
@@ -71,8 +79,10 @@ enum op_code {
     OP_MEM_ALLOC_FAIL = 7009, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_ALLOC fallo por falta de memoria
     OP_MEM_FREE_OK = 7010, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE se realizo con exito
     OP_MEM_FREE_FAIL = 7011, // Memory -> Scheduler: le avisa a scheduler que la syscall de MEM_FREE fallo porque el proceso no tenia ese bloque asignado o no existe
-    OP_TAMANIO_MEMORIA_ACTUALIZADO = 7012 // Memory -> Scheduler: le avisa a scheduler que el tamaño de la memoria se actualizo por la conexion de un nuevo Memory Stick
+    OP_TAMANIO_MEMORIA_ACTUALIZADO = 7012,// Memory -> Scheduler: le avisa a scheduler que el tamaño de la memoria se actualizo por la conexion de un nuevo Memory Stick
+    OP_HAY_COMPACTACION = 7013,//Memory -> Scheduler: avisa que hay que compactar, así desaloja todas las cpus..
+    OP_LEER_STICK = 7014, // Memory -> Stick: le avisa a stick que tiene que leer
+    OP_ESCRIBIR_STICK = 7015, // Memory -> Stick: le avisa a stick que tiene que escribir
 };
-
 
 #endif
