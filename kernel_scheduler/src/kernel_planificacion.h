@@ -17,6 +17,8 @@ typedef enum {
     ESTADO_EXEC,
     ESTADO_EXIT,
     ESTADO_BLOCK,
+    ESTADO_SUSP_BLOCK,
+    ESTADO_SUSP_READY,
 } estado;
 typedef struct {
     uint32_t id;
@@ -50,9 +52,19 @@ typedef struct {
     int            quantum_ms;  // solo relevante si es RR
 } t_cola_cmn;
 
+// Estructura para el timer de suspensión de Mediano Plazo
+typedef struct {
+    uint32_t pid;
+    int timeout_ms;
+} t_suspension_args;
+
 extern t_cola_cmn** colas_cmn;
 extern int          cantidad_colas_cmn;
 extern sem_t        sem_hayReady_cmn;
+
+extern volatile int compactacion_activa;
+extern pthread_mutex_t mutex_compactacion;
+extern sem_t sem_cpus_desalojadas_compactacion;
 
 extern t_cola_mutex* cola_cpus_libres;
 extern sem_t sem_cpusDisponibles;
@@ -118,5 +130,10 @@ void push_front_cola_mutex(t_cola_mutex* cola, void* info);
 void mover_a_ready(t_pcb* pcb);
 void sacar_pcb_de_cola(t_cola_mutex* cola, t_pcb* pcb);
 void notificar_bloqueo_a_memory(uint32_t pid);
+void manejar_compactacion(int socket_memory_peticiones);
+void mover_a_ready_frente(t_pcb* pcb);
+void revisar_y_des_suspender();
+bool criterio_des_suspension(void* a, void* b);
+void* hilo_timer_suspension(void* arg);
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_

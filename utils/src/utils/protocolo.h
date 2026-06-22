@@ -65,6 +65,7 @@ enum op_code {
     OP_MEM_FREE = 5015, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
     OP_CPU_DESALOJADAS = 5016, //Scheduler -> Memory: avisa que todas las cpus fueron desalojadas
     OP_FINALIZAR_TODOS_LOS_PROCESOS =  5017,
+    OP_INT_COMPACTACION = 5018, // Scheduler -> CPU: interrupcion para desalojar por compactacion de memoria
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
