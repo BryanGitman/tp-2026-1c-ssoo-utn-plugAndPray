@@ -225,8 +225,27 @@ void *atender_servidor_avisos(void *arg) {
                 cerrar_servidor();
                 break;
             }
+            case OP_HAY_COMPACTACION: {
+                loggear_info(logger, &mutex_logger, "Kernel Memory notifica que es necesario compactar - desalojando CPUs ocupadas");
+                manejar_compactacion(socket_memory_peticiones);
+                break;
+            }
+            case OP_COMPACTACION_FINALIZADA: {
+                loggear_info(logger, &mutex_logger, "## Fin de compactación");
+                // La memoria se reordenó, puede haber nuevos huecos contiguos grandes
+                revisar_y_des_suspender();
+                break;
+            }
             case OP_TAMANIO_MEMORIA_ACTUALIZADO: {
-                loggear_info(logger, &mutex_logger, "Tamaño de memoria actualizado");
+                loggear_info(logger, &mutex_logger, "Tamaño de memoria actualizado (Memory Stick conectado)");
+                // Entró más espacio físico global, intentamos traer procesos de SWAP
+                revisar_y_des_suspender();
+                break;
+            }
+            case OP_PROCESO_LIBERADO: {
+                loggear_info(logger, &mutex_logger, "Kernel Memory informa que un proceso liberó sus segmentos");
+                // Espacio liberado por un EXIT, evaluamos mediano plazo
+                revisar_y_des_suspender();
                 break;
             }
             case OP_MEM_ALLOC_OK: {
@@ -465,6 +484,9 @@ void* atender_cliente_cpu_peticiones(void* arg) {
  
                     if (motivo == OP_INT_BSOD) {
                         sem_post(&sem_cpus_terminadas);
+                    } else if (motivo == OP_INT_COMPACTACION) {
+                        mover_a_ready_frente(pcb_actual);
+                        sem_post(&sem_cpus_desalojadas_compactacion);
                     } else {
                         char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
                         if (strcmp(algoritmo, "CMN") == 0 && motivo == OP_INT_PREEMPTION) {

@@ -59,11 +59,14 @@ enum op_code {
     OP_SOLICITAR_ESCRITURA_STDIN = 5009, // scheduler -> memory le solicitamos los datos a memory para stdin
     OP_SOLICITAR_DATOS_STDOUT = 5010, // scheduler -> memory solicitamos datos stdout
     OP_DEVOLVER_CONTEXTO = 5011, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
-    OP_BLOQUEAR_PROCESO = 5012, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
+    OP_SUSPENDER_PROCESO = 5012, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
     OP_MEM_ALLOC = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
     OP_MEM_FREE = 5014, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
     OP_CPU_DESALOJADAS = 5015, //Scheduler -> Memory: avisa que todas las cpus fueron desalojadas
     OP_FINALIZAR_TODOS_LOS_PROCESOS =  5016,
+    OP_INT_COMPACTACION = 5017, // Scheduler -> CPU: interrupcion para desalojar por compactacion de memoria
+    OP_COMPACTACION_FINALIZADA = 7016, // Memory -> Scheduler: le avisa a scheduler que la compactación finalizó para que pueda seguir con los procesos
+    OP_PROCESO_LIBERADO = 7017, // Memory -> Scheduler: le avisa a scheduler que el proceso fue liberado por finalización de proceso o por bloqueo de proceso
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO

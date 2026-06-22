@@ -315,7 +315,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
-            case OP_BLOQUEAR_PROCESO: {
+            case OP_SUSPENDER_PROCESO : {
                 t_list* campos = recibir_paquete(sock);
                 int pid = *(int*) list_get(campos, 0);
                 loggear_info(logger, &mutex_logger, "PID: %d - Bloquear Proceso", pid);
