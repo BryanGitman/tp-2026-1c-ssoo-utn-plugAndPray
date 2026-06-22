@@ -13,6 +13,9 @@ extern pthread_mutex_t mutexTablaGeneralSegmentos;
 extern t_list *tablaHuecosLibres;
 extern pthread_mutex_t mutexTablaHuecosLibres;
 
+extern t_list *tablaBloques;
+extern pthread_mutex_t mutexTablaBloques;
+
 struct segmentoMem {
     uint32_t pid;
     uint32_t id;
@@ -27,6 +30,14 @@ struct hueco {
 };
 typedef struct hueco t_hueco;
 
+struct bloque {
+    uint32_t pid;
+    uint32_t id; //segmento
+    uint32_t bloque; // base, posicion del bloque en swap
+    uint32_t largo; // limite, cantidad de bloques que ocupa
+};
+typedef struct bloque t_bloque;
+
 typedef enum {
     ALGORITMO_WORST_FIT,
     ALGORITMO_BEST_FIT,
@@ -37,7 +48,7 @@ extern uint32_t tamanio_total_libre;
 extern pthread_mutex_t mutexTamanioTotalLibre;
 
 t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_segmento, uint32_t pid);
-t_hueco* buscar_hueco(uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));
+t_hueco* buscar_hueco(t_list* tabla_huecos, uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));
 bool ordenar_por_base(void* a, void* b);
 
 void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio, t_config* cfg);
