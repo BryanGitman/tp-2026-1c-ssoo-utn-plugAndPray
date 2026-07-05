@@ -537,6 +537,11 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
             syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler_peticiones);
 
             destruir_instruccion(&instr);
+
+            pthread_mutex_lock(&mutex_interrupcion);
+            motivo_interrupcion = 0;
+            pthread_mutex_unlock(&mutex_interrupcion);
+            
             break; // corta el ciclo y espera nuevo PID del KS
         } else {
             uint32_t pc_antes_ejecucion = contexto->registros->PC;
