@@ -32,11 +32,16 @@ typedef struct hueco t_hueco;
 
 struct bloque {
     uint32_t pid;
-    uint32_t id; //segmento
-    uint32_t bloque; // base, posicion del bloque en swap
-    uint32_t largo; // limite, cantidad de bloques que ocupa
+    uint32_t id; // del segmento
+    t_list* bloques; //contiene el número de los bloques que ocupan el segment, puede ser que tam_seg>tam_bloque
 };
 typedef struct bloque t_bloque;
+
+struct bloqueMem{
+    uint32_t pid;
+    t_list* segmentos_en_bloques; //t_bloque
+};
+typedef struct bloqueMem t_bloqueMem;
 
 typedef enum {
     ALGORITMO_WORST_FIT,

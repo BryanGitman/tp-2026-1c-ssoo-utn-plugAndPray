@@ -320,7 +320,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 int pid = *(int*) list_get(campos, 0);
                 loggear_info(logger, &mutex_logger, "PID: %d - Suspendar Proceso", pid);
 
-                // Implementar lógica de suspensión aquí (mandar a swap)
+                suspender_proceso(pid);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -330,7 +330,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 int pid = *(int*) list_get(campos, 0);
                 loggear_info(logger, &mutex_logger, "PID: %d - Solicitar Desuspensión", pid);
 
-                // Implementar lógica de desuspensión aquí (traer desde swap SI SE PUEDE O SEA NO GENERA COMPACTACION)
+                desuspender_proceso(pid);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;

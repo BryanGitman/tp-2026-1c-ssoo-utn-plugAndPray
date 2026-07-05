@@ -383,6 +383,25 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
     }
 }
 
+//TO DO:
+void suspender_proceso(uint32_t pid){
+    //pasar los seg del stick (leer) a swap(escribir), OjO que tam seg>tam bloque
+    //después de confirmación:
+    //- marcar ocupado en el bitarray de swap (agregar pq posición corresponde al numero de bloque, 0 libre y 1 ocupado)
+    //- agregar hueco a la tabla de sticks libres
+    //agregar en segmentoMem u bool de si está en swap o no?
+}
+
+void desuspender_proceso(uint32_t pid){
+    //hacer pseudo_alloc: tener pseudo de las estructuras y acomodar en las tablas, sin compactar ni mandar a stick!!
+    //si tira compactación: avisar a scheduler que no se puede.
+    //si no tira compactación:
+    //- pedir de a uno los bloques(leer) hasta tener todo un segmento y escribirlo en stick (escribir)
+    //- actualizar tablas (tabla huecos libres y bitarray de swap, tabla general de seg, tabla de seg del contexto, tabla de swap)
+    //- notificar a scheduler que el proceso ya está entero en las sticks
+}
+
+//revisar de acuerdo a lo que dijeron en soporte:
 bool pseudo_alloc(t_segmentoMem* segmento, t_list* tabla_segmentos, t_list* tabla_huecos, uint32_t tamanio_libre, t_config* cfg) {
     //buscar en la tabla de huecos libres con best o worst fit, sino compactar
     char* algoritmo = config_get_string_value(cfg, "ALLOCATION_STRATEGY");
