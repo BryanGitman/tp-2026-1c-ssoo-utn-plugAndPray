@@ -592,11 +592,13 @@ void finalizar_proceso(t_pcb* pcb, int socket) {
 
 t_cola_mutex* obtener_cola_por_estado(estado estado) {
     switch(estado) {
-        case ESTADO_NEW:   return cola_new;
-        case ESTADO_READY: return cola_ready;
-        case ESTADO_EXEC:  return cola_execute;
-        case ESTADO_EXIT:  return cola_exit;
-        case ESTADO_BLOCK: return cola_block;
+        case ESTADO_NEW:        return cola_new;
+        case ESTADO_READY:      return cola_ready;
+        case ESTADO_EXEC:       return cola_execute;
+        case ESTADO_EXIT:       return cola_exit;
+        case ESTADO_BLOCK:      return cola_block;
+        case ESTADO_SUSP_BLOCK: return cola_susp_block;
+        case ESTADO_SUSP_READY: return cola_susp_ready;
         default:
             loggear_error(logger, &mutex_logger, "Estado desconocido: %d", estado);
             return NULL;
@@ -605,12 +607,14 @@ t_cola_mutex* obtener_cola_por_estado(estado estado) {
 
 const char* estado_a_string(estado e) {
     switch(e) {
-        case ESTADO_NEW:   return "NEW";
-        case ESTADO_READY: return "READY";
-        case ESTADO_EXEC:  return "EXEC";
-        case ESTADO_EXIT:  return "EXIT";
-        case ESTADO_BLOCK: return "BLOCK";
-        default:           return "DESCONOCIDO";
+        case ESTADO_NEW:        return "NEW";
+        case ESTADO_READY:      return "READY";
+        case ESTADO_EXEC:       return "EXEC";
+        case ESTADO_EXIT:       return "EXIT";
+        case ESTADO_BLOCK:      return "BLOCK";
+        case ESTADO_SUSP_BLOCK: return "SUSP_BLOCK";
+        case ESTADO_SUSP_READY: return "SUSP_READY";
+        default:                return "DESCONOCIDO";
     }
 }
 
@@ -646,8 +650,18 @@ void enviar_path_proceso_a_memoria(const char* path, uint32_t id_proceso, int so
 void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb == NULL) return;
+
+    if (pcb->estadoActual == ESTADO_SUSP_BLOCK) {
+        // La IO terminó pero sus segmentos siguen en SWAP: no puede ir a READY
+        // directo (no tiene memoria asignada). Pasa a SUSP_READY y queda a la
+        // espera de que revisar_y_des_suspender() le consiga lugar en memoria.
+        cambiar_estado(pcb, cola_susp_ready);
+        return;
+    }
+
     mover_a_ready(pcb);  // mover_a_ready ya maneja CMN internamente
 }
+
 
 void inicializar_colas_cmn(t_config* config) {
     char** algoritmos = config_get_array_value(config, "QUEUES_ALGORITHMS");
@@ -942,30 +956,23 @@ void revisar_y_des_suspender() {
     list_sort(suspendidos_evaluar, criterio_des_suspension);
     
     for (int i = 0; i < list_size(suspendidos_evaluar); i++) {
-        t_pcb* pcb = list_get(suspendidos_evaluar, i);
-        
-        // 2. Preguntar a Kernel Memory si entra sin compactar
-        if (consultar_lugar_en_instancia_memoria(pcb->id)) {
-            
-            // Si estaba en SUSP_BLOCK y ahora tiene lugar, pasa primero a SUSP_READY 
-            // o directo a READY si la IO ya terminó. 
-            // Si estaba en SUSP_READY, va directo a READY.
-            
-            if (pcb->estadoActual == ESTADO_SUSP_BLOCK) {
-                // Si la IO ya terminó mientras estaba suspendido, salta directo a READY
-                // De lo contrario va a SUSP_READY a esperar que termine su IO.
-                // Aquí implementamos la transición directa si corresponde:
-                sacar_pcb_de_cola(cola_susp_block, pcb);
-                mover_a_ready(pcb);
-            } 
-            else if (pcb->estadoActual == ESTADO_SUSP_READY) {
+            t_pcb* pcb = list_get(suspendidos_evaluar, i);
+
+            // Mientras siga en SUSP_BLOCK la IO no terminó: no tiene sentido pedirle
+            // memoria a Kernel Memory todavía (eso pasa recién en SUSP_READY, ver
+            // replanificar() para la transición SUSP_BLOCK -> SUSP_READY).
+            if (pcb->estadoActual != ESTADO_SUSP_READY) continue;
+
+            // 2. Preguntar a Kernel Memory si entra sin compactar
+            if (consultar_lugar_en_instancia_memoria(pcb->id)) {
                 sacar_pcb_de_cola(cola_susp_ready, pcb);
                 mover_a_ready(pcb);
+
+                // Avisarle a Memoria que re-cree las estructuras desde SWAP
+                notificar_des_suspension_a_memory(pcb->id);
             }
-            
-            // Avisarle a Memoria que re-cree las estructuras desde SWAP
-            notificar_des_suspension_a_memory(pcb->id);
-        }
+    
     }
+    
     list_destroy(suspendidos_evaluar);
 }

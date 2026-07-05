@@ -80,6 +80,8 @@ extern t_cola_mutex* cola_exit;
 extern t_cola_mutex* cola_block;
 extern t_cola_mutex* cola_ready;
 extern t_cola_mutex* cola_execute;
+extern t_cola_mutex* cola_susp_block;
+extern t_cola_mutex* cola_susp_ready;
 
 extern sem_t sem_hayNew;
 extern sem_t sem_hayReady;
