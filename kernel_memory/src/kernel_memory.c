@@ -124,7 +124,7 @@ void cerrar_servidor()
 }
 
 static void uso(const char* prog){
-    fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
+    fprintf(stderr, "Uso: %s <kernel_memory.config>\n", prog);
 }
 
 void sigint(int signum) {
