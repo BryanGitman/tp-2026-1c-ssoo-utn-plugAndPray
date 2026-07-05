@@ -148,8 +148,8 @@ void *atender_scheduler_peticiones(void *arg) {
                 break;
             }
         }
-    return NULL;
     }
+    return NULL;
 }
 
 void *atender_scheduler_interrupciones(void *arg) {
