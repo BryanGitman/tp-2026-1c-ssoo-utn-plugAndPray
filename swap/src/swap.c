@@ -121,7 +121,7 @@ int main(int argc, char* argv[]) {
                 memcpy(swap +(num_bloque * size_block), contenido, size_block);
                 msync(swap +(num_bloque * size_block), size_block, MS_SYNC);
 
-                int op_escribir = OP_ESCRIBIR_SWAP_OK;
+                int op_escribir = OP_ESCRITO_SWAP;
                 send(socket_memory, &op_escribir, sizeof(op_escribir), 0);
                 
                 loggear_info(logger, &mutex_logger, "## Escritura del bloque: %d", num_bloque);
@@ -148,7 +148,7 @@ int main(int argc, char* argv[]) {
                 memcpy(contenido, swap +(num_bloque * size_block), size_block);
 
                 t_paquete* p = crear_paquete();
-                p->codigo_operacion = OP_LEER_SWAP_OK;
+                p->codigo_operacion = OP_LEIDO_SWAP;
                 agregar_a_paquete(p, contenido, size_block);
                 enviar_paquete(p, socket_memory);
                 eliminar_paquete(p);
