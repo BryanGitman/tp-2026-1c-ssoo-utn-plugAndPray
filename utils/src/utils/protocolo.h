@@ -90,6 +90,8 @@ enum op_code {
     OP_ESCRIBIR_STICK = 7015, // Memory -> Stick: le avisa a stick que tiene que escribir
     OP_COMPACTACION_FINALIZADA = 7016, // Memory -> Scheduler: le avisa a scheduler que la compactación finalizó para que pueda seguir con los procesos
     OP_PROCESO_LIBERADO = 7017, // Memory -> Scheduler: le avisa a scheduler que el proceso fue liberado por finalización de proceso o por bloqueo de proceso
+    OP_ESCRIBIR_SWAP = 7018, // Memory -> Swap: le avisa a swap que tiene que escribir
+    OP_LEER_SWAP = 7019, // Memory -> Swap: le avisa a swap que tiene que leer
 };
 
 #endif

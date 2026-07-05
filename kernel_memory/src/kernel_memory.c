@@ -107,8 +107,18 @@ void cerrar_servidor()
         tablaHuecosLibres = NULL;
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
     }
-    //if (size_swap) { free(size_swap); size_swap = NULL; }
-    //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
+    if(binarioSwap){
+        pthread_mutex_lock(&mutexBinarioSwap);
+        list_destroy_and_destroy_elements(binarioSwap, free);
+        binarioSwap = NULL;
+        pthread_mutex_unlock(&mutexBinarioSwap);
+    }
+    if(tablaProcesosSwap){
+        pthread_mutex_lock(&mutexTablaProcesosSwap);
+        list_destroy_and_destroy_elements(tablaProcesosSwap, free);
+        tablaProcesosSwap = NULL;
+        pthread_mutex_unlock(&mutexTablaProcesosSwap);
+    }
 
     loggear_info(logger, &mutex_logger, "KERNEL MEMORY cerrado correctamente.");
 
@@ -313,6 +323,9 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 destruir_proceso(proceso);
 
                 list_destroy_and_destroy_elements(campos, free);
+
+                int op_notificar = OP_PROCESO_LIBERADO;
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
                 break;
             }
             case OP_SUSPENDER_PROCESO: {
@@ -320,9 +333,12 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 int pid = *(int*) list_get(campos, 0);
                 loggear_info(logger, &mutex_logger, "PID: %d - Suspendar Proceso", pid);
 
-                suspender_proceso(pid);
+                suspender_proceso(pid, socket_swap);
 
                 list_destroy_and_destroy_elements(campos, free);
+
+                int op_notificar = OP_PROCESO_LIBERADO;
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
                 break;
             }
             case OP_SOLICITAR_DESUSPENSION: {
@@ -330,7 +346,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 int pid = *(int*) list_get(campos, 0);
                 loggear_info(logger, &mutex_logger, "PID: %d - Solicitar Desuspensión", pid);
 
-                desuspender_proceso(pid);
+                desuspender_proceso(pid, socket_swap);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -361,7 +377,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     break;
                 }
                 
-                mem_alloc(unContexto, id_segmento, tamanio, cfg);
+                mem_alloc(unContexto, id_segmento, tamanio);
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
@@ -714,7 +730,11 @@ void *atender_cliente(void *arg)
             size_block_swap  = *(uint32_t*) list_get(valores, 0);
             size_swap        = *(uint32_t*) list_get(valores, 1);
 
-            tablaBloques = list_create();
+            tablaProcesosSwap = list_create();
+            binarioSwap = list_create();
+            pthread_mutex_lock(&mutexBinarioSwap);
+            for (int i = 0; i < size_swap/size_block_swap; i++) list_add(binarioSwap, false);
+            pthread_mutex_unlock(&mutexBinarioSwap);
 
             list_destroy_and_destroy_elements(valores, free);
 
