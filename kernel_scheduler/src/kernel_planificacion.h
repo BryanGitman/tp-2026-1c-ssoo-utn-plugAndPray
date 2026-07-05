@@ -26,6 +26,7 @@ typedef struct {
     uint32_t prioridadOriginal;
     estado estadoActual;
     sem_t sem_cancelado; // q el timer le pertenezca al proceso
+    uint32_t generacion_bloqueo;
 } t_pcb;
 typedef enum {
     ALGORITMO_FIFO,
@@ -56,6 +57,7 @@ typedef struct {
 typedef struct {
     uint32_t pid;
     int timeout_ms;
+    uint32_t generacion_esperada;
 } t_suspension_args;
 
 extern t_cola_cmn** colas_cmn;

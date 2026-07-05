@@ -284,7 +284,8 @@ void cambiar_estado(t_pcb* proceso, t_cola_mutex* cola_destino) {
         t_suspension_args* args = malloc(sizeof(t_suspension_args));
         args->pid = proceso->id;
         args->timeout_ms = config_get_int_value(cfg, "SUSPENSION_TIMEOUT"); // Asegurar que cfg sea accesible o pasar por parámetro
-        
+        args->generacion_esperada = proceso->generacion_bloqueo;
+
         pthread_t tid;
         pthread_create(&tid, NULL, hilo_timer_suspension, args);
         pthread_detach(tid);
@@ -915,7 +916,9 @@ void* hilo_timer_suspension(void* arg) {
     t_pcb* pcb = buscar_pcb_por_pid(args->pid);
     
     // CRITICAL: Validar que el proceso siga vivo y continúe bloqueado en la cola normal
-    if (pcb != NULL && pcb->estadoActual == ESTADO_BLOCK) {
+    if (pcb != NULL
+        && pcb->estadoActual == ESTADO_BLOCK
+        && pcb->generacion_bloqueo == args->generacion_esperada) {
         loggear_info(logger, &mutex_logger, "## (%u) [%d ms] de bloqueo alcanzado. Pasando a SUSP_BLOCK", pcb->id, args->timeout_ms);
         
         // Lo movemos de la cola BLOCK a SUSP_BLOCK
