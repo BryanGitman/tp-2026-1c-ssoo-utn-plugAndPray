@@ -38,6 +38,12 @@ bool preemption_habilitado = false;
 t_cola_mutex* cola_susp_block;
 t_cola_mutex* cola_susp_ready;
 
+// --- Sincronización para la consulta de espacio en des-suspensión ---
+pthread_mutex_t mutex_consulta_espacio = PTHREAD_MUTEX_INITIALIZER;
+sem_t    sem_respuesta_espacio;
+bool     respuesta_hay_espacio = false;
+uint32_t pid_consulta_espacio_actual = 0;
+
 
 void mover_a_ready(t_pcb* pcb) {
     if (algoritmo_es_cmn) {
@@ -295,6 +301,77 @@ void notificar_bloqueo_a_memory(uint32_t pid) {
     eliminar_paquete(p);
 }
 
+// Le pregunta a Kernel Memory si el proceso <pid> entraría en la memoria principal
+// sin necesidad de disparar una compactación (es decir, si ya se le puede recrear
+// la tabla de segmentos completa). Es una llamada BLOQUEANTE: se manda el pedido
+// por socket_memory_peticiones y se espera la respuesta (OP_RESPUESTA_ESPACIO_SUSPENDIDO),
+// que llega de forma asincrónica al hilo atender_servidor_peticiones y se entrega acá
+// mediante un semáforo + una "casilla" compartida (mismo patrón que pid_stdout_pendiente).
+//
+// mutex_consulta_espacio serializa las consultas: sólo puede haber UNA consulta
+// pendiente de respuesta a la vez (revisar_y_des_suspender las hace secuencialmente,
+// una por proceso, así que no hay concurrencia real, pero el mutex lo deja explícito
+// y a prueba de futuros cambios).
+bool consultar_lugar_en_instancia_memoria(uint32_t pid) {
+    pthread_mutex_lock(&mutex_consulta_espacio);
+
+    pid_consulta_espacio_actual = pid;
+
+    // Vaciamos el semáforo por si quedó algún post "viejo" pendiente (defensivo)
+    while (sem_trywait(&sem_respuesta_espacio) == 0);
+
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_CONSULTAR_ESPACIO_SUSPENDIDO;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_paquete(p, socket_memory_peticiones);
+    pthread_mutex_unlock(&mutex_socket_memory);
+    eliminar_paquete(p);
+
+    loggear_info(logger, &mutex_logger,
+        "## (%u) Consultando a Kernel Memory si hay espacio para des-suspender", pid);
+
+    // Bloquea hasta que atender_servidor_peticiones reciba OP_RESPUESTA_ESPACIO_SUSPENDIDO
+    // y llame a recibir_respuesta_espacio_suspendido()
+    sem_wait(&sem_respuesta_espacio);
+
+    bool resultado = respuesta_hay_espacio;
+
+    pthread_mutex_unlock(&mutex_consulta_espacio);
+    return resultado;
+}
+
+// Llamada desde kernel_scheduler.c (case OP_RESPUESTA_ESPACIO_SUSPENDIDO) cuando
+// llega la respuesta de Kernel Memory a una consulta hecha por
+// consultar_lugar_en_instancia_memoria().
+void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio) {
+    if (pid != pid_consulta_espacio_actual) {
+        loggear_warning(logger, &mutex_logger,
+            "Respuesta de espacio para PID %u no coincide con la consulta pendiente (PID %u), se ignora",
+            pid, pid_consulta_espacio_actual);
+        return;
+    }
+    respuesta_hay_espacio = (hay_espacio != 0);
+    sem_post(&sem_respuesta_espacio);
+}
+
+// Le avisa a Kernel Memory que reconstruya (desde SWAP) la tabla de segmentos
+// completa del proceso <pid>, porque el Scheduler ya decidió des-suspenderlo.
+// Es "fire and forget": no espera confirmación, igual que notificar_bloqueo_a_memory.
+void notificar_des_suspension_a_memory(uint32_t pid) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_SOLICITAR_DESUSPENSION;
+    agregar_a_paquete(p, &pid, sizeof(uint32_t));
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_paquete(p, socket_memory_peticiones);
+    pthread_mutex_unlock(&mutex_socket_memory);
+    eliminar_paquete(p);
+
+    loggear_info(logger, &mutex_logger,
+        "## (%u) Solicitando des-suspensión a Kernel Memory", pid);
+}
+
 t_cola_mutex* inicializar_cola_mutex() {
     t_cola_mutex* cola_mutex = malloc(sizeof(t_cola_mutex));
     cola_mutex->cola = queue_create();
@@ -359,6 +436,7 @@ void iniciarSemaforos() {
     sem_init(&sem_hayReady_cmn,      0, 0);
     sem_init(&sem_colas_cmn_listas,  0, 0); // ← nuevo
     sem_init(&sem_cpus_desalojadas_compactacion, 0, 0);
+    sem_init(&sem_respuesta_espacio, 0, 0);
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {

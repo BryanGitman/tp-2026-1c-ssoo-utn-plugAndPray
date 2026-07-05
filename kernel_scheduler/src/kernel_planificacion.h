@@ -94,6 +94,15 @@ extern pthread_mutex_t  mutex_pendientes_memory;
 extern bool algoritmo_es_cmn;
 extern bool preemption_habilitado;
 
+// --- Sincronización para la consulta de espacio en des-suspensión (mediano plazo) ---
+// Como socket_memory_peticiones es asincrónico (la respuesta la procesa el hilo
+// atender_servidor_peticiones y no quien hizo el pedido), usamos un semáforo +
+// una "casilla" compartida para bloquear a quien pregunta hasta tener la respuesta.
+extern pthread_mutex_t mutex_consulta_espacio;
+extern sem_t sem_respuesta_espacio;
+extern bool  respuesta_hay_espacio;
+extern uint32_t pid_consulta_espacio_actual;
+
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);
 void *planificador_largo_plazo(void* arg);
 void *planificador_corto_plazo(void* config);
@@ -135,5 +144,10 @@ void mover_a_ready_frente(t_pcb* pcb);
 void revisar_y_des_suspender();
 bool criterio_des_suspension(void* a, void* b);
 void* hilo_timer_suspension(void* arg);
+
+// Mediano plazo: consulta/notificación a Kernel Memory
+bool consultar_lugar_en_instancia_memoria(uint32_t pid);
+void notificar_des_suspension_a_memory(uint32_t pid);
+void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio); // llamado desde kernel_scheduler.c al recibir OP_RESPUESTA_ESPACIO_SUSPENDIDO
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
