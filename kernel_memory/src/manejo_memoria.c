@@ -187,7 +187,7 @@ void* compactar_memoria(int delay_compactacion) {
     
     sem_destroy(&sePuedeCompactar);
     usleep(delay_compactacion);
-    int op_notificar = OP_COMPACTACION_FINALIZADA;
+    op_notificar = OP_COMPACTACION_FINALIZADA;
     send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
     loggear_info(logger, &mutex_logger, "Compactación Finalizada!!");
     return NULL;
@@ -390,7 +390,7 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
         free(segmentoContexto);
         int op_notificar = OP_MEM_FREE_OK;
         send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-        loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
+        loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", contexto->pid, id_segmento);
     } else {
         loggear_warning(logger, &mutex_logger, "No se encontró segmento %d en tabla de segmentos del contexto de PID %u al liberar", id_segmento, contexto->pid);
         int op_notificar = OP_MEM_FREE_FAIL;
@@ -547,7 +547,7 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
             int op = recibir_operacion(socket_swap);
             t_list* resp = recibir_paquete(socket_swap);
             if (op != OP_LEIDO_SWAP || !resp || list_size(resp) < 1) {
-                loggear_error(logger, &mutex_logger, "desuspender_proceso: respuesta invalida de swap al leer en el bloque %d el segmento %d del proceso %d", bloque_swap, segmento->id, pid);
+                loggear_error(logger, &mutex_logger, "desuspender_proceso: respuesta invalida de swap al leer en el bloque %d el segmento %d del proceso %d", bloque_swap, segmentoAEscribir->id, pid);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
                 return;
             }
@@ -559,10 +559,8 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
             list_replace(binarioSwap, bloque_swap, false);
             pthread_mutex_unlock(&mutexBinarioSwap);
 
-            uint32_t tamanio_bloque = segmentoAEscribir->limite % size_block_swap;
-            if(tamanio_bloque == 0) tamanio_bloque = size_block_swap;
-
-            escribir_memoria(segmentoAEscribir, datos, tamanio_bloque);
+            //escribir en memoria el bloque (o la parte con contenido) leído
+            escribir_memoria(segmentoAEscribir, datos);
         }
         free(segmentoAEscribir);
     }
@@ -653,7 +651,7 @@ bool pseudo_alloc(t_segmentoMem* segmento, t_list* tabla_segmentos, t_list* tabl
     
     //agregar segmento a tabla general
     t_segmentoMem* nuevoSegmentoGral = malloc(sizeof(t_segmentoMem));
-    nuevoSegmentoGral->pid = contexto->pid;
+    nuevoSegmentoGral->pid = segmento->pid;
     nuevoSegmentoGral->id = segmento->id;
     nuevoSegmentoGral->base = baseAsignar;
     nuevoSegmentoGral->limite = segmento->limite;
