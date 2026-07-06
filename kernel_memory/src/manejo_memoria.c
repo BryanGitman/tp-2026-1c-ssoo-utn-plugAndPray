@@ -404,8 +404,10 @@ void suspender_proceso(uint32_t pid, int socket_swap){
     procesoSwap->pid = pid;
     procesoSwap->segmentos = list_create();
     //pasar los seg del contexto (leer) a swap(escribir)
+loggear_info(logger, &mutex_logger,"1");
     for (int i = 0; i < list_size(contexto->tabla_segmentos); i++)
     {
+loggear_info(logger, &mutex_logger,"2");
         t_segmento* segmento = list_get(contexto->tabla_segmentos, i);
 
         t_segmentoSwap* segmentoSwap = malloc(sizeof(t_segmentoSwap));
@@ -413,9 +415,11 @@ void suspender_proceso(uint32_t pid, int socket_swap){
         segmentoSwap->limite = segmento->limite;
         segmentoSwap->bloques = list_create();
         int cant_bloques = (segmento->limite + size_block_swap - 1) / size_block_swap;
+loggear_info(logger, &mutex_logger,"3");
         //por cada bloque en el que tenemos que dividir al segmento en swap, hacemos lectura y escritura
         for (int k = 0; k < cant_bloques; k++)
         {
+loggear_info(logger, &mutex_logger,"4");
             // leer parte del segmento
             t_segmentoMem* pseudoSegmento = malloc(sizeof(t_segmentoMem));
             pseudoSegmento->pid = pid;
@@ -423,28 +427,34 @@ void suspender_proceso(uint32_t pid, int socket_swap){
             pseudoSegmento->base = segmento->base + (k * size_block_swap);
             pseudoSegmento->limite = (k == cant_bloques - 1) ? (segmento->limite - (k * size_block_swap)) : size_block_swap;
             void* contenidoBloque = leer_memoria(pseudoSegmento);
-
+loggear_info(logger, &mutex_logger,"5");
             uint32_t j; // posicion del bloque en swap
             pthread_mutex_lock(&mutexBinarioSwap);
             for (j = 0; j < size_swap/size_block_swap; j++)
             {
+loggear_info(logger, &mutex_logger,"6");
                 if(list_get(binarioSwap, j) == true) continue;
                 break;
             }
-
+loggear_info(logger, &mutex_logger,"7");
             // escribir en swap en el bloque j
             t_paquete* paquete = crear_paquete();
             paquete->codigo_operacion = OP_ESCRIBIR_SWAP;
             agregar_a_paquete(paquete, &j, sizeof(j));
-            agregar_a_paquete(paquete, &contenidoBloque, pseudoSegmento->limite);
+            agregar_a_paquete(paquete, contenidoBloque, pseudoSegmento->limite);
+loggear_info(logger, &mutex_logger,"Antes de enviar");
             enviar_paquete(paquete, socket_swap);
+loggear_info(logger, &mutex_logger,"despues de enviar");
             eliminar_paquete(paquete);
-
+            
+loggear_info(logger, &mutex_logger,"esperar");
             int op = recibir_operacion(socket_swap);
             if (op != OP_ESCRITO_SWAP) {
+                pthread_mutex_unlock(&mutexBinarioSwap);
                 loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir en el bloque %d el segmento %d del proceso %d", j, segmento->id, pid);
                 return;
             }
+loggear_info(logger, &mutex_logger,"recibido");
             //agrego a la lista de bloques de swap del segmento
             list_add(segmentoSwap->bloques, j);
 
@@ -452,15 +462,16 @@ void suspender_proceso(uint32_t pid, int socket_swap){
             list_replace(binarioSwap, j, true);
             pthread_mutex_unlock(&mutexBinarioSwap);
         }
+loggear_info(logger, &mutex_logger,"8");
         list_add(procesoSwap->segmentos, segmentoSwap); //agrego el segmento a los swapeados del proceso
-
+loggear_info(logger, &mutex_logger,"9");
         //eliminar el segmento de la tabla general de segmentos
         t_segmentoMem* segmentoGral = buscar_segmentoMem_por_id(tablaGeneralSegmentos, segmento->id, pid);
         pthread_mutex_lock(&mutexTablaGeneralSegmentos);
         list_remove_element(tablaGeneralSegmentos, segmentoGral);
         pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
         free(segmentoGral);
-
+loggear_info(logger, &mutex_logger,"10");
         //marcar hueco libre en la tabla de huecos libres
         t_hueco* segmentont = malloc(sizeof(t_hueco));
         segmentont->base = segmento->base;
@@ -471,11 +482,14 @@ void suspender_proceso(uint32_t pid, int socket_swap){
         pthread_mutex_lock(&mutexTablaHuecosLibres);
         list_add(tablaHuecosLibres, segmentont);
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
+loggear_info(logger, &mutex_logger,"11");
     }
+loggear_info(logger, &mutex_logger,"12");
     //agregar el proceso a la tabla de procesos swapeados
     pthread_mutex_lock(&mutexTablaProcesosSwap);
     list_add(tablaProcesosSwap, procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
+loggear_info(logger, &mutex_logger,"13");
 }
 
 void desuspender_proceso(uint32_t pid, int socket_swap){
@@ -565,8 +579,8 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
         free(segmentoAEscribir);
     }
     //actualizar tabla de segmentos del contexto con la nueva tabla de segmentos del contexto (same con todo)
-    pthread_mutex_lock(&mutexListaContextos);
     t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
+    pthread_mutex_lock(&mutexListaContextos);
     list_destroy_and_destroy_elements(contexto->tabla_segmentos, free);
     contexto->tabla_segmentos = tablaSegmentosContextoCopia;
     pthread_mutex_unlock(&mutexListaContextos);

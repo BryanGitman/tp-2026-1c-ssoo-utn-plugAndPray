@@ -94,7 +94,9 @@ int main(int argc, char* argv[]) {
     eliminar_paquete(p);
 
     while(1) {
+        loggear_info(logger, &mutex_logger, "Esperando operacción..");
         int cod_op=recibir_operacion(socket_memory); 
+        loggear_info(logger, &mutex_logger, "Recibí una operaación!");
         if (cod_op <= 0) {
             loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Memory");
             break;
@@ -102,6 +104,7 @@ int main(int argc, char* argv[]) {
 
         switch (cod_op) {
             case OP_ESCRIBIR_SWAP:{
+                loggear_info(logger, &mutex_logger,"Llegó una petición de escritura");
                 t_list* campos = recibir_paquete(socket_memory);
                 if (!campos || list_size(campos) < 2) {
                     loggear_error(logger, &mutex_logger, "Escribir paquete mal formado");
@@ -130,6 +133,7 @@ int main(int argc, char* argv[]) {
             }
 
             case OP_LEER_SWAP:{
+                loggear_info(logger, &mutex_logger,"Llegó una petición de lectura");
                 t_list* campos = recibir_paquete(socket_memory);
                 if (!campos || list_size(campos) < 1) {
                     loggear_error(logger, &mutex_logger, "Leer paquete mal formado");
