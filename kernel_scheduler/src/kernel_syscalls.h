@@ -16,6 +16,10 @@ extern uint32_t pid_stdout_pendiente;
 extern pthread_mutex_t mutex_stdout_pendiente;
 extern uint32_t pid_stdin_pendiente;
 extern pthread_mutex_t mutex_stdin_pendiente;
+extern uint32_t pid_mem_alloc_pendiente;
+extern pthread_mutex_t mutex_mem_alloc_pendiente;
+extern uint32_t pid_mem_free_pendiente;
+extern pthread_mutex_t mutex_mem_free_pendiente;
 
 
 void confirmar_proceso_creado(uint32_t pid);

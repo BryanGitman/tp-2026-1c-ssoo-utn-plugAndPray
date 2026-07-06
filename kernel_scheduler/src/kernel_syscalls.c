@@ -11,6 +11,10 @@ t_list*         procesos_pendientes_memory;
 pthread_mutex_t mutex_pendientes_memory = PTHREAD_MUTEX_INITIALIZER;
 uint32_t pid_stdout_pendiente = 0;
 pthread_mutex_t mutex_stdout_pendiente = PTHREAD_MUTEX_INITIALIZER;
+uint32_t pid_mem_alloc_pendiente = 0;
+pthread_mutex_t mutex_mem_alloc_pendiente = PTHREAD_MUTEX_INITIALIZER;
+uint32_t pid_mem_free_pendiente = 0;
+pthread_mutex_t mutex_mem_free_pendiente = PTHREAD_MUTEX_INITIALIZER;
 
 void inicializar_syscalls() {
     io_stdin = list_create();
@@ -424,6 +428,10 @@ t_ioSTDIN* buscar_stdin_info_por_pid(int pid) {
 }
 
 void manejar_mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, int socket_memory) {
+    pthread_mutex_lock(&mutex_mem_alloc_pendiente);
+    pid_mem_alloc_pendiente = pid;
+    pthread_mutex_unlock(&mutex_mem_alloc_pendiente);
+
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_MEM_ALLOC;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
@@ -438,6 +446,10 @@ void manejar_mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, int
 }
 
 void manejar_mem_free(uint32_t pid, uint32_t dir_logica, int socket_memory) {
+    pthread_mutex_lock(&mutex_mem_free_pendiente);
+    pid_mem_free_pendiente = pid;
+    pthread_mutex_unlock(&mutex_mem_free_pendiente);
+
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_MEM_FREE;
     agregar_a_paquete(p, &pid, sizeof(uint32_t));

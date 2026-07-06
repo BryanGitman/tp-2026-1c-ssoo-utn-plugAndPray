@@ -263,19 +263,39 @@ void *atender_servidor_avisos(void *arg) {
                 break;
             }
             case OP_MEM_ALLOC_OK: {
-                loggear_info(logger, &mutex_logger, "Memoria asignada correctamente");
+                pthread_mutex_lock(&mutex_mem_alloc_pendiente);
+                uint32_t pid = pid_mem_alloc_pendiente;
+                pthread_mutex_unlock(&mutex_mem_alloc_pendiente);
+
+                loggear_info(logger, &mutex_logger, "(%u) Memoria asignada correctamente", pid);
+                replanificar(pid);
                 break;
             }
             case OP_MEM_ALLOC_FAIL: {
-                loggear_error(logger, &mutex_logger, "Fallo al asignar memoria");
+                pthread_mutex_lock(&mutex_mem_alloc_pendiente);
+                uint32_t pid = pid_mem_alloc_pendiente;
+                pthread_mutex_unlock(&mutex_mem_alloc_pendiente);
+
+                loggear_error(logger, &mutex_logger, "(%u) Fallo al asignar memoria - finalizando proceso", pid);
+                finalizar_proceso_syscall(pid, socket_memory_peticiones);
                 break;
             }
             case OP_MEM_FREE_OK: {
-                loggear_info(logger, &mutex_logger, "Memoria liberada correctamente");
+                pthread_mutex_lock(&mutex_mem_free_pendiente);
+                uint32_t pid = pid_mem_free_pendiente;
+                pthread_mutex_unlock(&mutex_mem_free_pendiente);
+
+                loggear_info(logger, &mutex_logger, "(%u) Memoria liberada correctamente", pid);
+                replanificar(pid);
                 break;
             }
             case OP_MEM_FREE_FAIL: {
-                loggear_error(logger, &mutex_logger, "Fallo al liberar memoria");
+                pthread_mutex_lock(&mutex_mem_free_pendiente);
+                uint32_t pid = pid_mem_free_pendiente;
+                pthread_mutex_unlock(&mutex_mem_free_pendiente);
+
+                loggear_error(logger, &mutex_logger, "(%u) Fallo al liberar memoria - finalizando proceso", pid);
+                finalizar_proceso_syscall(pid, socket_memory_peticiones);
                 break;
             }
             default:
