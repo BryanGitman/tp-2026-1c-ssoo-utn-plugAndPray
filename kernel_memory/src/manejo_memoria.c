@@ -63,7 +63,7 @@ bool ordenar_huecos_por_base(void* a, void* b) {
     return ((t_hueco*)a)->base < ((t_hueco*)b)->base;
 }
 
-void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio) {
+bool mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio) {
     //buscar en la tabla de huecos libres con best o worst fit, sino compactar
     char* algoritmo = config_get_string_value(cfg, "ALLOCATION_STRATEGY");
     int delay_compactacion = config_get_int_value(cfg, "COMPACTION_DELAY")*1000;
@@ -93,15 +93,29 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
     huecoAsignar = buscar_hueco(tablaHuecosLibres, tamanio, cond); //de acuerdo al algoritmo, usa una u otra condición
     pthread_mutex_unlock(&mutexTablaHuecosLibres);
 
-    if(huecoAsignar == NULL && tamanio_total_libre >= tamanio) { //si no encuentra un hueco, hay que COMPACTAAAAAR
-        loggear_warning(logger, &mutex_logger, "PID: %d - No se encontró hueco para asignar segmento %d de tamaño %d, intentando compactar", contexto->pid, id_segmento, tamanio);
-        compactar_memoria(delay_compactacion);
-        pthread_mutex_lock(&mutexTablaHuecosLibres);
-        huecoAsignar = list_get(tablaHuecosLibres, 0); //después de compactar debería quedar un único hueco con toda la memoria libre
-        pthread_mutex_unlock(&mutexTablaHuecosLibres);
-        if(huecoAsignar->limite < tamanio) { //y si sigue sin haber suficiente espacio, estamos en el horno
-            loggear_warning(logger, &mutex_logger, "PID: %d - No se pudo crear segmento %d de tamaño %d", contexto->pid, id_segmento, tamanio);
-            return; //(?)hay que cortar la ejecución
+    if (huecoAsignar == NULL) {
+        pthread_mutex_lock(&mutexTamanioTotalLibre);
+        uint32_t libre_actual = tamanio_total_libre;
+        pthread_mutex_unlock(&mutexTamanioTotalLibre);
+
+        if (libre_actual >= tamanio) {
+            // Hay espacio total suficiente pero fragmentado: compactar y reintentar
+            loggear_warning(logger, &mutex_logger,
+                "PID: %d - No se encontró hueco para asignar segmento %d de tamaño %d, intentando compactar",
+                contexto->pid, id_segmento, tamanio);
+            compactar_memoria(delay_compactacion);
+            pthread_mutex_lock(&mutexTablaHuecosLibres);
+            huecoAsignar = list_is_empty(tablaHuecosLibres) ? NULL : list_get(tablaHuecosLibres, 0);
+            pthread_mutex_unlock(&mutexTablaHuecosLibres);
+        }
+
+        // Si sigue sin haber hueco (ni compactando alcanzó, o directamente no había memoria
+        // total suficiente): FALLA, sin tocar huecoAsignar->algo.
+        if (huecoAsignar == NULL || huecoAsignar->limite < tamanio) {
+            loggear_warning(logger, &mutex_logger,
+                "PID: %d - No se pudo crear segmento %d de tamaño %d (memoria insuficiente)",
+                contexto->pid, id_segmento, tamanio);
+            return false;
         }
     }
 
@@ -138,13 +152,11 @@ void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t ta
     nuevoSegmento->base = baseAsignar;
     nuevoSegmento->limite = tamanio;
 
-    if (contexto) {
-        pthread_mutex_lock(&mutexListaContextos);
-        list_add(contexto->tabla_segmentos, nuevoSegmento);
-        pthread_mutex_unlock(&mutexListaContextos);
-    } else {
-        loggear_warning(logger, &mutex_logger, "No se encontró contexto para PID %u al asignar segmento %d", contexto->pid, id_segmento);
-    }
+    pthread_mutex_lock(&mutexListaContextos);
+    list_add(contexto->tabla_segmentos, nuevoSegmento);
+    pthread_mutex_unlock(&mutexListaContextos);
+
+    return true;
 }
 
 void* compactar_memoria(int delay_compactacion) {

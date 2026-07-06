@@ -62,7 +62,7 @@ t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_se
 t_hueco* buscar_hueco(t_list* tabla_huecos, uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));
 bool ordenar_por_base(void* a, void* b);
 
-void mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio);
+bool mem_alloc(t_contexto_ejecucion* contexto, uint32_t id_segmento, uint32_t tamanio);
 void* compactar_memoria(int delay_compactacion);
 void mover_segmento(t_segmentoMem* segmento, uint32_t nueva_base);
 void actualizar_segmento_contexto(t_segmentoMem* segmento, uint32_t nueva_base);

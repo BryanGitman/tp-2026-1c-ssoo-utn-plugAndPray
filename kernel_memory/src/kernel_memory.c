@@ -383,14 +383,16 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     break;
                 }
                 
-                mem_alloc(unContexto, id_segmento, tamanio);
+                bool asignado = mem_alloc(unContexto, id_segmento, tamanio);
 
-                loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 t_paquete* resp = crear_paquete();
-                resp->codigo_operacion = OP_MEM_ALLOC_OK;
+                resp->codigo_operacion = asignado ? OP_MEM_ALLOC_OK : OP_MEM_ALLOC_FAIL;
                 agregar_a_paquete(resp, &pid, sizeof(uint32_t));
                 enviar_paquete(resp, socket_scheduler_avisos);
                 eliminar_paquete(resp);
+
+                if (asignado)
+                    loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
