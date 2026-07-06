@@ -149,9 +149,13 @@ void revisar_y_des_suspender();
 bool criterio_des_suspension(void* a, void* b);
 void* hilo_timer_suspension(void* arg);
 
-// Mediano plazo: consulta/notificación a Kernel Memory
-bool consultar_lugar_en_instancia_memoria(uint32_t pid);
-void notificar_des_suspension_a_memory(uint32_t pid);
+// Mediano plazo: pedido de des-suspensión a Kernel Memory
+// Es un único pedido bloqueante (OP_SOLICITAR_DESUSPENSION): Kernel Memory decide
+// si el proceso entra sin compactar y, en ese caso, YA lo deja desuspendido antes
+// de contestar. Si hace falta compactar, no lo desuspende y avisa con hay_espacio=0
+// (dispara la compactación en paralelo y el Scheduler reintentará más tarde, al
+// recibir OP_COMPACTACION_FINALIZADA).
+bool intentar_desuspender_proceso(uint32_t pid);
 void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio); // llamado desde kernel_scheduler.c al recibir OP_RESPUESTA_ESPACIO_SUSPENDIDO
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
