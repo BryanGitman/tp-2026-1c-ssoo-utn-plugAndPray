@@ -8,6 +8,8 @@
 extern t_log* logger; 
 extern pthread_mutex_t mutex_logger;
 
+extern t_config *cfg;
+
 struct proceso_nuevo {
     uint32_t pid;
     char* path_instrucciones;

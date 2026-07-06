@@ -92,7 +92,7 @@ void leer_memoria(int sock)
 {
     t_list* campos = recibir_paquete(sock);
     if (!campos || list_size(campos) < 2) {
-        loggear_error(logger, &mutex_logger, "OP_LEER_STICK: paquete mal formado");
+        loggear_error(logger, &mutex_logger, "Leer paquete mal formado");
         if (campos) list_destroy_and_destroy_elements(campos, free);
         return;
     }
@@ -134,7 +134,7 @@ void escribir_memoria(int sock)
 {
     t_list* campos = recibir_paquete(sock);
     if (!campos || list_size(campos) < 3) {
-        loggear_error(logger, &mutex_logger, "OP_ESCRIBIR_STICK: paquete mal formado");
+        loggear_error(logger, &mutex_logger, "Escribir paquete mal formado");
         if (campos) list_destroy_and_destroy_elements(campos, free);
         return;
     }

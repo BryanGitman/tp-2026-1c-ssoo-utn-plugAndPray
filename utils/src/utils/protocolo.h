@@ -41,11 +41,13 @@ enum op_code {
     OP_ESCRIBIR = 2008, // CPU -> Memory Stick: pide escribir bytes
     MOTIVO_SEG_FAULT,
     //Memory Stick
-    OP_LEIDO = 3001, //Stick -> Memory: envía el tamaño y el contenido de lo que leyó
-    OP_ESCRITO = 3002, //Stick -> Memory: confirma que se escribió
+    OP_LEIDO = 3001, //Stick -> Memory || CPU: envía el tamaño y el contenido de lo que leyó
+    OP_ESCRITO = 3002, //Stick -> Memory || CPU: confirma que se escribió
 
     //Swap
     //OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque. OjO,idem stick
+    OP_ESCRITO_SWAP = 4001, //Swap -> Memory: confima que la escritura fue exitosa
+    OP_LEIDO_SWAP = 4002, //Swap -> Memory: devuelve el contenido leído
 
     // Scheduler
     OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso
@@ -88,6 +90,8 @@ enum op_code {
     OP_ESCRIBIR_STICK = 7015, // Memory -> Stick: le avisa a stick que tiene que escribir
     OP_COMPACTACION_FINALIZADA = 7016, // Memory -> Scheduler: le avisa a scheduler que la compactación finalizó para que pueda seguir con los procesos
     OP_PROCESO_LIBERADO = 7017, // Memory -> Scheduler: le avisa a scheduler que el proceso fue liberado por finalización de proceso o por bloqueo de proceso
+    OP_ESCRIBIR_SWAP = 7018, // Memory -> Swap: le avisa a swap que tiene que escribir
+    OP_LEER_SWAP = 7019, // Memory -> Swap: le avisa a swap que tiene que leer
 };
 
 #endif
