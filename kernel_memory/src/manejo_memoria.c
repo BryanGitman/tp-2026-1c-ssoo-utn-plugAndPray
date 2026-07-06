@@ -425,7 +425,7 @@ void suspender_proceso(uint32_t pid, int socket_swap){
             void* contenidoBloque = leer_memoria(pseudoSegmento);
 
             uint32_t j; // posicion del bloque en swap
-            pthead_mutex_lock(&mutexBinarioSwap);
+            pthread_mutex_lock(&mutexBinarioSwap);
             for (j = 0; j < size_swap/size_block_swap; j++)
             {
                 if(list_get(binarioSwap, j) == true) continue;
@@ -567,17 +567,17 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
     //actualizar tabla de segmentos del contexto con la nueva tabla de segmentos del contexto (same con todo)
     pthread_mutex_lock(&mutexListaContextos);
     t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
-    list_remove_and_destroy_elements(contexto->tabla_segmentos, free);
+    list_destroy_and_destroy_elements(contexto->tabla_segmentos, free);
     contexto->tabla_segmentos = tablaSegmentosContextoCopia;
     pthread_mutex_unlock(&mutexListaContextos);
 
     pthread_mutex_lock(&mutexTablaGeneralSegmentos);
-    list_remove_and_destroy_elements(tablaGeneralSegmentos, free);
+    list_destroy_and_destroy_elements(tablaGeneralSegmentos, free);
     tablaGeneralSegmentos = tablaSegmentosContextoCopia;
     pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
 
     pthread_mutex_lock(&mutexTablaHuecosLibres);
-    list_remove_and_destroy_elements(tablaHuecosLibres, free);
+    list_destroy_and_destroy_elements(tablaHuecosLibres, free);
     tablaHuecosLibres = tablaHuecosLibresCopia;
     pthread_mutex_unlock(&mutexTablaHuecosLibres);
 
@@ -587,7 +587,7 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
 
     //eliminamos proceso de los swappeados
     pthread_mutex_lock(&mutexTablaProcesosSwap);
-    list_remove_and_destroy_elements(procesoSwap->segmentos, free);
+    list_destroy_and_destroy_elements(procesoSwap->segmentos, free);
     list_remove_element(tablaProcesosSwap, procesoSwap);
     free(procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
