@@ -94,7 +94,7 @@ int main(int argc, char* argv[]) {
     eliminar_paquete(p);
 
     while(1) {
-        loggear_info(logger, &mutex_logger, "Esperando operacción..");
+        loggear_info(logger, &mutex_logger, "Esperando operación..");
         int cod_op=recibir_operacion(socket_memory); 
         loggear_info(logger, &mutex_logger, "Recibí una operaación!");
         if (cod_op <= 0) {
