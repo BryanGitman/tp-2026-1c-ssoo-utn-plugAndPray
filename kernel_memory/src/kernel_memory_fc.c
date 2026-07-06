@@ -250,7 +250,7 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
 
     int cant_segmentos = *(int*) list_get(campos, index_contexto + 1);
 
-    if ((3 + cant_segmentos) > list_size(campos)) {
+    if ((index_contexto + 2 + cant_segmentos) > list_size(campos)) {
         loggear_error(logger, &mutex_logger, "cant_segmentos inválido: %d", cant_segmentos);
         free(registros);
         return;
@@ -265,7 +265,7 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
     }
 
     // Armar contexto nuevo
-    t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
+    t_contexto_ejecucion* contextoNuevo = calloc(1,sizeof(t_contexto_ejecucion));
     contextoNuevo->pid             = pid;
     contextoNuevo->registros       = registros;
     contextoNuevo->tabla_segmentos = tabla_segmentos;

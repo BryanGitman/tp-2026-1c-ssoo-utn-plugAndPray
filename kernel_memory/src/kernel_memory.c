@@ -353,16 +353,19 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
             }
             case OP_MEM_ALLOC: {
                 t_list* campos = recibir_paquete(sock);
-                uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
-                uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
-                uint32_t tamanio = (uint32_t) atoi((char*) list_get(campos, 2));
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                uint32_t id_segmento = *(uint32_t*) list_get(campos, 1);
+                uint32_t tamanio = *(uint32_t*) list_get(campos, 2);
 
-                actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
+                //actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
 
                 if(tamanio > tamanio_memoria) { //el tamaño del segmento no puede ser mayor que el total
                     loggear_warning(logger, &mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
-                    int op_notificar = OP_MEM_ALLOC_FAIL;
-                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                    t_paquete* resp = crear_paquete();
+                    resp->codigo_operacion = OP_MEM_ALLOC_FAIL;
+                    agregar_a_paquete(resp, &pid, sizeof(uint32_t));
+                    enviar_paquete(resp, socket_scheduler_avisos);
+                    eliminar_paquete(resp);
 
                     list_destroy_and_destroy_elements(campos, free);
                     break;
@@ -370,8 +373,11 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 t_contexto_ejecucion *unContexto = buscar_contexto_por_pid(pid);
                 if(buscar_segmento_por_id(unContexto->tabla_segmentos, id_segmento)) { //no se pueden crear dos segmentos con el mismo id para un mismo proceso
                     loggear_warning(logger, &mutex_logger, "PID: %d - Ya existe segmento con ID %d", pid, id_segmento);
-                    int op_notificar = OP_MEM_ALLOC_FAIL;
-                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                    t_paquete* resp = crear_paquete();
+                    resp->codigo_operacion = OP_MEM_ALLOC_FAIL;
+                    agregar_a_paquete(resp, &pid, sizeof(uint32_t));
+                    enviar_paquete(resp, socket_scheduler_avisos);
+                    eliminar_paquete(resp);
 
                     list_destroy_and_destroy_elements(campos, free); //no lo agrego en mem_alloc por esto, para no pasar campos
                     break;
@@ -380,18 +386,21 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 mem_alloc(unContexto, id_segmento, tamanio);
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
-                int op_notificar = OP_MEM_ALLOC_OK;
-                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                t_paquete* resp = crear_paquete();
+                resp->codigo_operacion = OP_MEM_ALLOC_OK;
+                agregar_a_paquete(resp, &pid, sizeof(uint32_t));
+                enviar_paquete(resp, socket_scheduler_avisos);
+                eliminar_paquete(resp);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_MEM_FREE: {
                 t_list* campos = recibir_paquete(sock);
-                uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
-                uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                uint32_t id_segmento = *(uint32_t*) list_get(campos, 1);
 
-                actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
+                //actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
 
                 t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
                 
@@ -674,7 +683,7 @@ void *atender_cliente(void *arg)
             loggear_info(logger, &mutex_logger,"## Memory Stick de %d bytes Conectada", size_stick);
             loggear_info(logger, &mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
             
-            t_hueco* ultimoHueco;
+            t_hueco* ultimoHueco=NULL;
             pthread_mutex_lock(&mutexTablaHuecosLibres);
             if(!list_is_empty(tablaHuecosLibres)){
                 ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);

@@ -356,8 +356,11 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
 
     if (segmentoGral == NULL) {
         loggear_warning(logger, &mutex_logger, "No se encontró segmento %d para PID %u en tabla general al liberar", id_segmento, contexto->pid);
-        int op_notificar = OP_MEM_FREE_FAIL;
-        send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+        t_paquete* resp = crear_paquete();
+        resp->codigo_operacion = OP_MEM_FREE_FAIL;
+        agregar_a_paquete(resp, &(contexto->pid), sizeof(uint32_t));
+        enviar_paquete(resp, socket_scheduler_avisos);
+        eliminar_paquete(resp);
         return;
     }
 
@@ -388,13 +391,21 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
         list_remove_element(contexto->tabla_segmentos, segmentoContexto);
         pthread_mutex_unlock(&mutexListaContextos);
         free(segmentoContexto);
-        int op_notificar = OP_MEM_FREE_OK;
-        send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+
+        t_paquete* resp = crear_paquete();
+        resp->codigo_operacion = OP_MEM_FREE_OK;
+        agregar_a_paquete(resp, &(contexto->pid), sizeof(uint32_t));
+        enviar_paquete(resp, socket_scheduler_avisos);
+        eliminar_paquete(resp);
+        
         loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", contexto->pid, id_segmento);
     } else {
         loggear_warning(logger, &mutex_logger, "No se encontró segmento %d en tabla de segmentos del contexto de PID %u al liberar", id_segmento, contexto->pid);
-        int op_notificar = OP_MEM_FREE_FAIL;
-        send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+        t_paquete* resp = crear_paquete();
+        resp->codigo_operacion = OP_MEM_FREE_FAIL;
+        agregar_a_paquete(resp, &(contexto->pid), sizeof(uint32_t));
+        enviar_paquete(resp, socket_scheduler_avisos);
+        eliminar_paquete(resp);
     }
 }
 
