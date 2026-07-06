@@ -112,7 +112,7 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
 
 
 t_pcb* buscar_pcb_por_pid(uint32_t pid) {
-    t_cola_mutex* colas[] = { cola_new, cola_ready, cola_execute, cola_block, cola_exit };
+    t_cola_mutex* colas[] = { cola_new, cola_ready, cola_execute, cola_block, cola_exit, cola_susp_block, cola_susp_ready };
     int n_colas = sizeof(colas) / sizeof(colas[0]);
 
     for (int c = 0; c < n_colas; c++) {

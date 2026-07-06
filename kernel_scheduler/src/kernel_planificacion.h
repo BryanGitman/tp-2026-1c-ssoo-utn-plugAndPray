@@ -26,6 +26,7 @@ typedef struct {
     uint32_t prioridadOriginal;
     estado estadoActual;
     sem_t sem_cancelado; // q el timer le pertenezca al proceso
+    uint32_t generacion_bloqueo;
 } t_pcb;
 typedef enum {
     ALGORITMO_FIFO,
@@ -56,6 +57,7 @@ typedef struct {
 typedef struct {
     uint32_t pid;
     int timeout_ms;
+    uint32_t generacion_esperada;
 } t_suspension_args;
 
 extern t_cola_cmn** colas_cmn;
@@ -80,6 +82,8 @@ extern t_cola_mutex* cola_exit;
 extern t_cola_mutex* cola_block;
 extern t_cola_mutex* cola_ready;
 extern t_cola_mutex* cola_execute;
+extern t_cola_mutex* cola_susp_block;
+extern t_cola_mutex* cola_susp_ready;
 
 extern sem_t sem_hayNew;
 extern sem_t sem_hayReady;
@@ -93,6 +97,15 @@ extern pthread_mutex_t  mutex_pendientes_memory;
 
 extern bool algoritmo_es_cmn;
 extern bool preemption_habilitado;
+
+// --- Sincronización para la consulta de espacio en des-suspensión (mediano plazo) ---
+// Como socket_memory_peticiones es asincrónico (la respuesta la procesa el hilo
+// atender_servidor_peticiones y no quien hizo el pedido), usamos un semáforo +
+// una "casilla" compartida para bloquear a quien pregunta hasta tener la respuesta.
+extern pthread_mutex_t mutex_consulta_espacio;
+extern sem_t sem_respuesta_espacio;
+extern bool  respuesta_hay_espacio;
+extern uint32_t pid_consulta_espacio_actual;
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);
 void *planificador_largo_plazo(void* arg);
@@ -135,5 +148,14 @@ void mover_a_ready_frente(t_pcb* pcb);
 void revisar_y_des_suspender();
 bool criterio_des_suspension(void* a, void* b);
 void* hilo_timer_suspension(void* arg);
+
+// Mediano plazo: pedido de des-suspensión a Kernel Memory
+// Es un único pedido bloqueante (OP_SOLICITAR_DESUSPENSION): Kernel Memory decide
+// si el proceso entra sin compactar y, en ese caso, YA lo deja desuspendido antes
+// de contestar. Si hace falta compactar, no lo desuspende y avisa con hay_espacio=0
+// (dispara la compactación en paralelo y el Scheduler reintentará más tarde, al
+// recibir OP_COMPACTACION_FINALIZADA).
+bool intentar_desuspender_proceso(uint32_t pid);
+void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio); // llamado desde kernel_scheduler.c al recibir OP_RESPUESTA_ESPACIO_SUSPENDIDO
 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_

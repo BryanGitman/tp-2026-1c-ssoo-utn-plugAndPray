@@ -136,19 +136,17 @@ void *atender_scheduler_peticiones(void *arg) {
         switch (cod_op) {
             case OP_ENVIAR_PID: {
                 uint32_t pid = recibir_pid(socket_scheduler_peticiones);
-                t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
-                if (contexto == NULL) break;
                 pthread_mutex_lock(&mutex_interrupcion);
                 pid_ejecutando = pid;
                 motivo_interrupcion = 0;
                 pthread_mutex_unlock(&mutex_interrupcion);
+
+                t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
+                if (contexto == NULL) break;
                 ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler_peticiones);
                 eliminar_contexto(contexto);
                 break;
             }
-            default:
-                loggear_warning(logger, &mutex_logger, "Op desconocida en peticiones: %d, sock=%d", cod_op,socket_scheduler_peticiones);
-                break;
         }
     }
     return NULL;
