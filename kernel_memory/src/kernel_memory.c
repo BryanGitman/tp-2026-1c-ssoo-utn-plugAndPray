@@ -107,8 +107,18 @@ void cerrar_servidor()
         tablaHuecosLibres = NULL;
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
     }
-    //if (size_swap) { free(size_swap); size_swap = NULL; }
-    //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
+    if(binarioSwap){
+        pthread_mutex_lock(&mutexBinarioSwap);
+        list_destroy_and_destroy_elements(binarioSwap, free);
+        binarioSwap = NULL;
+        pthread_mutex_unlock(&mutexBinarioSwap);
+    }
+    if(tablaProcesosSwap){
+        pthread_mutex_lock(&mutexTablaProcesosSwap);
+        list_destroy_and_destroy_elements(tablaProcesosSwap, free);
+        tablaProcesosSwap = NULL;
+        pthread_mutex_unlock(&mutexTablaProcesosSwap);
+    }
 
     loggear_info(logger, &mutex_logger, "KERNEL MEMORY cerrado correctamente.");
 
@@ -124,7 +134,7 @@ void cerrar_servidor()
 }
 
 static void uso(const char* prog){
-    fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
+    fprintf(stderr, "Uso: %s <kernel_memory.config>\n", prog);
 }
 
 void sigint(int signum) {
@@ -313,14 +323,30 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 destruir_proceso(proceso);
 
                 list_destroy_and_destroy_elements(campos, free);
+
+                int op_notificar = OP_PROCESO_LIBERADO;
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
                 break;
             }
-            case OP_SUSPENDER_PROCESO : {
+            case OP_SUSPENDER_PROCESO: {
                 t_list* campos = recibir_paquete(sock);
                 int pid = *(int*) list_get(campos, 0);
-                loggear_info(logger, &mutex_logger, "PID: %d - Bloquear Proceso", pid);
+                loggear_info(logger, &mutex_logger, "PID: %d - Suspendar Proceso", pid);
 
-                // Implementar lógica de bloqueo aquí (mandar a swap)
+                suspender_proceso(pid, socket_swap);
+
+                list_destroy_and_destroy_elements(campos, free);
+
+                int op_notificar = OP_PROCESO_LIBERADO;
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                break;
+            }
+            case OP_SOLICITAR_DESUSPENSION: {
+                t_list* campos = recibir_paquete(sock);
+                int pid = *(int*) list_get(campos, 0);
+                loggear_info(logger, &mutex_logger, "PID: %d - Solicitar Desuspensión", pid);
+
+                desuspender_proceso(pid, socket_swap);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -351,7 +377,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     break;
                 }
                 
-                mem_alloc(unContexto, id_segmento, tamanio, cfg);
+                mem_alloc(unContexto, id_segmento, tamanio);
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
                 int op_notificar = OP_MEM_ALLOC_OK;
@@ -368,21 +394,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
 
                 t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
-                t_segmento* segmento = buscar_segmento_por_id(contexto->tabla_segmentos, id_segmento);
-                if (!segmento) {
-                    loggear_warning(logger, &mutex_logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
-                    int op_notificar = OP_MEM_FREE_FAIL;
-                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
                 
                 mem_free(contexto, id_segmento); //buscar_contexto_por_pid ya toma su propio mutex internamente
-
-                int op_notificar = OP_MEM_FREE_OK;
-                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-                loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -716,6 +729,13 @@ void *atender_cliente(void *arg)
             t_list* valores  = recibir_paquete(sock);
             size_block_swap  = *(uint32_t*) list_get(valores, 0);
             size_swap        = *(uint32_t*) list_get(valores, 1);
+
+            tablaProcesosSwap = list_create();
+            binarioSwap = list_create();
+            pthread_mutex_lock(&mutexBinarioSwap);
+            for (int i = 0; i < size_swap/size_block_swap; i++) list_add(binarioSwap, false);
+            pthread_mutex_unlock(&mutexBinarioSwap);
+
             list_destroy_and_destroy_elements(valores, free);
 
             socket_swap = sock;

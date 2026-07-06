@@ -344,7 +344,8 @@ void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint
 
 void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
  // MOV_IN (Registro Datos): Lee el valor de memoria correspondiente a la Direccion Logica que se encuentra en el Registro SI y lo almacena en el Registro Datos
-    
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+
     uint32_t dir_logica = leer_registro("SI", contexto->registros);
     uint32_t tamanio = tamanio_registro(operando1); // 1 byte si AX..DX, 4 bytes si EAX..EDX/SI/DI
 
@@ -365,14 +366,18 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     // paso 4: guardar el valor leido en el Registro Datos
     // escribir_registro hace el cast correcto: trunca a uint8_t si es AX/BX/CX/DX
     escribir_registro(operando1, valor, contexto->registros);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", contexto->pid, operando1); // LOG OBLIGATORIO
 
+    uint32_t valor_leido = leer_registro(operando1, contexto->registros);
+    loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido); // LOG OBLIGATORIO
+    
 }
     
     
 
 void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // MOV_OUT (Registro Datos): Lee el valor del Registro Datos y lo escribe en la direccion fisica de memoria obtenida a partir de la Direccion Logica almacenada en el Registro DI
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
+
     uint32_t dir_logica = leer_registro("DI", contexto->registros);
     uint32_t valor = leer_registro(operando1, contexto->registros);
     uint32_t tamanio = tamanio_registro(operando1); // mismo tamaño que el registro fuente
@@ -391,8 +396,7 @@ void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socke
     escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmento);
 
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
-
+    loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor); // LOG OBLIGATORIO
 }
     
     
@@ -423,9 +427,11 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
 
 void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // COPY_MEM (Registro Tamaño): Toma la direccion apuntada por el registro SI y copia la cantidad de bytes indicadas en el registro tamaño a la posición de memoria apuntada por el registro DI
-    uint32_t dir_origen  = leer_registro("SI", contexto->registros);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+
+    uint32_t dir_origen = leer_registro("SI", contexto->registros);
     uint32_t dir_destino = leer_registro("DI", contexto->registros);
-    uint32_t tamanio     = leer_registro(operando1, contexto->registros); // valor del registro tamaño
+    uint32_t tamanio = leer_registro(operando1, contexto->registros); // valor del registro tamaño
 
     // paso 1: traducir origen
     uint32_t df_origen = mmu_traducir_dl_df(dir_origen, tamanio, contexto);
@@ -449,6 +455,10 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoOrigen);
 
+    for (uint32_t i = 0; i < tamanio; i++) {
+        loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, df_origen + i, buffer[i]); // LOG OBLIGATORIO
+    }
+
     // paso 4: escribir buffer en el destino
     t_segmento* pseudoSegmentoDestino = malloc(sizeof(t_segmento));
     pseudoSegmentoDestino->base = df_destino;
@@ -456,8 +466,12 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     escribir_memoria(pseudoSegmentoDestino, buffer, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoDestino);
 
+    for (uint32_t i = 0; i < tamanio; i++) {
+        loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, df_destino + i, buffer[i]); // LOG OBLIGATORIO
+    }
+
     free(buffer);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+    
 }
     
     
