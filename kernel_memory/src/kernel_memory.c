@@ -331,7 +331,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
             case OP_SUSPENDER_PROCESO: {
                 t_list* campos = recibir_paquete(sock);
                 int pid = *(int*) list_get(campos, 0);
-                loggear_info(logger, &mutex_logger, "PID: %d - Suspendar Proceso", pid);
+                loggear_info(logger, &mutex_logger, "PID: %d - Suspender Proceso", pid);
 
                 suspender_proceso(pid, socket_swap);
 
