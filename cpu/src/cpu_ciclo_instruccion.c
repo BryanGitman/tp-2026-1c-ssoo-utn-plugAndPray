@@ -195,42 +195,6 @@ bool es_syscall(tipo_instruccion tipo) {
 
 // funciones auxiliares para ejecutar instrucciones--------------------------------
 
-/* funcion: dado el nombre del registro devuelve un puntero a su valor en registros (para MOV_IN, MOV_OUT)??
-void* obtener_registro(char* nombre, t_registros* registros) {
-    if( strcmp(nombre, "AX") == 0) 
-        return &registros->AX;
-
-    if( strcmp(nombre, "BX") == 0) 
-        return &registros->BX;
-
-    if( strcmp(nombre, "CX") == 0) 
-        return &registros->CX;
-
-    if( strcmp(nombre, "DX") == 0) 
-        return &registros->DX;
-
-    if( strcmp(nombre, "EAX") == 0) 
-        return &registros->EAX;
-
-    if( strcmp(nombre, "EBX") == 0) 
-        return &registros->EBX;
-
-    if( strcmp(nombre, "ECX") == 0) 
-        return &registros->ECX;
-
-    if( strcmp(nombre, "EDX") == 0) 
-        return &registros->EDX;
-
-    if( strcmp(nombre, "SI") == 0) 
-        return &registros->SI;
-
-    if( strcmp(nombre, "DI") == 0) 
-        return &registros->DI;
-
-    loggear_error(logger, &mutex_logger, "Registro desconocido: %s", nombre);
-    return NULL;
-}*/
-
 // funcion: dado el nombre del registro devuelve su valor como uint32_t
 uint32_t leer_registro(char* nombre, t_registros* registros) { // ej leer_registro("AX", registros);  es lo mismo que: registros->AX;
     if( strcmp(nombre, "AX") == 0) 

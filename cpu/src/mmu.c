@@ -53,61 +53,6 @@ uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ej
     return dir_fisica;
 }
 
-t_list* mmu_traducir_df_definitiva(uint32_t dir_fisica, uint32_t tamanio, t_contexto_ejecucion* contexto) {
-    // distribuir en sticks (pueden ser varios si la op abarca mas de uno)
-    // calcular direccion fisica posta posta -------------------------------------
-    t_list* accesos = list_create(); // crear lista de accesos
-
-    // cantidad de bytes que todavia faltan procesar
-    uint32_t bytes_restantes  = tamanio;
-    uint32_t dir_fisica_actual = dir_fisica; // dirFisica donde comienza la operacion
-
-    // recorrer los sticks: mientras queden sticks y queden bytes por leer, seguimos
-    for (int i = 0; i < list_size(contexto->tabla_sticks) && bytes_restantes > 0; i++) {
-        t_stick_info* st = list_get(contexto->tabla_sticks, i); // obtengo el stick actual
-
-        uint32_t inicio_stick = 0; // acumulado: inicio del stick i en el espacio físico global
-        // suma los tamaños de los sticks anteriores
-        for (int j = 0; j < i; j++)
-            inicio_stick += ((t_stick_info*)list_get(contexto->tabla_sticks, j))->stick_tam;
-        
-        uint32_t fin_stick = inicio_stick + st->stick_tam;
-
-        // la direccion esta despues de este stick?
-        if (dir_fisica_actual >= fin_stick)
-            continue; // todavía no llegamos a este stick, ej dir_fisica_actual = 2500, fin_stick = 1000 =>  2500 >= 1000 True continue
-        if (dir_fisica_actual < inicio_stick) 
-            break; // ya pasamos (no debería ocurrir, la direccion fisica quedo antes del comienzo del stick) 
-// --------------------- ver que onda la logica del offset
-        uint32_t offset_en_stick  = dir_fisica_actual - inicio_stick;
-        uint32_t bytes_disponibles = fin_stick - dir_fisica_actual;
-        uint32_t bytes_este_stick  = bytes_disponibles < bytes_restantes ? bytes_disponibles : bytes_restantes;
-
-        t_acceso_fisico* ac = malloc(sizeof(t_acceso_fisico));
-        ac->dir_fisica = dir_fisica_actual;
-        ac->offset_stick = offset_en_stick;
-        ac->id_stick = i;
-        ac->size_en_este_stick = bytes_este_stick;
-        list_add(accesos, ac);
-
-        dir_fisica_actual += bytes_este_stick;
-        bytes_restantes -= bytes_este_stick;
-    }
-
-    if (bytes_restantes > 0) {
-        // La dirección fisica cayo fuera del espacio total de sticks
-        loggear_error(logger, &mutex_logger, "MMU - PID:%u - DirFisica:%u fuera del espacio de sticks", contexto->pid, dir_fisica);
-        mmu_liberar_accesos(accesos);
-        return NULL;
-    }
-
-    return accesos;
-}
-
-void mmu_liberar_accesos(t_list* accesos) {
-    if (accesos)
-        list_destroy_and_destroy_elements(accesos, free);
-}
 
 uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
