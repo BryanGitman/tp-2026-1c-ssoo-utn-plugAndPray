@@ -480,6 +480,8 @@ loggear_info(logger, &mutex_logger,"esperar");
             if (op != OP_ESCRITO_SWAP) {
                 pthread_mutex_unlock(&mutexBinarioSwap);
                 loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir en el bloque %d el segmento %d del proceso %d", j, segmento->id, pid);
+                free(contenidoBloque);
+                free(pseudoSegmento);
                 return;
             }
 loggear_info(logger, &mutex_logger,"recibido");
@@ -489,6 +491,9 @@ loggear_info(logger, &mutex_logger,"recibido");
             //marcar ocupado en el bitarray de swap (agregar pq posición corresponde al numero de bloque, 0 libre y 1 ocupado)
             list_replace(binarioSwap, j, true);
             pthread_mutex_unlock(&mutexBinarioSwap);
+
+            free(contenidoBloque);
+            free(pseudoSegmento);
         }
 loggear_info(logger, &mutex_logger,"8");
         list_add(procesoSwap->segmentos, segmentoSwap); //agrego el segmento a los swapeados del proceso
@@ -629,7 +634,7 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
 
     //eliminamos proceso de los swappeados
     pthread_mutex_lock(&mutexTablaProcesosSwap);
-    list_destroy_and_destroy_elements(procesoSwap->segmentos, free);
+    list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
     list_remove_element(tablaProcesosSwap, procesoSwap);
     free(procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
@@ -705,4 +710,18 @@ bool pseudo_alloc(t_segmentoMem* segmento, t_list* tabla_segmentos, t_list* tabl
     segmento->base = baseAsignar;
 
     return true;
+}
+
+void destruir_segmentoSwap(void *elem){
+    t_segmentoSwap* s = (t_segmentoSwap*) elem;
+    if(!s) return;
+    list_destroy(s->bloques);
+    free(s);
+}
+
+void destruir_procesoSwap(void* elem){
+    t_procesoSwap* p = (t_procesoSwap*) elem;
+    if(!p) return;
+    list_destroy_and_destroy_elements(p->segmentos, destruir_segmentoSwap);
+    free(p);
 }

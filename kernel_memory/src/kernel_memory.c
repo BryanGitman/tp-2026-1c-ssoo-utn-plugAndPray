@@ -115,7 +115,7 @@ void cerrar_servidor()
     }
     if(tablaProcesosSwap){
         pthread_mutex_lock(&mutexTablaProcesosSwap);
-        list_destroy_and_destroy_elements(tablaProcesosSwap, free);
+        list_destroy_and_destroy_elements(tablaProcesosSwap, destruir_procesoSwap);
         tablaProcesosSwap = NULL;
         pthread_mutex_unlock(&mutexTablaProcesosSwap);
     }
