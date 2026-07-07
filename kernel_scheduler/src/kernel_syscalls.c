@@ -519,9 +519,8 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_SOLICITAR_ESCRITURA_STDIN;
         agregar_a_paquete(p, &pid, sizeof(uint32_t));
-        agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
-        agregar_a_paquete(p, &stdin_info->tamanio,         sizeof(int));
         agregar_a_paquete(p, &stdin_info->direccion_fisica, sizeof(int));
+        agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
         enviar_paquete(p, socket_memory_peticiones);
         eliminar_paquete(p);
 

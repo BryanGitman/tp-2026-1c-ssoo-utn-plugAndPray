@@ -487,6 +487,9 @@ loggear_info(logger, &mutex_logger,"4");
             if(contenidoBloque==NULL){
                 loggear_error(logger, &mutex_logger, "suspender_proceso: fallo al leer segmento %d del proceso %d", segmento->id, pid);
                 free(pseudoSegmento);
+                destruir_segmentoSwap(segmentoSwap);
+                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+                free(procesoSwap);
                 return;
             }
 loggear_info(logger, &mutex_logger,"5");
@@ -514,6 +517,11 @@ loggear_info(logger, &mutex_logger,"esperar");
             if (op != OP_ESCRITO_SWAP) {
                 pthread_mutex_unlock(&mutexBinarioSwap);
                 loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir en el bloque %d el segmento %d del proceso %d", j, segmento->id, pid);
+                free(contenidoBloque);
+                free(pseudoSegmento);
+                destruir_segmentoSwap(segmentoSwap);
+                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+                free(procesoSwap);
                 return;
             }
 loggear_info(logger, &mutex_logger,"recibido");
@@ -523,6 +531,9 @@ loggear_info(logger, &mutex_logger,"recibido");
             //marcar ocupado en el bitarray de swap (agregar pq posición corresponde al numero de bloque, 0 libre y 1 ocupado)
             list_replace(binarioSwap, j, true);
             pthread_mutex_unlock(&mutexBinarioSwap);
+
+            free(contenidoBloque);
+            free(pseudoSegmento);
         }
 loggear_info(logger, &mutex_logger,"8");
         list_add(procesoSwap->segmentos, segmentoSwap); //agrego el segmento a los swapeados del proceso
@@ -582,10 +593,11 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
         if(!pseudo_alloc(segmento, tablaGeneralSegmentosCopia, tablaHuecosLibresCopia, tamanio_total_libre_copia))
         {
             loggear_error(logger, &mutex_logger, "No se puede desuspender el proceso %d porque tira compactación", procesoSwap->pid);
+            int hay_espacio= 0;
             t_paquete* paquete_notificar = crear_paquete();
             paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
             agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
-            agregar_a_paquete(paquete_notificar, 0, sizeof(int));
+            agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
             enviar_paquete(paquete_notificar, socket_scheduler_avisos);
             eliminar_paquete(paquete_notificar);
             return;
@@ -663,15 +675,16 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
 
     //eliminamos proceso de los swappeados
     pthread_mutex_lock(&mutexTablaProcesosSwap);
-    list_destroy_and_destroy_elements(procesoSwap->segmentos, free);
+    list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
     list_remove_element(tablaProcesosSwap, procesoSwap);
     free(procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
 
+    int hay_espacio=1;
     t_paquete* paquete_notificar = crear_paquete();
     paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
     agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
-    agregar_a_paquete(paquete_notificar, 1, sizeof(int));
+    agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
     enviar_paquete(paquete_notificar, socket_scheduler_avisos);
     eliminar_paquete(paquete_notificar);
 
@@ -739,4 +752,18 @@ bool pseudo_alloc(t_segmentoMem* segmento, t_list* tabla_segmentos, t_list* tabl
     segmento->base = baseAsignar;
 
     return true;
+}
+
+void destruir_segmentoSwap(void *elem){
+    t_segmentoSwap* s = (t_segmentoSwap*) elem;
+    if(!s) return;
+    list_destroy(s->bloques);
+    free(s);
+}
+
+void destruir_procesoSwap(void* elem){
+    t_procesoSwap* p = (t_procesoSwap*) elem;
+    if(!p) return;
+    list_destroy_and_destroy_elements(p->segmentos, destruir_segmentoSwap);
+    free(p);
 }

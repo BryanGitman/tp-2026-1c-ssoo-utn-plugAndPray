@@ -76,4 +76,6 @@ void suspender_proceso(uint32_t pid, int socket_swap);
 void desuspender_proceso(uint32_t pid, int socket_swap);
 bool pseudo_alloc(t_segmentoMem* segmento, t_list* tabla_segmentos, t_list* tabla_huecos, uint32_t tamanio_libre);
 
+void destruir_segmentoSwap(void *elem);
+void destruir_procesoSwap(void* elem);
 #endif

@@ -94,6 +94,9 @@ void manejar_desconexion_stick(int socket) {
     sem_destroy(&stick->sem_respuesta);
     pthread_mutex_destroy(&stick->mutex_respuesta);
     free(stick);
+    free(stick->ip);
+    free(stick->puerto);  
+    free(stick);          
 }
 
 void destruir_cpu(void *elem) {
@@ -128,6 +131,8 @@ void destruir_stick(void *elem) {
     sem_destroy(&s->sem_respuesta);
     pthread_mutex_destroy(&s->mutex_respuesta);
 
+    free(s->ip);
+    free(s->puerto);
     free(s);
 }
 
