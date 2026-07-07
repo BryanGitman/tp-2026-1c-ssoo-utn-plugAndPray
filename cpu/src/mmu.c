@@ -66,7 +66,7 @@ void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* m
     uint32_t offset_stick = 0;//para posición de stick en memoria
 
     //revisar si en cada stick hay que ir a leer o no
-    pthread_mutex_lock(&mutexListaSticks);
+    pthread_mutex_lock(mutexListaSticks);
     for(int i=0; i<list_size(listaSticks);i++){
         t_stick* unaStick = list_get(listaSticks, i);
         uint32_t stick_inicio = offset_stick;
@@ -92,18 +92,18 @@ void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* m
             if (op != OP_LEIDO || !resp || list_size(resp) < 2) {
                 loggear_error(logger, &mutex_logger,"leer_memoria: respuesta invalida del stick %d", i);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
-                pthread_mutex_unlock(&mutexListaSticks);
+                pthread_mutex_unlock(mutexListaSticks);
                 free(buffer);
                 return NULL;
             }
 
-            uint32_t leido = (uint32_t) list_get(resp, 0);
+            uint32_t leido = *(uint32_t*) list_get(resp, 0);
             void* datos = list_get(resp, 1);
 
             if (leido != tamanio) {
                 loggear_error(logger, &mutex_logger,"leer_memoria: stick %d devolvio %u bytes, se esperaban %u",i, leido, tamanio);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
-                pthread_mutex_unlock(&mutexListaSticks);
+                pthread_mutex_unlock(mutexListaSticks);
                 free(buffer);
                 return NULL;
             }
@@ -118,7 +118,7 @@ void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* m
         offset_stick += unaStick->size;
         if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
     }
-    pthread_mutex_unlock(&mutexListaSticks);
+    pthread_mutex_unlock(mutexListaSticks);
     return buffer;
 }
 
@@ -130,7 +130,7 @@ void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, p
     uint32_t offset_stick = 0;//para posición de stick en memoria
 
     //revisar si en cada stick hay que ir a escribir o no
-    pthread_mutex_lock(&mutexListaSticks);
+    pthread_mutex_lock(mutexListaSticks);
     for(int i=0; i<list_size(listaSticks);i++){
         t_stick* unaStick = list_get(listaSticks, i);
         uint32_t stick_inicio = offset_stick;
@@ -158,7 +158,7 @@ void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, p
             if (op != OP_ESCRITO || !resp || list_size(resp) < 1) {
                 loggear_error(logger, &mutex_logger, "escribir_memoria: respuesta invalida del stick %d", i);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
-                pthread_mutex_unlock(&mutexListaSticks);
+                pthread_mutex_unlock(mutexListaSticks);
                 return;
             }
 
@@ -169,7 +169,7 @@ void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, p
 
             if (ok == 0) {
                 loggear_error(logger, &mutex_logger,"escribir_memoria: stick %d reporto error al escribir dir_local=%u tam=%u",i, df_posta, tamanio);
-                pthread_mutex_unlock(&mutexListaSticks);
+                pthread_mutex_unlock(mutexListaSticks);
                 return;
             }
 
@@ -180,6 +180,6 @@ void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, p
         offset_stick += unaStick->size;
         if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
     }
-    pthread_mutex_unlock(&mutexListaSticks);
+    pthread_mutex_unlock(mutexListaSticks);
     return;
 }
