@@ -96,7 +96,7 @@ int main(int argc, char* argv[]) {
     while(1) {
         loggear_info(logger, &mutex_logger, "Esperando operación..");
         int cod_op=recibir_operacion(socket_memory); 
-        loggear_info(logger, &mutex_logger, "Recibí una operaación!");
+        loggear_info(logger, &mutex_logger, "Recibí una operación!");
         if (cod_op <= 0) {
             loggear_error(logger, &mutex_logger, "Conexión cerrada por Kernel Memory");
             break;

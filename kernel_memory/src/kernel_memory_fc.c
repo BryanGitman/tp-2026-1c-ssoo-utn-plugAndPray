@@ -89,6 +89,7 @@ void manejar_desconexion_stick(int socket) {
     pthread_mutex_unlock(&mutexListaSticks);
 
     // liberar porque todos merecemos ser felices
+    free(stick->ip);
     free(stick->puerto);  
     free(stick);          
 }
@@ -122,6 +123,8 @@ void destruir_stick(void *elem) {
     }
 
 
+    free(s->ip);
+    free(s->puerto);
     free(s);
 }
 

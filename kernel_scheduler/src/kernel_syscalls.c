@@ -9,8 +9,6 @@ pthread_mutex_t mutex_socket_memory = PTHREAD_MUTEX_INITIALIZER;
 t_list* io_stdin = NULL; 
 t_list*         procesos_pendientes_memory;
 pthread_mutex_t mutex_pendientes_memory = PTHREAD_MUTEX_INITIALIZER;
-uint32_t pid_stdout_pendiente = 0;
-pthread_mutex_t mutex_stdout_pendiente = PTHREAD_MUTEX_INITIALIZER;
 uint32_t pid_mem_alloc_pendiente = 0;
 pthread_mutex_t mutex_mem_alloc_pendiente = PTHREAD_MUTEX_INITIALIZER;
 uint32_t pid_mem_free_pendiente = 0;
@@ -276,8 +274,113 @@ t_mutex* buscar_mutex_por_id(char* nombre_mutex) {
     return mutex_encontrado;
 }
 
+// --- Estado de ocupación por dispositivo de IO -----------------------------
+// Justificación: cada IO (SLEEP/STDIN/STDOUT) es UN solo proceso con UNA sola
+// conexión. Si dos Procesos piden la misma IO "al mismo tiempo", no puede haber
+// 2 pedidos en vuelo a la vez: se pisarían las variables de correlación con
+// Kernel Memory y, peor, dos threads podrían escribir concurrentemente sobre
+// el mismo socket. Por eso cada t_io ahora tiene su propio mutex, su flag de
+// ocupado y su cola FIFO de pedidos en espera (mismo patrón que ya usan con
+// los Mutex del lenguaje de scripting).
+
+void inicializar_estado_io(t_io* io) {
+    io->ocupado          = false;
+    io->pid_en_curso     = 0;
+    io->cola_pendientes  = queue_create();
+    pthread_mutex_init(&io->mutex_estado, NULL);
+}
+
+static void despachar_stdout(t_io* io, uint32_t pid, uint32_t dir_fisica, uint32_t tamanio, int socket_memory) {
+    //atender_servidor va a recibir
+    // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
+
+    // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
+    t_paquete* paquete_solicitud = crear_paquete();
+    paquete_solicitud->codigo_operacion = OP_SOLICITAR_DATOS_STDOUT;
+    agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));
+    agregar_a_paquete(paquete_solicitud, &dir_fisica, sizeof(int));
+    agregar_a_paquete(paquete_solicitud, &tamanio, sizeof(int));
+
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_paquete(paquete_solicitud, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
+
+    eliminar_paquete(paquete_solicitud);
+}
+
+static void despachar_stdin(t_io* io, uint32_t pid, uint32_t dir_fisica, uint32_t tamanio) {
+    t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));
+    stdin_info->pid               = pid;
+    stdin_info->direccion_fisica  = dir_fisica;
+    stdin_info->tamanio           = tamanio;
+    list_add(io_stdin, stdin_info);
+
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_TIPO_STDIN;
+    agregar_a_paquete(p, &pid,     sizeof(uint32_t));
+    agregar_a_paquete(p, &tamanio, sizeof(int));
+
+    pthread_mutex_lock(&io->mutex_estado);
+    enviar_paquete(p, io->socket);
+    pthread_mutex_unlock(&io->mutex_estado);
+
+    eliminar_paquete(p);
+}
+
+static void despachar_sleep(t_io* io, uint32_t pid, uint32_t tiempo_ms) {
+    t_paquete* p = crear_paquete();
+    p->codigo_operacion = OP_TIPO_SLEEP;
+    agregar_a_paquete(p, &pid,       sizeof(uint32_t));
+    agregar_a_paquete(p, &tiempo_ms, sizeof(uint32_t));
+
+    pthread_mutex_lock(&io->mutex_estado);
+    enviar_paquete(p, io->socket);
+    pthread_mutex_unlock(&io->mutex_estado);
+
+    eliminar_paquete(p);
+}
+
+// Se llama cuando la IO efectivamente terminó de punta a punta (ver
+// manejar_chau_io y el handler de OP_ESCRITURA_STDIN). Libera el dispositivo
+// y, si había alguien esperando en la cola, lo despacha inmediatamente.
+void liberar_io_y_despachar_siguiente(t_io* io, int socket_memory) {
+    pthread_mutex_lock(&io->mutex_estado);
+
+    t_pedido_io* siguiente = queue_is_empty(io->cola_pendientes) ? NULL : queue_pop(io->cola_pendientes);
+
+    if (siguiente == NULL) {
+        io->ocupado      = false;
+        io->pid_en_curso = 0;
+        pthread_mutex_unlock(&io->mutex_estado);
+        return;
+    }
+
+    // Sigue ocupado: pasa directamente al siguiente de la cola.
+    io->pid_en_curso = siguiente->pid;
+    pthread_mutex_unlock(&io->mutex_estado);
+
+    loggear_info(logger, &mutex_logger, "## (%u) Toma dispositivo de IO liberado", siguiente->pid);
+
+    switch (io->tipo) {
+        case OP_TIPO_STDOUT:
+            despachar_stdout(io, siguiente->pid, siguiente->dir_fisica, siguiente->tamanio, socket_memory);
+            break;
+        case OP_TIPO_STDIN:
+            despachar_stdin(io, siguiente->pid, siguiente->dir_fisica, siguiente->tamanio);
+            break;
+        case OP_TIPO_SLEEP:
+            despachar_sleep(io, siguiente->pid, siguiente->tamanio);
+            break;
+    }
+
+    free(siguiente);
+}
+
 void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
-    uint32_t dir_logica = *(uint32_t*) list_get(campos, 2);
+    // La CPU ya tradujo la dirección lógica a física mediante su MMU antes de
+    // enviar la syscall (ver cpu_ciclo_instruccion.c: mmu_traducir_dl_df()).
+    // Acá solo la recibimos y la reenviamos tal cual a Kernel Memory.
+    uint32_t dir_fisica = *(uint32_t*) list_get(campos, 2);
     uint32_t tamanio    = *(uint32_t*) list_get(campos, 3);
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
@@ -286,25 +389,24 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
         return;
     }
 
-    //atender_servidor va a recibir
-    // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
+    pthread_mutex_lock(&io->mutex_estado);
+    if (io->ocupado) {
+        t_pedido_io* pedido = malloc(sizeof(t_pedido_io));
+        pedido->pid = pid;
+        pedido->dir_fisica = dir_fisica;
+        pedido->tamanio = tamanio;
+        queue_push(io->cola_pendientes, pedido);
+        pthread_mutex_unlock(&io->mutex_estado);
+        loggear_info(logger, &mutex_logger, "## (%u) STDOUT en espera - dispositivo ocupado", pid);
+        return; // el proceso ya está en BLOCK; se despacha cuando el dispositivo se libere
+    }
+    io->ocupado      = true;
+    io->pid_en_curso = pid;
+    pthread_mutex_unlock(&io->mutex_estado);
 
-    // ahora el paquete que recibimos de memory lo manejamos en atender_servidor
-    t_paquete* paquete_solicitud = crear_paquete();
-    paquete_solicitud->codigo_operacion = OP_SOLICITAR_DATOS_STDOUT;
-    agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));
-    agregar_a_paquete(paquete_solicitud, &dir_logica, sizeof(int));
-    agregar_a_paquete(paquete_solicitud, &tamanio, sizeof(int));
-
-    pthread_mutex_lock(&mutex_stdout_pendiente);
-    pid_stdout_pendiente = pid;
-    pthread_mutex_unlock(&mutex_stdout_pendiente);
-
-    pthread_mutex_lock(&mutex_socket_memory);
-    enviar_paquete(paquete_solicitud, socket_memory);
-    pthread_mutex_unlock(&mutex_socket_memory);
-
-    eliminar_paquete(paquete_solicitud);
+    // La respuesta OP_DATOS_STDOUT de Kernel Memory se maneja en atender_servidor,
+    // que reenvía el contenido a la IO usando io->pid_en_curso.
+    despachar_stdout(io, pid, dir_fisica, tamanio, socket_memory);
 }
 
 t_io* buscar_io_por_tipo(int tipo) {
@@ -322,7 +424,7 @@ t_io* buscar_io_por_tipo(int tipo) {
 }
 
 void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
-    int tiempo_ms = atoi((char*) list_get(campos, 2));
+    uint32_t tiempo_ms = (uint32_t) atoi((char*) list_get(campos, 2));
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_SLEEP);
     if (io == NULL) {
@@ -330,17 +432,27 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
         return;
     }
 
+    pthread_mutex_lock(&io->mutex_estado);
+    if (io->ocupado) {
+        t_pedido_io* pedido = malloc(sizeof(t_pedido_io));
+        pedido->pid = pid;
+        pedido->dir_fisica = 0;
+        pedido->tamanio = tiempo_ms;
+        queue_push(io->cola_pendientes, pedido);
+        pthread_mutex_unlock(&io->mutex_estado);
+        loggear_info(logger, &mutex_logger, "## (%u) SLEEP en espera - dispositivo ocupado", pid);
+        return;
+    }
+    io->ocupado      = true;
+    io->pid_en_curso = pid;
+    pthread_mutex_unlock(&io->mutex_estado);
 
-    t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_TIPO_SLEEP;
-    agregar_a_paquete(p, &pid,       sizeof(uint32_t));
-    agregar_a_paquete(p, &tiempo_ms, sizeof(int));
-    enviar_paquete(p, io->socket);
-    eliminar_paquete(p);
+    despachar_sleep(io, pid, tiempo_ms);
 }
 
 void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
-    uint32_t dir_logica = *(uint32_t*) list_get(campos, 2);
+    // Idem STDOUT: la CPU ya envía la dirección física (post-MMU).
+    uint32_t dir_fisica = *(uint32_t*) list_get(campos, 2);
     uint32_t tamanio    = *(uint32_t*) list_get(campos, 3);
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
@@ -349,18 +461,22 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
         return;
     }
 
-    t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));
-    stdin_info->pid               = pid;
-    stdin_info->direccion_logica  = dir_logica;
-    stdin_info->tamanio           = tamanio;
-    list_add(io_stdin, stdin_info);
+    pthread_mutex_lock(&io->mutex_estado);
+    if (io->ocupado) {
+        t_pedido_io* pedido = malloc(sizeof(t_pedido_io));
+        pedido->pid = pid;
+        pedido->dir_fisica = dir_fisica;
+        pedido->tamanio = tamanio;
+        queue_push(io->cola_pendientes, pedido);
+        pthread_mutex_unlock(&io->mutex_estado);
+        loggear_info(logger, &mutex_logger, "## (%u) STDIN en espera - dispositivo ocupado", pid);
+        return;
+    }
+    io->ocupado      = true;
+    io->pid_en_curso = pid;
+    pthread_mutex_unlock(&io->mutex_estado);
 
-    t_paquete* p = crear_paquete();
-    p->codigo_operacion = OP_TIPO_STDIN;
-    agregar_a_paquete(p, &pid,     sizeof(uint32_t));
-    agregar_a_paquete(p, &tamanio, sizeof(int));
-    enviar_paquete(p, io->socket);
-    eliminar_paquete(p);
+    despachar_stdin(io, pid, dir_fisica, tamanio);
 }
 
 void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
@@ -393,16 +509,18 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
             return;
         }
 
-        pthread_mutex_lock(&mutex_stdin_pendiente);
-        pid_stdin_pendiente = pid;
-        pthread_mutex_unlock(&mutex_stdin_pendiente);
-
+        // OJO: acá NO se libera el dispositivo todavía. La IO física ya está libre
+        // para atender a otro proceso, pero el PID actual (io_actual->pid_en_curso,
+        // seteado en manejar_IO_STDIN) sigue "dueño" del pedido hasta que Kernel
+        // Memory confirme la escritura (OP_ESCRITURA_STDIN en kernel_scheduler.c),
+        // que es donde recién se llama a replanificar() y a liberar_io_y_despachar_siguiente().
+        // Si liberáramos acá, un pedido en cola podría pisar pid_en_curso antes de
+        // que llegue esa confirmación, y se perdería la correlación con Memory.
         t_paquete* p = crear_paquete();
         p->codigo_operacion = OP_SOLICITAR_ESCRITURA_STDIN;
         agregar_a_paquete(p, &pid, sizeof(uint32_t));
+        agregar_a_paquete(p, &stdin_info->direccion_fisica, sizeof(int));
         agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
-        agregar_a_paquete(p, &stdin_info->tamanio,         sizeof(int));
-        agregar_a_paquete(p, &stdin_info->direccion_logica, sizeof(int));
         enviar_paquete(p, socket_memory_peticiones);
         eliminar_paquete(p);
 
@@ -412,8 +530,11 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
         return; 
     }
 
+    // SLEEP y STDOUT terminan acá mismo: el dispositivo queda libre para el
+    // siguiente pedido en cola.
     loggear_info(logger, &mutex_logger, "## (%d) finalizó IO y pasa a READY / SUSP. READY", pid);
     replanificar(pid);
+    liberar_io_y_despachar_siguiente(io_actual, socket_memory_peticiones);
     list_destroy_and_destroy_elements(campos, free);
 }
 

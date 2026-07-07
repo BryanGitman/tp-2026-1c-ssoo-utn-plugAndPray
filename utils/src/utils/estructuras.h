@@ -13,21 +13,36 @@
 #include <commons/config.h>
 #include <commons/collections/list.h>
 #include <commons/collections/dictionary.h>
+#include <commons/collections/queue.h>
 
 //Estructuras
 struct io {
-    int socket;       
-    uint32_t tipo; 
-    uint32_t id;       
+    int socket;
+    uint32_t tipo;
+    uint32_t id;
+
+    // --- Estado de ocupación del dispositivo (1 solo pedido en vuelo a la vez) ---
+    bool ocupado;                   // true desde que se despacha un pedido hasta que termina
+    uint32_t pid_en_curso;          // PID que está siendo atendido (válido solo si ocupado==true)
+    t_queue* cola_pendientes;       // pedidos (t_pedido_io*) esperando este dispositivo, FIFO
+    pthread_mutex_t mutex_estado;   // protege ocupado, pid_en_curso, cola_pendientes y los envíos por 'socket'
 };
 typedef struct io t_io;
 
 struct ioSTDIN {
     uint32_t pid;
     uint32_t tamanio;
-    uint32_t direccion_logica;
+    uint32_t direccion_fisica;
 };
 typedef struct ioSTDIN t_ioSTDIN;
+
+// Pedido genérico en espera de un dispositivo de IO.
+// Para SLEEP se reutiliza 'tamanio' como tiempo en milisegundos y 'dir_fisica' queda sin usar.
+typedef struct {
+    uint32_t pid;
+    uint32_t dir_fisica;
+    uint32_t tamanio;
+} t_pedido_io;
 struct cpu {
     int socket; // pensar ma;ana pq yo ya no puedo pensar :'v
     uint32_t id;

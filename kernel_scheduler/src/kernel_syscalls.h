@@ -12,10 +12,6 @@
 
 extern t_list*          procesos_pendientes_memory;
 extern pthread_mutex_t  mutex_pendientes_memory;
-extern uint32_t pid_stdout_pendiente;
-extern pthread_mutex_t mutex_stdout_pendiente;
-extern uint32_t pid_stdin_pendiente;
-extern pthread_mutex_t mutex_stdin_pendiente;
 extern uint32_t pid_mem_alloc_pendiente;
 extern pthread_mutex_t mutex_mem_alloc_pendiente;
 extern uint32_t pid_mem_free_pendiente;
@@ -44,4 +40,9 @@ void inicializar_syscalls();
 void manejar_mem_free(uint32_t pid, uint32_t dir_logica, int socket_memory);
 void manejar_mem_alloc(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, int socket_memory);
 t_cpu_scheduler* buscar_cpu_por_id(uint32_t id_cpu);
+
+// --- Cola por dispositivo de IO (evita 2 pedidos en vuelo a la misma IO) ---
+void inicializar_estado_io(t_io* io);
+void liberar_io_y_despachar_siguiente(t_io* io, int socket_memory);
+
 #endif //KERNEL_SCHEDULER_SYSCALLS_H_
