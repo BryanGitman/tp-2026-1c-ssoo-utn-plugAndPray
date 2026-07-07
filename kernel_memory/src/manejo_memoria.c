@@ -275,7 +275,7 @@ void* leer_memoria(t_segmentoMem* segmento) {
                 return NULL;
             }
 
-            uint32_t leido = (uint32_t) list_get(resp, 0);
+            uint32_t leido = *(uint32_t*) list_get(resp, 0);
             void* datos = list_get(resp, 1);
 
             if (leido != tamanio) {
@@ -409,7 +409,7 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
         agregar_a_paquete(resp, &(contexto->pid), sizeof(uint32_t));
         enviar_paquete(resp, socket_scheduler_avisos);
         eliminar_paquete(resp);
-        
+
         loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", contexto->pid, id_segmento);
     } else {
         loggear_warning(logger, &mutex_logger, "No se encontró segmento %d en tabla de segmentos del contexto de PID %u al liberar", id_segmento, contexto->pid);
@@ -450,6 +450,11 @@ loggear_info(logger, &mutex_logger,"4");
             pseudoSegmento->base = segmento->base + (k * size_block_swap);
             pseudoSegmento->limite = (k == cant_bloques - 1) ? (segmento->limite - (k * size_block_swap)) : size_block_swap;
             void* contenidoBloque = leer_memoria(pseudoSegmento);
+            if(contenidoBloque==NULL){
+                loggear_error(logger, &mutex_logger, "suspender_proceso: fallo al leer segmento %d del proceso %d", segmento->id, pid);
+                free(pseudoSegmento);
+                return;
+            }
 loggear_info(logger, &mutex_logger,"5");
             uint32_t j; // posicion del bloque en swap
             pthread_mutex_lock(&mutexBinarioSwap);
