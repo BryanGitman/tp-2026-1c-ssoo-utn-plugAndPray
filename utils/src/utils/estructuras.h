@@ -32,15 +32,15 @@ typedef struct io t_io;
 struct ioSTDIN {
     uint32_t pid;
     uint32_t tamanio;
-    uint32_t direccion_logica;
+    uint32_t direccion_fisica;
 };
 typedef struct ioSTDIN t_ioSTDIN;
 
 // Pedido genérico en espera de un dispositivo de IO.
-// Para SLEEP se reutiliza 'tamanio' como tiempo en milisegundos y 'dir_logica' queda sin usar.
+// Para SLEEP se reutiliza 'tamanio' como tiempo en milisegundos y 'dir_fisica' queda sin usar.
 typedef struct {
     uint32_t pid;
-    uint32_t dir_logica;
+    uint32_t dir_fisica;
     uint32_t tamanio;
 } t_pedido_io;
 struct cpu {

@@ -290,7 +290,7 @@ void inicializar_estado_io(t_io* io) {
     pthread_mutex_init(&io->mutex_estado, NULL);
 }
 
-static void despachar_stdout(t_io* io, uint32_t pid, uint32_t dir_logica, uint32_t tamanio, int socket_memory) {
+static void despachar_stdout(t_io* io, uint32_t pid, uint32_t dir_fisica, uint32_t tamanio, int socket_memory) {
     //atender_servidor va a recibir
     // la respuesta OP_DATOS_STDOUT y ahí reenvía a la IO y desbloquea
 
@@ -298,7 +298,7 @@ static void despachar_stdout(t_io* io, uint32_t pid, uint32_t dir_logica, uint32
     t_paquete* paquete_solicitud = crear_paquete();
     paquete_solicitud->codigo_operacion = OP_SOLICITAR_DATOS_STDOUT;
     agregar_a_paquete(paquete_solicitud, &pid, sizeof(uint32_t));
-    agregar_a_paquete(paquete_solicitud, &dir_logica, sizeof(int));
+    agregar_a_paquete(paquete_solicitud, &dir_fisica, sizeof(int));
     agregar_a_paquete(paquete_solicitud, &tamanio, sizeof(int));
 
     pthread_mutex_lock(&mutex_socket_memory);
@@ -308,10 +308,10 @@ static void despachar_stdout(t_io* io, uint32_t pid, uint32_t dir_logica, uint32
     eliminar_paquete(paquete_solicitud);
 }
 
-static void despachar_stdin(t_io* io, uint32_t pid, uint32_t dir_logica, uint32_t tamanio) {
+static void despachar_stdin(t_io* io, uint32_t pid, uint32_t dir_fisica, uint32_t tamanio) {
     t_ioSTDIN* stdin_info = malloc(sizeof(t_ioSTDIN));
     stdin_info->pid               = pid;
-    stdin_info->direccion_logica  = dir_logica;
+    stdin_info->direccion_fisica  = dir_fisica;
     stdin_info->tamanio           = tamanio;
     list_add(io_stdin, stdin_info);
 
@@ -363,10 +363,10 @@ void liberar_io_y_despachar_siguiente(t_io* io, int socket_memory) {
 
     switch (io->tipo) {
         case OP_TIPO_STDOUT:
-            despachar_stdout(io, siguiente->pid, siguiente->dir_logica, siguiente->tamanio, socket_memory);
+            despachar_stdout(io, siguiente->pid, siguiente->dir_fisica, siguiente->tamanio, socket_memory);
             break;
         case OP_TIPO_STDIN:
-            despachar_stdin(io, siguiente->pid, siguiente->dir_logica, siguiente->tamanio);
+            despachar_stdin(io, siguiente->pid, siguiente->dir_fisica, siguiente->tamanio);
             break;
         case OP_TIPO_SLEEP:
             despachar_sleep(io, siguiente->pid, siguiente->tamanio);
@@ -377,7 +377,10 @@ void liberar_io_y_despachar_siguiente(t_io* io, int socket_memory) {
 }
 
 void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
-    uint32_t dir_logica = *(uint32_t*) list_get(campos, 2);
+    // La CPU ya tradujo la dirección lógica a física mediante su MMU antes de
+    // enviar la syscall (ver cpu_ciclo_instruccion.c: mmu_traducir_dl_df()).
+    // Acá solo la recibimos y la reenviamos tal cual a Kernel Memory.
+    uint32_t dir_fisica = *(uint32_t*) list_get(campos, 2);
     uint32_t tamanio    = *(uint32_t*) list_get(campos, 3);
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
@@ -390,7 +393,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
     if (io->ocupado) {
         t_pedido_io* pedido = malloc(sizeof(t_pedido_io));
         pedido->pid = pid;
-        pedido->dir_logica = dir_logica;
+        pedido->dir_fisica = dir_fisica;
         pedido->tamanio = tamanio;
         queue_push(io->cola_pendientes, pedido);
         pthread_mutex_unlock(&io->mutex_estado);
@@ -403,7 +406,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
 
     // La respuesta OP_DATOS_STDOUT de Kernel Memory se maneja en atender_servidor,
     // que reenvía el contenido a la IO usando io->pid_en_curso.
-    despachar_stdout(io, pid, dir_logica, tamanio, socket_memory);
+    despachar_stdout(io, pid, dir_fisica, tamanio, socket_memory);
 }
 
 t_io* buscar_io_por_tipo(int tipo) {
@@ -433,7 +436,7 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
     if (io->ocupado) {
         t_pedido_io* pedido = malloc(sizeof(t_pedido_io));
         pedido->pid = pid;
-        pedido->dir_logica = 0;
+        pedido->dir_fisica = 0;
         pedido->tamanio = tiempo_ms;
         queue_push(io->cola_pendientes, pedido);
         pthread_mutex_unlock(&io->mutex_estado);
@@ -448,7 +451,8 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
 }
 
 void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
-    uint32_t dir_logica = *(uint32_t*) list_get(campos, 2);
+    // Idem STDOUT: la CPU ya envía la dirección física (post-MMU).
+    uint32_t dir_fisica = *(uint32_t*) list_get(campos, 2);
     uint32_t tamanio    = *(uint32_t*) list_get(campos, 3);
 
     t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
@@ -461,7 +465,7 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     if (io->ocupado) {
         t_pedido_io* pedido = malloc(sizeof(t_pedido_io));
         pedido->pid = pid;
-        pedido->dir_logica = dir_logica;
+        pedido->dir_fisica = dir_fisica;
         pedido->tamanio = tamanio;
         queue_push(io->cola_pendientes, pedido);
         pthread_mutex_unlock(&io->mutex_estado);
@@ -472,7 +476,7 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
     io->pid_en_curso = pid;
     pthread_mutex_unlock(&io->mutex_estado);
 
-    despachar_stdin(io, pid, dir_logica, tamanio);
+    despachar_stdin(io, pid, dir_fisica, tamanio);
 }
 
 void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
@@ -517,7 +521,7 @@ void manejar_chau_io(int socket_io, int socket_memory_peticiones) {
         agregar_a_paquete(p, &pid, sizeof(uint32_t));
         agregar_a_paquete(p, bytes,                        stdin_info->tamanio);
         agregar_a_paquete(p, &stdin_info->tamanio,         sizeof(int));
-        agregar_a_paquete(p, &stdin_info->direccion_logica, sizeof(int));
+        agregar_a_paquete(p, &stdin_info->direccion_fisica, sizeof(int));
         enviar_paquete(p, socket_memory_peticiones);
         eliminar_paquete(p);
 
