@@ -500,16 +500,16 @@ void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler_peti
 
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler_peticiones) {
     while(1) {
-        // FETCH
+        // FETCH ----------------------------------------
         char* instruccion = fetch(socket_memory, pid, contexto->registros->PC);
         if(instruccion == NULL) 
             break;// corta el ciclo
 
-        // DECODE
+        // DECODE ---------------------------------------
         t_instruccion_decodificada instr = decode(instruccion);
         free(instruccion);
 
-        // EXECUTE
+        // EXECUTE --------------------------------------
         if(es_syscall(instr.tipo)) {
             contexto->registros->PC++;
             syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler_peticiones);
@@ -532,7 +532,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
 
         destruir_instruccion(&instr);
 
-        // CHECK INTERRUPT algo asi?
+        // CHECK INTERRUPT --------------------------
         pthread_mutex_lock(&mutex_interrupcion);
         uint32_t motivo = motivo_interrupcion;
         motivo_interrupcion = 0;

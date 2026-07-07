@@ -29,21 +29,21 @@ uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ej
     // verifica que num_seg no salga de la tabla, que si exista en la tabla
     if (num_segmento >= (uint32_t)list_size(contexto->tabla_segmentos)) { 
         loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe en la tabla", contexto->pid, num_segmento);
-        return NULL; // error SEG_FAULT
+        return UINT32_MAX; // error SEG_FAULT
     }
     // si encontro el segmento, lo guarda en seg
     seg = list_get(contexto->tabla_segmentos, num_segmento); // obtengo el segmento en posicion num_seg
 
     if (seg == NULL) {
         loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe", contexto->pid, num_segmento);
-        return NULL; // error SEG_FAULT
+        return UINT32_MAX; // error SEG_FAULT
     }
 //En caso de que el desplazamiento dentro del segmento sumado al tamaño a leer/escribir sea mayor al tamaño del segmento, debera devolverse SEG_FAULT
     // verificar que la lectura/escritura quede completamente dentro del segmento
     // seg->limite es el tamaño del segmento (no la dirección final)
     if (desplazamiento_seg + tamanio > seg->limite) {
         loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: desp(%u)+tam(%u)=%u > limite_seg(%u)", contexto->pid, desplazamiento_seg, tamanio, desplazamiento_seg + tamanio, seg->limite);
-        return NULL; // SEG_FAULT
+        return UINT32_MAX; // SEG_FAULT
     }
 
     // calculamos direccion fisica = base del segmento + desplazamiento -------------------
@@ -81,7 +81,7 @@ void* leer_memoria(t_segmento* segmento, t_list* listaSticks, pthread_mutex_t* m
             uint32_t tamanio = fin_overlap - inicio_overlap;
 
             t_paquete* p = crear_paquete();
-            p->codigo_operacion = OP_LEER_STICK;
+            p->codigo_operacion = OP_LEER;
             agregar_a_paquete(p, &df_posta, sizeof(df_posta));
             agregar_a_paquete(p, &tamanio, sizeof(tamanio));
             enviar_paquete(p, unaStick->socket);
@@ -146,7 +146,7 @@ void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, p
             void* chunk = (uint8_t*)buffer + bytes_escritos;
 
             t_paquete* paq = crear_paquete();
-            paq->codigo_operacion = OP_ESCRIBIR_STICK;
+            paq->codigo_operacion = OP_ESCRIBIR;
             agregar_a_paquete(paq, &df_posta, sizeof(df_posta));
             agregar_a_paquete(paq, &tamanio,sizeof(tamanio));
             agregar_a_paquete(paq, chunk,tamanio);
@@ -181,5 +181,5 @@ void escribir_memoria(t_segmento* segmento, void* buffer, t_list* listaSticks, p
         if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
     }
     pthread_mutex_unlock(&mutexListaSticks);
-    return buffer;
+    return;
 }
