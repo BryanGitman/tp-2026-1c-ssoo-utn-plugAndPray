@@ -16,6 +16,22 @@
 t_log* logger = NULL; 
 pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 
+// Devuelve en string el motivo de interrupcion recibido
+static const char* nombre_motivo_interrupcion(uint32_t motivo) {
+    switch (motivo) {
+        case OP_INT_QUANTUM:
+            return "OP_INT_QUANTUM";
+        case OP_INT_BSOD:
+            return "OP_INT_BSOD";
+        case OP_INT_PREEMPTION:
+            return "OP_INT_PREEMPTION";
+        case OP_INT_COMPACTACION:
+            return "OP_INT_COMPACTACION";
+        default: 
+            return "MOTIVO_DESCONOCIDO";
+    }
+}
+
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <cpu.config> <identificador>\n", prog);
 }
@@ -135,6 +151,8 @@ void *atender_scheduler_peticiones(void *arg) {
         }
         switch (cod_op) {
             case OP_ENVIAR_PID: {
+                loggear_info(logger, &mutex_logger, "[CPU-PETICIONES] Codigo de operacion recibido: OP_ENVIAR_PID");
+
                 uint32_t pid = recibir_pid(socket_scheduler_peticiones);
                 pthread_mutex_lock(&mutex_interrupcion);
                 pid_ejecutando = pid;
@@ -168,11 +186,15 @@ void *atender_scheduler_interrupciones(void *arg) {
         }
         switch (cod_op) {
             case OP_INTERRUPTION: {
+                loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] Codigo de operacion recibido: OP_INTERRUPTION");
+
                 t_list* valores = recibir_paquete(socket_scheduler_interrupciones);
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0);
-                uint32_t pid    = *(uint32_t*) list_get(valores, 1);
+                uint32_t pid = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
                 
+                loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] Motivo recibido: %s (PID objetivo: %u)", nombre_motivo_interrupcion(motivo), pid);
+
                 pthread_mutex_lock(&mutex_interrupcion);
                 uint32_t pid_actual = pid_ejecutando; 
                 if (motivo == OP_INT_BSOD) {
@@ -294,6 +316,8 @@ void *atender_memory(void *arg)
                 break;
             }*/
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
+                loggear_info(logger, &mutex_logger, "[CPU-MEMORY] Codigo de operacion recibido: OP_ENVIAR_CONTEXTO");
+
                 t_list* campos = recibir_paquete(socket_memory);
                 if (!campos || list_size(campos) < 4) {
                     loggear_error(logger, &mutex_logger, "Paquete OP_ENVIAR_CONTEXTO invalido");
@@ -356,6 +380,8 @@ void *atender_memory(void *arg)
                 break;
             }
             case OP_ENVIAR_INSTRUCCION: { // recibir instrucción pedida en fetch
+                loggear_info(logger, &mutex_logger, "[CPU-MEMORY] Codigo de operacion recibido: OP_ENVIAR_INSTRUCCION");
+
                 t_list* valores = recibir_paquete(socket_memory);
                 pthread_mutex_lock(&mutex_instruccion);
                 instruccion_compartida = strdup((char*) list_get(valores, 0)); // se hace una copia del string para no depender de la memoria del paquete
