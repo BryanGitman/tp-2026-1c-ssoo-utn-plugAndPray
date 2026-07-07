@@ -21,8 +21,6 @@ int fd_servidor = -1;
 int socket_memory_peticiones = 0;
 int socket_memory_avisos     = 0;
 
-uint32_t pid_stdin_pendiente = 0;
-pthread_mutex_t mutex_stdin_pendiente = PTHREAD_MUTEX_INITIALIZER;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
@@ -162,17 +160,21 @@ void *atender_servidor_peticiones(void *arg) {
                 int   tamanio_respuesta = *(int*)  list_get(campos_respuesta, 0);
                 char* contenido         = (char*) list_get(campos_respuesta, 1);
 
-                pthread_mutex_lock(&mutex_stdout_pendiente);
-                uint32_t pid = pid_stdout_pendiente;
-                pthread_mutex_unlock(&mutex_stdout_pendiente);
-
                 t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
                 if (io) {
+                    pthread_mutex_lock(&io->mutex_estado);
+                    uint32_t pid = io->pid_en_curso;
+                    pthread_mutex_unlock(&io->mutex_estado);
+
                     t_paquete* p = crear_paquete();
                     p->codigo_operacion = OP_TIPO_STDOUT;
                     agregar_a_paquete(p, &pid, sizeof(uint32_t));
                     agregar_a_paquete(p, contenido, tamanio_respuesta);
+
+                    pthread_mutex_lock(&io->mutex_estado);
                     enviar_paquete(p, io->socket);
+                    pthread_mutex_unlock(&io->mutex_estado);
+
                     eliminar_paquete(p);
                 }
 
@@ -195,13 +197,18 @@ void *atender_servidor_peticiones(void *arg) {
             }
             case OP_ESCRITURA_STDIN: {
                 t_list* campos = recibir_paquete(sock);
-                pthread_mutex_lock(&mutex_stdin_pendiente);
-                uint32_t pid = pid_stdin_pendiente;
-                pid_stdin_pendiente = 0;
-                pthread_mutex_unlock(&mutex_stdin_pendiente);
+
+                t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
+                uint32_t pid = io ? io->pid_en_curso : 0;
 
                 loggear_info(logger, &mutex_logger, "## (%u) STDIN escrito en Memory - pasa a READY", pid);
                 replanificar(pid);
+
+                // Recién acá termina de punta a punta el pedido de STDIN:
+                // se libera el dispositivo y, si había alguien esperando, se despacha.
+                if (io) {
+                    liberar_io_y_despachar_siguiente(io, socket_memory_peticiones);
+                }
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -664,6 +671,7 @@ void *atender_cliente(void *arg)
             io->socket = sock;
             io->tipo   = op_tipo;
             io->id     = id_io;
+            inicializar_estado_io(io); // ocupado=false, cola vacía, mutex propio
 
             pthread_mutex_lock(&mutexListaIOs);
             list_add(listaIOs, io);
