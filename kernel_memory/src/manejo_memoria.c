@@ -453,6 +453,9 @@ loggear_info(logger, &mutex_logger,"4");
             if(contenidoBloque==NULL){
                 loggear_error(logger, &mutex_logger, "suspender_proceso: fallo al leer segmento %d del proceso %d", segmento->id, pid);
                 free(pseudoSegmento);
+                destruir_segmentoSwap(segmentoSwap);
+                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+                free(procesoSwap);
                 return;
             }
 loggear_info(logger, &mutex_logger,"5");
@@ -482,6 +485,9 @@ loggear_info(logger, &mutex_logger,"esperar");
                 loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir en el bloque %d el segmento %d del proceso %d", j, segmento->id, pid);
                 free(contenidoBloque);
                 free(pseudoSegmento);
+                destruir_segmentoSwap(segmentoSwap);
+                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+                free(procesoSwap);
                 return;
             }
 loggear_info(logger, &mutex_logger,"recibido");
@@ -553,10 +559,11 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
         if(!pseudo_alloc(segmento, tablaGeneralSegmentosCopia, tablaHuecosLibresCopia, tamanio_total_libre_copia))
         {
             loggear_error(logger, &mutex_logger, "No se puede desuspender el proceso %d porque tira compactación", procesoSwap->pid);
+            int hay_espacio= 0;
             t_paquete* paquete_notificar = crear_paquete();
             paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
             agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
-            agregar_a_paquete(paquete_notificar, 0, sizeof(int));
+            agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
             enviar_paquete(paquete_notificar, socket_scheduler_avisos);
             eliminar_paquete(paquete_notificar);
             return;
@@ -639,10 +646,11 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
     free(procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
 
+    int hay_espacio=1;
     t_paquete* paquete_notificar = crear_paquete();
     paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
     agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
-    agregar_a_paquete(paquete_notificar, 1, sizeof(int));
+    agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
     enviar_paquete(paquete_notificar, socket_scheduler_avisos);
     eliminar_paquete(paquete_notificar);
 
