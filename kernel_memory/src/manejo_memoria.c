@@ -265,8 +265,26 @@ void* leer_memoria(t_segmentoMem* segmento) {
             enviar_paquete(p, unaStick->socket);
             eliminar_paquete(p);
 
-            int op = recibir_operacion(unaStick->socket);
-            t_list* resp = recibir_paquete(unaStick->socket);
+            // No leemos el socket acá: el único hilo que hace recv() sobre
+            // el socket km-ms es atender_cliente_stick. Esperamos a que nos
+            // avise (por semáforo) que ya llegó la respuesta a este pedido.
+            sem_wait(&unaStick->sem_respuesta);
+
+            pthread_mutex_lock(&unaStick->mutex_respuesta);
+            bool cayo = unaStick->desconectado;
+            int op = unaStick->op_respuesta;
+            t_list* resp = unaStick->datos_respuesta;
+            unaStick->datos_respuesta = NULL;
+            pthread_mutex_unlock(&unaStick->mutex_respuesta);
+
+            if (cayo) {
+                loggear_error(logger, &mutex_logger, "leer_memoria: se desconectó el stick %d mientras se esperaba respuesta", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                free(buffer);
+                return NULL;
+            }
+
             if (op != OP_LEIDO || !resp || list_size(resp) < 2) {
                 loggear_error(logger, &mutex_logger,"leer_memoria: respuesta invalida del stick %d", i);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
@@ -331,8 +349,24 @@ void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
             enviar_paquete(paq, unaStick->socket);
             eliminar_paquete(paq);
 
-            int op = recibir_operacion(unaStick->socket);
-            t_list* resp = recibir_paquete(unaStick->socket);
+            // Idem leer_memoria: esperamos por semáforo, no leemos el socket
+            // directamente (eso lo hace únicamente atender_cliente_stick).
+            sem_wait(&unaStick->sem_respuesta);
+
+            pthread_mutex_lock(&unaStick->mutex_respuesta);
+            bool cayo = unaStick->desconectado;
+            int op = unaStick->op_respuesta;
+            t_list* resp = unaStick->datos_respuesta;
+            unaStick->datos_respuesta = NULL;
+            pthread_mutex_unlock(&unaStick->mutex_respuesta);
+
+            if (cayo) {
+                loggear_error(logger, &mutex_logger, "escribir_memoria: se desconectó el stick %d mientras se esperaba respuesta", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                return;
+            }
+
             if (op != OP_ESCRITO || !resp || list_size(resp) < 1) {
                 loggear_error(logger, &mutex_logger, "escribir_memoria: respuesta invalida del stick %d", i);
                 if (resp) list_destroy_and_destroy_elements(resp, free);

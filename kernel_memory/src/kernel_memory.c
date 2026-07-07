@@ -544,6 +544,19 @@ void* atender_cliente_stick(void* arg) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
             loggear_info(logger, &mutex_logger, "Memory Stick desconectado (sock=%d)", sock);
+
+            // Si había algún hilo esperando la respuesta a un pedido de
+            // lectura/escritura sobre este stick, hay que despertarlo para
+            // que no quede bloqueado para siempre (y con mutexListaSticks
+            // tomado, lo que trabaría a TODOS los sticks).
+            t_stick* stick = buscar_stick_por_socket(sock);
+            if (stick) {
+                pthread_mutex_lock(&stick->mutex_respuesta);
+                stick->desconectado = true;
+                pthread_mutex_unlock(&stick->mutex_respuesta);
+                sem_post(&stick->sem_respuesta);
+            }
+
             manejar_desconexion_stick(sock);
 
             notificar_corrupcion(); //send help
@@ -553,8 +566,33 @@ void* atender_cliente_stick(void* arg) {
             break;
         }
 
-        // Agregar cases según protocolo con Stick
-        loggear_warning(logger, &mutex_logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
+        switch (op) {
+            case OP_LEIDO:
+            case OP_ESCRITO: {
+                // Estas son siempre respuestas a un OP_LEER_STICK/OP_ESCRIBIR_STICK
+                // que disparó leer_memoria()/escribir_memoria(). Como este es el
+                // único hilo que lee de 'sock', el paquete se guarda y se le avisa
+                // por semáforo al hilo que quedó esperando, en vez de que ese hilo
+                // intente hacer recv() por su cuenta (lo que causaba la carrera).
+                t_list* paquete = recibir_paquete(sock);
+                t_stick* stick = buscar_stick_por_socket(sock);
+                if (!stick) {
+                    loggear_warning(logger, &mutex_logger, "Respuesta de stick sin dueño (sock=%d)", sock);
+                    if (paquete) list_destroy_and_destroy_elements(paquete, free);
+                    break;
+                }
+                pthread_mutex_lock(&stick->mutex_respuesta);
+                stick->op_respuesta = op;
+                stick->datos_respuesta = paquete;
+                pthread_mutex_unlock(&stick->mutex_respuesta);
+                sem_post(&stick->sem_respuesta);
+                break;
+            }
+
+            default:
+                loggear_warning(logger, &mutex_logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
+                break;
+        }
     }
 
     return NULL;
@@ -675,6 +713,15 @@ void *atender_cliente(void *arg)
             stick->ip = strdup(ip_stick);
             stick->puerto = strdup(puerto_stick);
             stick->size   = size_stick;
+
+            // Sincronización pedido/respuesta: atender_cliente_stick es el
+            // único que va a leer de este socket; quien pida leer/escribir
+            // memoria espera acá en vez de competir por el recv().
+            sem_init(&stick->sem_respuesta, 0, 0);
+            pthread_mutex_init(&stick->mutex_respuesta, NULL);
+            stick->op_respuesta = 0;
+            stick->datos_respuesta = NULL;
+            stick->desconectado = false;
 
             pthread_mutex_lock(&mutexListaSticks);
             list_add(listaSticks, stick);
