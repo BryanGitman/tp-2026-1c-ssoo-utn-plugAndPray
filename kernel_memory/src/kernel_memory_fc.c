@@ -89,6 +89,11 @@ void manejar_desconexion_stick(int socket) {
     pthread_mutex_unlock(&mutexListaSticks);
 
     // liberar porque todos merecemos ser felices
+    free(stick->puerto);
+    if (stick->datos_respuesta) list_destroy_and_destroy_elements(stick->datos_respuesta, free);
+    sem_destroy(&stick->sem_respuesta);
+    pthread_mutex_destroy(&stick->mutex_respuesta);
+    free(stick);
     free(stick->ip);
     free(stick->puerto);  
     free(stick);          
@@ -122,6 +127,9 @@ void destruir_stick(void *elem) {
         s->socket = -1;
     }
 
+    if (s->datos_respuesta) list_destroy_and_destroy_elements(s->datos_respuesta, free);
+    sem_destroy(&s->sem_respuesta);
+    pthread_mutex_destroy(&s->mutex_respuesta);
 
     free(s->ip);
     free(s->puerto);

@@ -462,7 +462,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     }
                     case INSTR_MUTEX_UNLOCK: {
                         char* nombre_mutex = (char*) list_get(campos, 2);
-                        desbloquear_mutex(nombre_mutex);
+                    desbloquear_mutex(nombre_mutex);
                         replanificar(pid);
                         break;
                     }

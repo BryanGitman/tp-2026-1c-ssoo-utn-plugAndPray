@@ -265,8 +265,26 @@ void* leer_memoria(t_segmentoMem* segmento) {
             enviar_paquete(p, unaStick->socket);
             eliminar_paquete(p);
 
-            int op = recibir_operacion(unaStick->socket);
-            t_list* resp = recibir_paquete(unaStick->socket);
+            // No leemos el socket acá: el único hilo que hace recv() sobre
+            // el socket km-ms es atender_cliente_stick. Esperamos a que nos
+            // avise (por semáforo) que ya llegó la respuesta a este pedido.
+            sem_wait(&unaStick->sem_respuesta);
+
+            pthread_mutex_lock(&unaStick->mutex_respuesta);
+            bool cayo = unaStick->desconectado;
+            int op = unaStick->op_respuesta;
+            t_list* resp = unaStick->datos_respuesta;
+            unaStick->datos_respuesta = NULL;
+            pthread_mutex_unlock(&unaStick->mutex_respuesta);
+
+            if (cayo) {
+                loggear_error(logger, &mutex_logger, "leer_memoria: se desconectó el stick %d mientras se esperaba respuesta", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                free(buffer);
+                return NULL;
+            }
+
             if (op != OP_LEIDO || !resp || list_size(resp) < 2) {
                 loggear_error(logger, &mutex_logger,"leer_memoria: respuesta invalida del stick %d", i);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
@@ -331,8 +349,24 @@ void escribir_memoria(t_segmentoMem* segmento, void* buffer) {
             enviar_paquete(paq, unaStick->socket);
             eliminar_paquete(paq);
 
-            int op = recibir_operacion(unaStick->socket);
-            t_list* resp = recibir_paquete(unaStick->socket);
+            // Idem leer_memoria: esperamos por semáforo, no leemos el socket
+            // directamente (eso lo hace únicamente atender_cliente_stick).
+            sem_wait(&unaStick->sem_respuesta);
+
+            pthread_mutex_lock(&unaStick->mutex_respuesta);
+            bool cayo = unaStick->desconectado;
+            int op = unaStick->op_respuesta;
+            t_list* resp = unaStick->datos_respuesta;
+            unaStick->datos_respuesta = NULL;
+            pthread_mutex_unlock(&unaStick->mutex_respuesta);
+
+            if (cayo) {
+                loggear_error(logger, &mutex_logger, "escribir_memoria: se desconectó el stick %d mientras se esperaba respuesta", i);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutexListaSticks);
+                return;
+            }
+
             if (op != OP_ESCRITO || !resp || list_size(resp) < 1) {
                 loggear_error(logger, &mutex_logger, "escribir_memoria: respuesta invalida del stick %d", i);
                 if (resp) list_destroy_and_destroy_elements(resp, free);
@@ -453,6 +487,9 @@ loggear_info(logger, &mutex_logger,"4");
             if(contenidoBloque==NULL){
                 loggear_error(logger, &mutex_logger, "suspender_proceso: fallo al leer segmento %d del proceso %d", segmento->id, pid);
                 free(pseudoSegmento);
+                destruir_segmentoSwap(segmentoSwap);
+                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+                free(procesoSwap);
                 return;
             }
 loggear_info(logger, &mutex_logger,"5");
@@ -482,6 +519,9 @@ loggear_info(logger, &mutex_logger,"esperar");
                 loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir en el bloque %d el segmento %d del proceso %d", j, segmento->id, pid);
                 free(contenidoBloque);
                 free(pseudoSegmento);
+                destruir_segmentoSwap(segmentoSwap);
+                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+                free(procesoSwap);
                 return;
             }
 loggear_info(logger, &mutex_logger,"recibido");
@@ -553,10 +593,11 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
         if(!pseudo_alloc(segmento, tablaGeneralSegmentosCopia, tablaHuecosLibresCopia, tamanio_total_libre_copia))
         {
             loggear_error(logger, &mutex_logger, "No se puede desuspender el proceso %d porque tira compactación", procesoSwap->pid);
+            int hay_espacio= 0;
             t_paquete* paquete_notificar = crear_paquete();
             paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
             agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
-            agregar_a_paquete(paquete_notificar, 0, sizeof(int));
+            agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
             enviar_paquete(paquete_notificar, socket_scheduler_avisos);
             eliminar_paquete(paquete_notificar);
             return;
@@ -639,10 +680,11 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
     free(procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
 
+    int hay_espacio=1;
     t_paquete* paquete_notificar = crear_paquete();
     paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
     agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
-    agregar_a_paquete(paquete_notificar, 1, sizeof(int));
+    agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
     enviar_paquete(paquete_notificar, socket_scheduler_avisos);
     eliminar_paquete(paquete_notificar);
 

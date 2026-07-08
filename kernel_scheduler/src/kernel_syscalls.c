@@ -201,8 +201,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
 
             // Si el dueño está en READY en CMN, reubicarlo en la cola correcta
             if (pcb_duenio->estadoActual == ESTADO_READY && algoritmo_es_cmn) {
-                sacar_pcb_de_ready_cmn(pcb_duenio);
-                push_ready_cmn(pcb_duenio);
+                reposicionar_ready_cmn(pcb_duenio);
             }
         }
 
@@ -248,11 +247,7 @@ void desbloquear_mutex(char* nombre_mutex) {
         loggear_info(logger, &mutex_logger, "## (%d) Toma el Mutex '%s'", pid_siguiente, nombre_mutex);
         t_pcb* pcb = buscar_pcb_por_pid(pid_siguiente);
         if (pcb) {
-            cambiar_estado(pcb, cola_ready);
-            if (algoritmo_es_cmn)
-                sem_post(&sem_hayReady_cmn);
-            else
-                sem_post(&sem_hayReady);
+            mover_a_ready(pcb);  
         }
         // el mutex queda tomado por el proceso que acabamos de despertar (valor sigue en 0)
     }

@@ -67,6 +67,17 @@ struct stick {
     char* ip;
     char* puerto;
     uint32_t size;
+
+    // --- Sincronización pedido/respuesta sobre el ÚNICO socket km-ms ---
+    // Solo el hilo atender_cliente_stick puede hacer recv() sobre 'socket'.
+    // Cualquier otro hilo que necesite la respuesta a un OP_LEER_STICK/
+    // OP_ESCRIBIR_STICK se bloquea en 'sem_respuesta' en vez de leer el
+    // socket, evitando que dos hilos compitan por los mismos bytes.
+    sem_t sem_respuesta;             // posteado por atender_cliente_stick cuando llega la respuesta
+    pthread_mutex_t mutex_respuesta; // protege los 3 campos de abajo
+    int op_respuesta;                // opcode de la última respuesta recibida (OP_LEIDO/OP_ESCRITO)
+    t_list* datos_respuesta;         // paquete (lista de campos) de la última respuesta recibida
+    bool desconectado;                // true si el stick se cayó: despierta a quien esté esperando
 };
 typedef struct stick t_stick;
 

@@ -719,7 +719,9 @@ void planificar_por_cmn() {
             if (!vacia) { nivel = i; break; }
         }
 
-        if (nivel == -1) continue;
+        if (nivel == -1) {
+            continue;
+        }
         proceso = pop_cola_mutex(colas_cmn[nivel]->cola);
 
         t_cpu_scheduler* cpu = pop_cola_mutex(cola_cpus_libres);
@@ -794,6 +796,18 @@ void sacar_pcb_de_ready_cmn(t_pcb* pcb) {
         }
         pthread_mutex_unlock(&colas_cmn[i]->cola->mutex);
     }
+}
+
+void reposicionar_ready_cmn(t_pcb* pcb) {
+    sacar_pcb_de_ready_cmn(pcb);
+
+    int prioridad = pcb->prioridadActual;
+    if (prioridad < 0 || prioridad >= cantidad_colas_cmn) {
+        loggear_error(logger, &mutex_logger,
+            "PID %d prioridad %d fuera de rango al reposicionar", pcb->id, prioridad);
+        return;
+    }
+    push_cola_mutex(colas_cmn[prioridad]->cola, pcb);
 }
 
 void push_front_cola_mutex(t_cola_mutex* cola, void* info) {
