@@ -457,12 +457,48 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
 
 void suspender_proceso(uint32_t pid, int socket_swap){
     t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
+    if(contexto==NULL){
+        loggear_error(logger, &mutex_logger, "suspender_proceso: no se encontró contexto para PID %d", pid);
+        return;
+    }
+
     t_procesoSwap* procesoSwap = malloc(sizeof(t_procesoSwap));
     procesoSwap->pid = pid;
     procesoSwap->segmentos = list_create();
     //pasar los seg del contexto (leer) a swap(escribir)
 loggear_info(logger, &mutex_logger,"1");
-    for (int i = 0; i < list_size(contexto->tabla_segmentos); i++)
+    int cantidadSegmentos = list_size(contexto->tabla_segmentos);
+
+    if(cantidadSegmentos == 0){ //si se quiere suspender un proceso sin segmentos
+        loggear_info(logger, &mutex_logger, "Intentando suspender proceso PID %d, sin segemntos", pid);
+        t_segmentoSwap* unSegmento = malloc(sizeof(t_segmentoSwap));
+        unSegmento->id = 0;
+        unSegmento->limite = 0;
+        unSegmento->bloques = list_create();
+        int32_t unNumero = -1;
+        list_add(unSegmento->bloques,unNumero);
+
+        t_paquete* paquete = crear_paquete();
+        paquete->codigo_operacion = OP_ESCRIBIR_SWAP;
+        agregar_a_paquete(paquete, &unNumero, sizeof(unNumero));
+loggear_info(logger, &mutex_logger,"Antes de enviar");
+        enviar_paquete(paquete, socket_swap);
+loggear_info(logger, &mutex_logger,"despues de enviar");
+        eliminar_paquete(paquete);
+            
+loggear_info(logger, &mutex_logger,"esperar");
+        int op = recibir_operacion(socket_swap);
+        if (op != OP_ESCRITO_SWAP) {
+            pthread_mutex_unlock(&mutexBinarioSwap);
+            loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir el proceso %d", pid);
+            destruir_segmentoSwap(unSegmento);
+            free(procesoSwap);
+            return;
+            }
+        list_add(procesoSwap->segmentos, unSegmento);
+    }
+
+    for (int i = 0; i < cantidadSegmentos; i++)
     {
 loggear_info(logger, &mutex_logger,"2");
         t_segmento* segmento = list_get(contexto->tabla_segmentos, i);
@@ -568,6 +604,46 @@ loggear_info(logger, &mutex_logger,"13");
 void desuspender_proceso(uint32_t pid, int socket_swap){
     t_procesoSwap* procesoSwap = buscar_procesoSwap_por_pid(pid);
 
+    if (procesoSwap == NULL) {
+        loggear_error(logger, &mutex_logger, "desuspender_proceso: no se encontró proceso en SWAP para PID %d", pid);
+        return;
+    }
+
+    //cuando el proceso que fue suspendido no tenía segmentos
+    if (list_size(procesoSwap->segmentos) == 1) {
+        t_segmentoSwap* unico = list_get(procesoSwap->segmentos, 0);
+        int32_t marcador = (int32_t)(intptr_t) list_get(unico->bloques, 0);
+
+        if (unico->limite == 0 && marcador < 0) {
+            //pedimos a swap (número de bloque negativo)
+            t_paquete* p = crear_paquete();
+            p->codigo_operacion = OP_LEER_SWAP;
+            agregar_a_paquete(p, &marcador, sizeof(marcador));
+            enviar_paquete(p, socket_swap);
+            eliminar_paquete(p);
+
+           int op = recibir_operacion(socket_swap);
+
+            if (op != OP_LEIDO_SWAP) {
+                loggear_error(logger, &mutex_logger,"desuspender_proceso: respuesta inválida de swap (PID %d sin segmentos)", pid);
+                return;
+            }
+        } 
+        pthread_mutex_lock(&mutexTablaProcesosSwap);
+        list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
+        list_remove_element(tablaProcesosSwap, procesoSwap);
+        free(procesoSwap);
+        pthread_mutex_unlock(&mutexTablaProcesosSwap);
+
+        int hay_espacio=1;
+        t_paquete* paquete_notificar = crear_paquete();
+        paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
+        agregar_a_paquete(paquete_notificar, &pid, sizeof(pid));
+        agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
+        enviar_paquete(paquete_notificar, socket_scheduler_avisos);
+        eliminar_paquete(paquete_notificar);
+        return;
+    } 
     //creamos estructuras pseudo para poder evaluar el espacio acomodando los segmentos
     pthread_mutex_lock(&mutexTablaGeneralSegmentos);
     t_list* tablaGeneralSegmentosCopia = list_duplicate(tablaGeneralSegmentos);

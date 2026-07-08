@@ -106,23 +106,34 @@ int main(int argc, char* argv[]) {
             case OP_ESCRIBIR_SWAP:{
                 loggear_info(logger, &mutex_logger,"Llegó una petición de escritura");
                 t_list* campos = recibir_paquete(socket_memory);
-                if (!campos || list_size(campos) < 2) {
+                if (!campos || list_size(campos) < 1) {
                     loggear_error(logger, &mutex_logger, "Escribir paquete mal formado");
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     continue;
                 }
-
-                uint32_t num_bloque = *(uint32_t*) list_get(campos, 0);
-                void* contenido = list_get(campos, 1);
-
-                if (num_bloque >= cantidad_total_bloques) {
-                    loggear_error(logger, &mutex_logger, "Número de bloque inválido: %d", num_bloque);
-                    list_destroy_and_destroy_elements(campos, free);
-                    continue;
+                int32_t num_bloque = *(int32_t*) list_get(campos, 0);
+                if(num_bloque<0){
+                    loggear_info(logger, &mutex_logger,"No puedo escribir en un número de bloque negativo..No debo escribir nada!");
                 }
+                else
+                {
+                    if (!campos || list_size(campos) < 2) {
+                    loggear_error(logger, &mutex_logger, "Escribir paquete mal formado");
+                    if (campos) list_destroy_and_destroy_elements(campos, free);
+                    continue;
+                    }
 
-                memcpy(swap +(num_bloque * size_block), contenido, size_block);
-                msync(swap +(num_bloque * size_block), size_block, MS_SYNC);
+                    void* contenido = list_get(campos, 1);
+
+                    if (num_bloque >= cantidad_total_bloques) {
+                            loggear_error(logger, &mutex_logger, "Número de bloque inválido: %d", num_bloque);
+                            list_destroy_and_destroy_elements(campos, free);
+                            continue;
+                    }
+
+                    memcpy(swap +((uint32_t)num_bloque * size_block), contenido, size_block);
+                    msync(swap +((uint32_t)num_bloque * size_block), size_block, MS_SYNC);
+                }
 
                 int op_escribir = OP_ESCRITO_SWAP;
                 send(socket_memory, &op_escribir, sizeof(op_escribir), 0);
@@ -140,25 +151,31 @@ int main(int argc, char* argv[]) {
                     if (campos) list_destroy_and_destroy_elements(campos, free);
                     continue;
                 }
-                uint32_t num_bloque = *(uint32_t*) list_get(campos, 0);
+                int32_t num_bloque = *(int32_t*) list_get(campos, 0);
 
-                if (num_bloque >= cantidad_total_bloques) {
-                    loggear_error(logger, &mutex_logger, "Número de bloque inválido: %d", num_bloque);
-                    list_destroy_and_destroy_elements(campos, free);
-                    continue;
+                if (num_bloque<0){
+                    loggear_info(logger,&mutex_logger, "No sé a dónde tendría que leer un número de bloque negativo..");
+                    int op_leido= OP_LEIDO_SWAP;
+                    send(socket_memory, &op_leido,sizeof(op_leido),0);
                 }
+                else{
+                    if ((uint32_t)num_bloque >= cantidad_total_bloques) {
+                        loggear_error(logger, &mutex_logger, "Número de bloque inválido: %d", num_bloque);
+                        list_destroy_and_destroy_elements(campos, free);
+                        continue;
+                    }
 
-                void* contenido = malloc(size_block);
-                memcpy(contenido, swap +(num_bloque * size_block), size_block);
+                    void* contenido = malloc(size_block);
+                    memcpy(contenido, swap +((uint32_t)num_bloque * size_block), size_block);
 
-                t_paquete* p = crear_paquete();
-                p->codigo_operacion = OP_LEIDO_SWAP;
-                agregar_a_paquete(p, contenido, size_block);
-                enviar_paquete(p, socket_memory);
-                eliminar_paquete(p);
-                
+                    t_paquete* p = crear_paquete();
+                    p->codigo_operacion = OP_LEIDO_SWAP;
+                    agregar_a_paquete(p, contenido, size_block);
+                    enviar_paquete(p, socket_memory);
+                    eliminar_paquete(p);
+                    free(contenido);
+                }
                 loggear_info(logger, &mutex_logger, "## Lectura del bloque: %d", num_bloque);
-                free(contenido);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
