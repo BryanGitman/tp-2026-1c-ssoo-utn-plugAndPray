@@ -270,36 +270,46 @@ void *atender_servidor_avisos(void *arg) {
                 break;
             }
             case OP_MEM_ALLOC_OK: {
-                pthread_mutex_lock(&mutex_mem_alloc_pendiente);
-                uint32_t pid = pid_mem_alloc_pendiente;
-                pthread_mutex_unlock(&mutex_mem_alloc_pendiente);
+                // IMPORTANTE: kernel_memory manda un paquete completo (op + tamaño + pid),
+                // hay que consumirlo entero o se desincroniza el socket.
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_alloc_pendiente; // fallback por compatibilidad
+                if (campos) list_destroy_and_destroy_elements(campos, free);
 
                 loggear_info(logger, &mutex_logger, "(%u) Memoria asignada correctamente", pid);
                 replanificar(pid);
                 break;
             }
             case OP_MEM_ALLOC_FAIL: {
-                pthread_mutex_lock(&mutex_mem_alloc_pendiente);
-                uint32_t pid = pid_mem_alloc_pendiente;
-                pthread_mutex_unlock(&mutex_mem_alloc_pendiente);
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_alloc_pendiente;
+                if (campos) list_destroy_and_destroy_elements(campos, free);
 
                 loggear_error(logger, &mutex_logger, "(%u) Fallo al asignar memoria - finalizando proceso", pid);
                 finalizar_proceso_syscall(pid, socket_memory_peticiones);
                 break;
             }
             case OP_MEM_FREE_OK: {
-                pthread_mutex_lock(&mutex_mem_free_pendiente);
-                uint32_t pid = pid_mem_free_pendiente;
-                pthread_mutex_unlock(&mutex_mem_free_pendiente);
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_free_pendiente;
+                if (campos) list_destroy_and_destroy_elements(campos, free);
 
                 loggear_info(logger, &mutex_logger, "(%u) Memoria liberada correctamente", pid);
                 replanificar(pid);
                 break;
             }
             case OP_MEM_FREE_FAIL: {
-                pthread_mutex_lock(&mutex_mem_free_pendiente);
-                uint32_t pid = pid_mem_free_pendiente;
-                pthread_mutex_unlock(&mutex_mem_free_pendiente);
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_free_pendiente;
+                if (campos) list_destroy_and_destroy_elements(campos, free);
 
                 loggear_error(logger, &mutex_logger, "(%u) Fallo al liberar memoria - finalizando proceso", pid);
                 finalizar_proceso_syscall(pid, socket_memory_peticiones);
@@ -525,6 +535,9 @@ void* atender_cliente_cpu_peticiones(void* arg) {
  
                     if (motivo == OP_INT_BSOD) {
                         sem_post(&sem_cpus_terminadas);
+                    } else if (motivo == MOTIVO_SEG_FAULT) {
+                        loggear_error(logger, &mutex_logger, "## (%u) - Finaliza por Segmentation Fault", pid);
+                        finalizar_proceso_syscall(pid, socket_memory_peticiones);
                     } else if (motivo == OP_INT_COMPACTACION) {
                         mover_a_ready_frente(pcb_actual);
                         sem_post(&sem_cpus_desalojadas_compactacion);
