@@ -195,42 +195,6 @@ bool es_syscall(tipo_instruccion tipo) {
 
 // funciones auxiliares para ejecutar instrucciones--------------------------------
 
-/* funcion: dado el nombre del registro devuelve un puntero a su valor en registros (para MOV_IN, MOV_OUT)??
-void* obtener_registro(char* nombre, t_registros* registros) {
-    if( strcmp(nombre, "AX") == 0) 
-        return &registros->AX;
-
-    if( strcmp(nombre, "BX") == 0) 
-        return &registros->BX;
-
-    if( strcmp(nombre, "CX") == 0) 
-        return &registros->CX;
-
-    if( strcmp(nombre, "DX") == 0) 
-        return &registros->DX;
-
-    if( strcmp(nombre, "EAX") == 0) 
-        return &registros->EAX;
-
-    if( strcmp(nombre, "EBX") == 0) 
-        return &registros->EBX;
-
-    if( strcmp(nombre, "ECX") == 0) 
-        return &registros->ECX;
-
-    if( strcmp(nombre, "EDX") == 0) 
-        return &registros->EDX;
-
-    if( strcmp(nombre, "SI") == 0) 
-        return &registros->SI;
-
-    if( strcmp(nombre, "DI") == 0) 
-        return &registros->DI;
-
-    loggear_error(logger, &mutex_logger, "Registro desconocido: %s", nombre);
-    return NULL;
-}*/
-
 // funcion: dado el nombre del registro devuelve su valor como uint32_t
 uint32_t leer_registro(char* nombre, t_registros* registros) { // ej leer_registro("AX", registros);  es lo mismo que: registros->AX;
     if( strcmp(nombre, "AX") == 0) 
@@ -342,9 +306,10 @@ void ejecutar_set(char* operando1, char* operando2, t_registros* registros, uint
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: SET - %s %u", pid, operando1, valor); // LOG OBLIGATORIO
 }
 
-void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
+bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
  // MOV_IN (Registro Datos): Lee el valor de memoria correspondiente a la Direccion Logica que se encuentra en el Registro SI y lo almacena en el Registro Datos
-    
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+
     uint32_t dir_logica = leer_registro("SI", contexto->registros);
     uint32_t tamanio = tamanio_registro(operando1); // 1 byte si AX..DX, 4 bytes si EAX..EDX/SI/DI
 
@@ -352,7 +317,7 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     uint32_t dir_fisica = mmu_traducir_dl_df(dir_logica, tamanio, contexto);
     if (dir_fisica == UINT32_MAX) {
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
+        return true;
     }
 
     // paso 2: obtener bytes leidos de memoria a partir de la dir fisica
@@ -365,14 +330,18 @@ void ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     // paso 4: guardar el valor leido en el Registro Datos
     // escribir_registro hace el cast correcto: trunca a uint8_t si es AX/BX/CX/DX
     escribir_registro(operando1, valor, contexto->registros);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_IN - %s", contexto->pid, operando1); // LOG OBLIGATORIO
 
+    uint32_t valor_leido = leer_registro(operando1, contexto->registros);
+    loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido); // LOG OBLIGATORIO
+    return false;
 }
     
     
 
-void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
+bool ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // MOV_OUT (Registro Datos): Lee el valor del Registro Datos y lo escribe en la direccion fisica de memoria obtenida a partir de la Direccion Logica almacenada en el Registro DI
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
+
     uint32_t dir_logica = leer_registro("DI", contexto->registros);
     uint32_t valor = leer_registro(operando1, contexto->registros);
     uint32_t tamanio = tamanio_registro(operando1); // mismo tamaño que el registro fuente
@@ -381,7 +350,7 @@ void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socke
     uint32_t dir_fisica = mmu_traducir_dl_df(dir_logica, tamanio, contexto);
     if (dir_fisica == UINT32_MAX) {
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
+        return true; // hay interrupcion
     }
 
     // paso 2: obtener lista de accesos por stick
@@ -391,8 +360,8 @@ void ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socke
     escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmento);
 
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: MOV_OUT - %s", contexto ->pid, operando1); // LOG OBLIGATORIO
-
+    loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor); // LOG OBLIGATORIO
+    return false;
 }
     
     
@@ -421,17 +390,19 @@ void ejecutar_jnz(char* operando1, char* operando2, t_registros* registros, uint
     loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: JNZ - %s %s", pid, operando1, operando2); // LOG OBLIGATORIO
 }
 
-void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
+bool ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     // COPY_MEM (Registro Tamaño): Toma la direccion apuntada por el registro SI y copia la cantidad de bytes indicadas en el registro tamaño a la posición de memoria apuntada por el registro DI
-    uint32_t dir_origen  = leer_registro("SI", contexto->registros);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+
+    uint32_t dir_origen = leer_registro("SI", contexto->registros);
     uint32_t dir_destino = leer_registro("DI", contexto->registros);
-    uint32_t tamanio     = leer_registro(operando1, contexto->registros); // valor del registro tamaño
+    uint32_t tamanio = leer_registro(operando1, contexto->registros); // valor del registro tamaño
 
     // paso 1: traducir origen
     uint32_t df_origen = mmu_traducir_dl_df(dir_origen, tamanio, contexto);
     if (df_origen == UINT32_MAX) {
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
+        return true;
     }
 
     // paso 2: traducir destino
@@ -439,7 +410,7 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     if (df_destino == UINT32_MAX) {
     
         interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
-        return;
+        return true;
     }
 
     // paso 3: leer bytes del origen en un buffer intermedio
@@ -449,6 +420,10 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoOrigen);
 
+    for (uint32_t i = 0; i < tamanio; i++) {
+        loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, df_origen + i, buffer[i]); // LOG OBLIGATORIO
+    }
+
     // paso 4: escribir buffer en el destino
     t_segmento* pseudoSegmentoDestino = malloc(sizeof(t_segmento));
     pseudoSegmentoDestino->base = df_destino;
@@ -456,41 +431,42 @@ void ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     escribir_memoria(pseudoSegmentoDestino, buffer, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoDestino);
 
+    for (uint32_t i = 0; i < tamanio; i++) {
+        loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, df_destino + i, buffer[i]); // LOG OBLIGATORIO
+    }
+
     free(buffer);
-    loggear_info(logger, &mutex_logger, "## PID: %u - Ejecutando: COPY_MEM - %s", contexto->pid, operando1); // LOG OBLIGATORIO
+    return false;
 }
     
     
     
-void ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
+bool ejecutar_instruccion(t_instruccion_decodificada instr, t_contexto_ejecucion* contexto, int socket_scheduler_peticiones) {
     switch(instr.tipo) {
         case INSTR_NOOP:
             ejecutar_noop(contexto->pid);
-            break;
+            return false;
         case INSTR_SET:
-            ejecutar_set(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
-            break;
+            ejecutar_set(instr.operando1, instr.operando2, contexto->registros, contexto->pid);
+            return false;
         case INSTR_MOV_IN:
-            ejecutar_mov_in(instr.operando1, contexto, socket_scheduler_peticiones);
-            break;
+            return ejecutar_mov_in(instr.operando1, contexto, socket_scheduler_peticiones);
         case INSTR_MOV_OUT:
-            ejecutar_mov_out(instr.operando1, contexto, socket_scheduler_peticiones);
-            break;
+            return ejecutar_mov_out(instr.operando1, contexto, socket_scheduler_peticiones);
         case INSTR_SUM:
-            ejecutar_sum(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
-            break;
+            ejecutar_sum(instr.operando1, instr.operando2, contexto->registros, contexto->pid);
+            return false;
         case INSTR_SUB:
-            ejecutar_sub(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
-            break;
+            ejecutar_sub(instr.operando1, instr.operando2, contexto->registros, contexto->pid);
+            return false;
         case INSTR_JNZ:
-            ejecutar_jnz(instr.operando1, instr.operando2, contexto -> registros, contexto ->pid);
-            break;
+            ejecutar_jnz(instr.operando1, instr.operando2, contexto->registros, contexto->pid);
+            return false;
         case INSTR_COPY_MEM:
-            ejecutar_copy_mem(instr.operando1, contexto, socket_scheduler_peticiones);
-            break;
+            return ejecutar_copy_mem(instr.operando1, contexto, socket_scheduler_peticiones);
         default:
-            loggear_error(logger, &mutex_logger, "PID: %u - Instruccion desconocida en EXECUTE", contexto ->pid);
-            break;
+            loggear_error(logger, &mutex_logger, "PID: %u - Instruccion desconocida en EXECUTE", contexto->pid);
+            return false;
     }
 }
 
@@ -522,34 +498,43 @@ void interrupcion_avisar_scheduler_y_devolver_contexto(int socket_scheduler_peti
 
 void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_memory, int socket_scheduler_peticiones) {
     while(1) {
-        // FETCH
+        // FETCH ----------------------------------------
         char* instruccion = fetch(socket_memory, pid, contexto->registros->PC);
         if(instruccion == NULL) 
             break;// corta el ciclo
 
-        // DECODE
+        // DECODE ---------------------------------------
         t_instruccion_decodificada instr = decode(instruccion);
         free(instruccion);
 
-        // EXECUTE
+        // EXECUTE --------------------------------------
         if(es_syscall(instr.tipo)) {
             contexto->registros->PC++;
             syscall_avisar_scheduler_y_devolver_contexto(pid, instr, contexto, socket_scheduler_peticiones);
 
             destruir_instruccion(&instr);
+
+            pthread_mutex_lock(&mutex_interrupcion);
+            motivo_interrupcion = 0;
+            pthread_mutex_unlock(&mutex_interrupcion);
+            
             break; // corta el ciclo y espera nuevo PID del KS
         } else {
             uint32_t pc_antes_ejecucion = contexto->registros->PC;
 
-            ejecutar_instruccion(instr, contexto, socket_scheduler_peticiones);
+            bool hubo_seg_fault = ejecutar_instruccion(instr, contexto, socket_scheduler_peticiones);
+            if (hubo_seg_fault){
+                destruir_instruccion(&instr);
+                break; // corta pq hubo seg fault
+            }
 
             if(contexto->registros->PC == pc_antes_ejecucion) // si JNZ no se ejecuto no modifico el valor del PC
                 contexto->registros->PC++; // solo suma si no fue syscall ni JNZ 
+        
+            destruir_instruccion(&instr);
         }
 
-        destruir_instruccion(&instr);
-
-        // CHECK INTERRUPT algo asi?
+        // CHECK INTERRUPT --------------------------
         pthread_mutex_lock(&mutex_interrupcion);
         uint32_t motivo = motivo_interrupcion;
         motivo_interrupcion = 0;

@@ -136,7 +136,7 @@ void *atender_servidor(void *arg)
                     logger = NULL;
                     pthread_mutex_unlock(&mutex_logger);
                 }
-                exit(EXIT_FAILURE);
+                return EXIT_FAILURE;
             }
             break; 
         }

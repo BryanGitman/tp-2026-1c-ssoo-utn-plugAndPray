@@ -16,6 +16,22 @@
 t_log* logger = NULL; 
 pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 
+// Devuelve en string el motivo de interrupcion recibido
+static const char* nombre_motivo_interrupcion(uint32_t motivo) {
+    switch (motivo) {
+        case OP_INT_QUANTUM:
+            return "OP_INT_QUANTUM";
+        case OP_INT_BSOD:
+            return "OP_INT_BSOD";
+        case OP_INT_PREEMPTION:
+            return "OP_INT_PREEMPTION";
+        case OP_INT_COMPACTACION:
+            return "OP_INT_COMPACTACION";
+        default: 
+            return "MOTIVO_DESCONOCIDO";
+    }
+}
+
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <cpu.config> <identificador>\n", prog);
 }
@@ -99,6 +115,13 @@ t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
 
 static void liberar_stick(void* ptr) {
     t_stick* s = (t_stick*) ptr;
+    // Al devolver el contexto -> la CPU se desconecta del Memory Stick
+    // en la proxima vez que reciba un contexto, se reconectara a los sticks de la lista que le llegue
+    if (s->socket > 0) {
+        shutdown(s->socket, SHUT_RDWR);
+        close(s->socket);
+        loggear_info(logger, &mutex_logger, "## Desconectado Memory Stick: (ip:%s, puerto:%s)(sock=%d)", s->ip, s->puerto, s->socket);
+    }
     free(s->ip);
     free(s->puerto);
     free(s);
@@ -135,20 +158,20 @@ void *atender_scheduler_peticiones(void *arg) {
         }
         switch (cod_op) {
             case OP_ENVIAR_PID: {
+                loggear_info(logger, &mutex_logger, "[CPU-PETICIONES] Codigo de operacion recibido: OP_ENVIAR_PID");
+
                 uint32_t pid = recibir_pid(socket_scheduler_peticiones);
-                t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
-                if (contexto == NULL) break;
                 pthread_mutex_lock(&mutex_interrupcion);
                 pid_ejecutando = pid;
                 motivo_interrupcion = 0;
                 pthread_mutex_unlock(&mutex_interrupcion);
+
+                t_contexto_ejecucion* contexto = pedir_contexto(socket_memory, pid);
+                if (contexto == NULL) break;
                 ciclo_instruccion(pid, contexto, socket_memory, socket_scheduler_peticiones);
                 eliminar_contexto(contexto);
                 break;
             }
-            default:
-                loggear_warning(logger, &mutex_logger, "Op desconocida en peticiones: %d, sock=%d", cod_op,socket_scheduler_peticiones);
-                break;
         }
     }
     return NULL;
@@ -170,11 +193,15 @@ void *atender_scheduler_interrupciones(void *arg) {
         }
         switch (cod_op) {
             case OP_INTERRUPTION: {
+                loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] Codigo de operacion recibido: OP_INTERRUPTION");
+
                 t_list* valores = recibir_paquete(socket_scheduler_interrupciones);
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0);
-                uint32_t pid    = *(uint32_t*) list_get(valores, 1);
+                uint32_t pid = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
                 
+                loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] Motivo recibido: %s (PID objetivo: %u)", nombre_motivo_interrupcion(motivo), pid);
+
                 pthread_mutex_lock(&mutex_interrupcion);
                 uint32_t pid_actual = pid_ejecutando; 
                 if (motivo == OP_INT_BSOD) {
@@ -296,6 +323,8 @@ void *atender_memory(void *arg)
                 break;
             }*/
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
+                loggear_info(logger, &mutex_logger, "[CPU-MEMORY] Codigo de operacion recibido: OP_ENVIAR_CONTEXTO");
+
                 t_list* campos = recibir_paquete(socket_memory);
                 if (!campos || list_size(campos) < 4) {
                     loggear_error(logger, &mutex_logger, "Paquete OP_ENVIAR_CONTEXTO invalido");
@@ -345,7 +374,21 @@ void *atender_memory(void *arg)
                     stick->size   = *(uint32_t*) list_get(campos, base);
                     stick->ip     = strdup((char*) list_get(campos, base + 1));
                     stick->puerto = strdup((char*) list_get(campos, base + 2));
-                    stick->socket = -1; 
+
+                    // Conexion con Memory Stick indicado en el contexto
+                    stick->socket = crear_conexion(stick->ip, stick->puerto);
+
+                    if (stick->socket < 0) {
+                        loggear_error(logger, &mutex_logger, "No pude conectar a Memory Stick (ip:%s,puerto:%s)", stick->ip, stick->puerto);
+                    
+                    } else {
+                        loggear_info(logger, &mutex_logger, "Conectado a Memory Stick %s:%s", stick->ip, stick->puerto);
+
+                        // Handshake Memory Stick
+                        enviar_handshake_id_cpu(stick->socket, id_cpu, OP_HELLO_CPU);
+                        loggear_info(logger, &mutex_logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", stick->puerto, id_cpu);
+                    }
+
                     list_add(contexto->tabla_sticks, stick);
                 }
 
@@ -358,6 +401,8 @@ void *atender_memory(void *arg)
                 break;
             }
             case OP_ENVIAR_INSTRUCCION: { // recibir instrucción pedida en fetch
+                loggear_info(logger, &mutex_logger, "[CPU-MEMORY] Codigo de operacion recibido: OP_ENVIAR_INSTRUCCION");
+
                 t_list* valores = recibir_paquete(socket_memory);
                 pthread_mutex_lock(&mutex_instruccion);
                 instruccion_compartida = strdup((char*) list_get(valores, 0)); // se hace una copia del string para no depender de la memoria del paquete

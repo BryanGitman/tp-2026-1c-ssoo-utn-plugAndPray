@@ -21,8 +21,6 @@ int fd_servidor = -1;
 int socket_memory_peticiones = 0;
 int socket_memory_avisos     = 0;
 
-uint32_t pid_stdin_pendiente = 0;
-pthread_mutex_t mutex_stdin_pendiente = PTHREAD_MUTEX_INITIALIZER;
 
 static void uso(const char* prog){
     fprintf(stderr, "Uso: %s <kernel_scheduler.config> <path_proceso_inicial>\n", prog);
@@ -162,32 +160,55 @@ void *atender_servidor_peticiones(void *arg) {
                 int   tamanio_respuesta = *(int*)  list_get(campos_respuesta, 0);
                 char* contenido         = (char*) list_get(campos_respuesta, 1);
 
-                pthread_mutex_lock(&mutex_stdout_pendiente);
-                uint32_t pid = pid_stdout_pendiente;
-                pthread_mutex_unlock(&mutex_stdout_pendiente);
-
                 t_io* io = buscar_io_por_tipo(OP_TIPO_STDOUT);
                 if (io) {
+                    pthread_mutex_lock(&io->mutex_estado);
+                    uint32_t pid = io->pid_en_curso;
+                    pthread_mutex_unlock(&io->mutex_estado);
+
                     t_paquete* p = crear_paquete();
                     p->codigo_operacion = OP_TIPO_STDOUT;
                     agregar_a_paquete(p, &pid, sizeof(uint32_t));
                     agregar_a_paquete(p, contenido, tamanio_respuesta);
+
+                    pthread_mutex_lock(&io->mutex_estado);
                     enviar_paquete(p, io->socket);
+                    pthread_mutex_unlock(&io->mutex_estado);
+
                     eliminar_paquete(p);
                 }
 
                 list_destroy_and_destroy_elements(campos_respuesta, free);
                 break;
             }
+            case OP_RESPUESTA_ESPACIO_SUSPENDIDO: {
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid_resp     = *(uint32_t*) list_get(campos, 0);
+                int      hay_espacio  = *(int*)      list_get(campos, 1);
+
+                loggear_info(logger, &mutex_logger,
+                    "## (%u) Kernel Memory respondió consulta de espacio: %s",
+                    pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
+
+                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
+
+                list_destroy_and_destroy_elements(campos, free);
+                break;
+            }
             case OP_ESCRITURA_STDIN: {
                 t_list* campos = recibir_paquete(sock);
-                pthread_mutex_lock(&mutex_stdin_pendiente);
-                uint32_t pid = pid_stdin_pendiente;
-                pid_stdin_pendiente = 0;
-                pthread_mutex_unlock(&mutex_stdin_pendiente);
+
+                t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
+                uint32_t pid = io ? io->pid_en_curso : 0;
 
                 loggear_info(logger, &mutex_logger, "## (%u) STDIN escrito en Memory - pasa a READY", pid);
                 replanificar(pid);
+
+                // Recién acá termina de punta a punta el pedido de STDIN:
+                // se libera el dispositivo y, si había alguien esperando, se despacha.
+                if (io) {
+                    liberar_io_y_despachar_siguiente(io, socket_memory_peticiones);
+                }
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -225,24 +246,73 @@ void *atender_servidor_avisos(void *arg) {
                 cerrar_servidor();
                 break;
             }
+            case OP_HAY_COMPACTACION: {
+                loggear_info(logger, &mutex_logger, "Kernel Memory notifica que es necesario compactar - desalojando CPUs ocupadas");
+                manejar_compactacion(socket_memory_peticiones);
+                break;
+            }
+            case OP_COMPACTACION_FINALIZADA: {
+                loggear_info(logger, &mutex_logger, "## Fin de compactación");
+                // La memoria se reordenó, puede haber nuevos huecos contiguos grandes
+                revisar_y_des_suspender();
+                break;
+            }
             case OP_TAMANIO_MEMORIA_ACTUALIZADO: {
-                loggear_info(logger, &mutex_logger, "Tamaño de memoria actualizado");
+                loggear_info(logger, &mutex_logger, "Tamaño de memoria actualizado (Memory Stick conectado)");
+                // Entró más espacio físico global, intentamos traer procesos de SWAP
+                revisar_y_des_suspender();
+                break;
+            }
+            case OP_PROCESO_LIBERADO: {
+                loggear_info(logger, &mutex_logger, "Kernel Memory informa que un proceso liberó sus segmentos");
+                // Espacio liberado por un EXIT, evaluamos mediano plazo
+                revisar_y_des_suspender();
                 break;
             }
             case OP_MEM_ALLOC_OK: {
-                loggear_info(logger, &mutex_logger, "Memoria asignada correctamente");
+                // IMPORTANTE: kernel_memory manda un paquete completo (op + tamaño + pid),
+                // hay que consumirlo entero o se desincroniza el socket.
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_alloc_pendiente; // fallback por compatibilidad
+                if (campos) list_destroy_and_destroy_elements(campos, free);
+
+                loggear_info(logger, &mutex_logger, "(%u) Memoria asignada correctamente", pid);
+                replanificar(pid);
                 break;
             }
             case OP_MEM_ALLOC_FAIL: {
-                loggear_error(logger, &mutex_logger, "Fallo al asignar memoria");
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_alloc_pendiente;
+                if (campos) list_destroy_and_destroy_elements(campos, free);
+
+                loggear_error(logger, &mutex_logger, "(%u) Fallo al asignar memoria - finalizando proceso", pid);
+                finalizar_proceso_syscall(pid, socket_memory_peticiones);
                 break;
             }
             case OP_MEM_FREE_OK: {
-                loggear_info(logger, &mutex_logger, "Memoria liberada correctamente");
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_free_pendiente;
+                if (campos) list_destroy_and_destroy_elements(campos, free);
+
+                loggear_info(logger, &mutex_logger, "(%u) Memoria liberada correctamente", pid);
+                replanificar(pid);
                 break;
             }
             case OP_MEM_FREE_FAIL: {
-                loggear_error(logger, &mutex_logger, "Fallo al liberar memoria");
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid = (campos && list_size(campos) >= 1)
+                    ? *(uint32_t*) list_get(campos, 0)
+                    : pid_mem_free_pendiente;
+                if (campos) list_destroy_and_destroy_elements(campos, free);
+
+                loggear_error(logger, &mutex_logger, "(%u) Fallo al liberar memoria - finalizando proceso", pid);
+                finalizar_proceso_syscall(pid, socket_memory_peticiones);
                 break;
             }
             default:
@@ -392,7 +462,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     }
                     case INSTR_MUTEX_UNLOCK: {
                         char* nombre_mutex = (char*) list_get(campos, 2);
-                        desbloquear_mutex(nombre_mutex);
+                    desbloquear_mutex(nombre_mutex);
                         replanificar(pid);
                         break;
                     }
@@ -465,6 +535,12 @@ void* atender_cliente_cpu_peticiones(void* arg) {
  
                     if (motivo == OP_INT_BSOD) {
                         sem_post(&sem_cpus_terminadas);
+                    } else if (motivo == MOTIVO_SEG_FAULT) {
+                        loggear_error(logger, &mutex_logger, "## (%u) - Finaliza por Segmentation Fault", pid);
+                        finalizar_proceso_syscall(pid, socket_memory_peticiones);
+                    } else if (motivo == OP_INT_COMPACTACION) {
+                        mover_a_ready_frente(pcb_actual);
+                        sem_post(&sem_cpus_desalojadas_compactacion);
                     } else {
                         char* algoritmo = config_get_string_value(cfg, "PLANIFICATION_ALGORITHM");
                         if (strcmp(algoritmo, "CMN") == 0 && motivo == OP_INT_PREEMPTION) {
@@ -608,6 +684,7 @@ void *atender_cliente(void *arg)
             io->socket = sock;
             io->tipo   = op_tipo;
             io->id     = id_io;
+            inicializar_estado_io(io); // ocupado=false, cola vacía, mutex propio
 
             pthread_mutex_lock(&mutexListaIOs);
             list_add(listaIOs, io);

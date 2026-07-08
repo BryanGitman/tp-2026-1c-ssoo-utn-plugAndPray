@@ -41,11 +41,13 @@ enum op_code {
     OP_ESCRIBIR = 2008, // CPU -> Memory Stick: pide escribir bytes
     MOTIVO_SEG_FAULT,
     //Memory Stick
-    OP_LEIDO = 3001, //Stick -> Memory: envía el tamaño y el contenido de lo que leyó
-    OP_ESCRITO = 3002, //Stick -> Memory: confirma que se escribió
+    OP_LEIDO = 3001, //Stick -> Memory || CPU: envía el tamaño y el contenido de lo que leyó
+    OP_ESCRITO = 3002, //Stick -> Memory || CPU: confirma que se escribió
 
     //Swap
     //OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque. OjO,idem stick
+    OP_ESCRITO_SWAP = 4001, //Swap -> Memory: confima que la escritura fue exitosa
+    OP_LEIDO_SWAP = 4002, //Swap -> Memory: devuelve el contenido leído
 
     // Scheduler
     OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso
@@ -59,11 +61,18 @@ enum op_code {
     OP_SOLICITAR_ESCRITURA_STDIN = 5009, // scheduler -> memory le solicitamos los datos a memory para stdin
     OP_SOLICITAR_DATOS_STDOUT = 5010, // scheduler -> memory solicitamos datos stdout
     OP_DEVOLVER_CONTEXTO = 5011, // Scheduler -> Memory: le devolvemos el contexto que recibimos de cpu
-    OP_BLOQUEAR_PROCESO = 5012, // Scheduler -> Memory: le avisamos a memory que bloquee el proceso actual
-    OP_MEM_ALLOC = 5013, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
-    OP_MEM_FREE = 5014, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
-    OP_CPU_DESALOJADAS = 5015, //Scheduler -> Memory: avisa que todas las cpus fueron desalojadas
-    OP_FINALIZAR_TODOS_LOS_PROCESOS =  5016,
+    OP_SUSPENDER_PROCESO = 5012, // Scheduler -> Memory: le avisamos a memory que suspenda el proceso actual
+    OP_SOLICITAR_DESUSPENSION = 5013, // Scheduler -> Memory: le solicitamos a memory que desuspenda el proceso <PID>.
+                                       // Memory decide sola: si entra sin compactar, YA lo desuspende y responde
+                                       // OP_RESPUESTA_ESPACIO_SUSPENDIDO con hay_espacio=1; si no entra, no lo
+                                       // desuspende, dispara la compactación y responde con hay_espacio=0.
+    OP_MEM_ALLOC = 5014, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_ALLOC
+    OP_MEM_FREE = 5015, // Scheduler -> Memory: le avisamos a memory que realice una syscall de MEM_FREE
+    OP_CPU_DESALOJADAS = 5016, //Scheduler -> Memory: avisa que todas las cpus fueron desalojadas
+    OP_FINALIZAR_TODOS_LOS_PROCESOS =  5017,
+    OP_INT_COMPACTACION = 5018, // Scheduler -> CPU: interrupcion para desalojar por compactacion de memoria
+    OP_CONSULTAR_ESPACIO_SUSPENDIDO = 5019, // (sin uso actualmente) Se reemplazó por OP_SOLICITAR_DESUSPENSION,
+                                             // que ahora resuelve consulta + desuspensión en un solo pedido/respuesta
 
     // IO
     OP_ID_IO = 6001, // IO -> Scheduler: envía tipo + id de IO
@@ -84,6 +93,13 @@ enum op_code {
     OP_HAY_COMPACTACION = 7013,//Memory -> Scheduler: avisa que hay que compactar, así desaloja todas las cpus..
     OP_LEER_STICK = 7014, // Memory -> Stick: le avisa a stick que tiene que leer
     OP_ESCRIBIR_STICK = 7015, // Memory -> Stick: le avisa a stick que tiene que escribir
+    OP_COMPACTACION_FINALIZADA = 7016, // Memory -> Scheduler: le avisa a scheduler que la compactación finalizó para que pueda seguir con los procesos
+    OP_PROCESO_LIBERADO = 7017, // Memory -> Scheduler: le avisa a scheduler que el proceso fue liberado por finalización de proceso o por bloqueo de proceso
+    OP_ESCRIBIR_SWAP = 7018, // Memory -> Swap: le avisa a swap que tiene que escribir
+    OP_LEER_SWAP = 7019, // Memory -> Swap: le avisa a swap que tiene que leer
+    OP_RESPUESTA_ESPACIO_SUSPENDIDO = 7020, // Memory -> Scheduler: responde a OP_SOLICITAR_DESUSPENSION con <PID><int hay_espacio (0/1)>.
+                                             // hay_espacio=1: el proceso YA fue desuspendido por Memory.
+                                             // hay_espacio=0: no se desuspendió (Memory disparó una compactación)
 };
 
 #endif

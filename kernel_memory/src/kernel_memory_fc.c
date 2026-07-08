@@ -89,6 +89,12 @@ void manejar_desconexion_stick(int socket) {
     pthread_mutex_unlock(&mutexListaSticks);
 
     // liberar porque todos merecemos ser felices
+    free(stick->puerto);
+    if (stick->datos_respuesta) list_destroy_and_destroy_elements(stick->datos_respuesta, free);
+    sem_destroy(&stick->sem_respuesta);
+    pthread_mutex_destroy(&stick->mutex_respuesta);
+    free(stick);
+    free(stick->ip);
     free(stick->puerto);  
     free(stick);          
 }
@@ -121,7 +127,12 @@ void destruir_stick(void *elem) {
         s->socket = -1;
     }
 
+    if (s->datos_respuesta) list_destroy_and_destroy_elements(s->datos_respuesta, free);
+    sem_destroy(&s->sem_respuesta);
+    pthread_mutex_destroy(&s->mutex_respuesta);
 
+    free(s->ip);
+    free(s->puerto);
     free(s);
 }
 
@@ -250,7 +261,7 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
 
     int cant_segmentos = *(int*) list_get(campos, index_contexto + 1);
 
-    if ((3 + cant_segmentos) > list_size(campos)) {
+    if ((index_contexto + 2 + cant_segmentos) > list_size(campos)) {
         loggear_error(logger, &mutex_logger, "cant_segmentos inválido: %d", cant_segmentos);
         free(registros);
         return;
@@ -265,7 +276,7 @@ void actualizar_contexto_por_pid(uint32_t pid, t_list* campos, int sock, int ind
     }
 
     // Armar contexto nuevo
-    t_contexto_ejecucion* contextoNuevo = malloc(sizeof(t_contexto_ejecucion));
+    t_contexto_ejecucion* contextoNuevo = calloc(1,sizeof(t_contexto_ejecucion));
     contextoNuevo->pid             = pid;
     contextoNuevo->registros       = registros;
     contextoNuevo->tabla_segmentos = tabla_segmentos;

@@ -107,8 +107,18 @@ void cerrar_servidor()
         tablaHuecosLibres = NULL;
         pthread_mutex_unlock(&mutexTablaHuecosLibres);
     }
-    //if (size_swap) { free(size_swap); size_swap = NULL; }
-    //if (size_block_swap)      { free(size_block_swap);      size_block_swap = NULL; }
+    if(binarioSwap){
+        pthread_mutex_lock(&mutexBinarioSwap);
+        list_destroy_and_destroy_elements(binarioSwap, free);
+        binarioSwap = NULL;
+        pthread_mutex_unlock(&mutexBinarioSwap);
+    }
+    if(tablaProcesosSwap){
+        pthread_mutex_lock(&mutexTablaProcesosSwap);
+        list_destroy_and_destroy_elements(tablaProcesosSwap, destruir_procesoSwap);
+        tablaProcesosSwap = NULL;
+        pthread_mutex_unlock(&mutexTablaProcesosSwap);
+    }
 
     loggear_info(logger, &mutex_logger, "KERNEL MEMORY cerrado correctamente.");
 
@@ -124,7 +134,7 @@ void cerrar_servidor()
 }
 
 static void uso(const char* prog){
-    fprintf(stderr, "Uso: %s <kernel_memory.config>", prog);
+    fprintf(stderr, "Uso: %s <kernel_memory.config>\n", prog);
 }
 
 void sigint(int signum) {
@@ -313,30 +323,49 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 destruir_proceso(proceso);
 
                 list_destroy_and_destroy_elements(campos, free);
+
+                int op_notificar = OP_PROCESO_LIBERADO;
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
                 break;
             }
-            case OP_BLOQUEAR_PROCESO: {
+            case OP_SUSPENDER_PROCESO: {
                 t_list* campos = recibir_paquete(sock);
                 int pid = *(int*) list_get(campos, 0);
-                loggear_info(logger, &mutex_logger, "PID: %d - Bloquear Proceso", pid);
+                loggear_info(logger, &mutex_logger, "PID: %d - Suspender Proceso", pid);
 
-                // Implementar lógica de bloqueo aquí (mandar a swap)
+                suspender_proceso(pid, socket_swap);
+
+                list_destroy_and_destroy_elements(campos, free);
+
+                int op_notificar = OP_PROCESO_LIBERADO;
+                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                break;
+            }
+            case OP_SOLICITAR_DESUSPENSION: {
+                t_list* campos = recibir_paquete(sock);
+                int pid = *(int*) list_get(campos, 0);
+                loggear_info(logger, &mutex_logger, "PID: %d - Solicitar Desuspensión", pid);
+
+                desuspender_proceso(pid, socket_swap);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_MEM_ALLOC: {
                 t_list* campos = recibir_paquete(sock);
-                uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
-                uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
-                uint32_t tamanio = (uint32_t) atoi((char*) list_get(campos, 2));
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                uint32_t id_segmento = *(uint32_t*) list_get(campos, 1);
+                uint32_t tamanio = *(uint32_t*) list_get(campos, 2);
 
-                actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
+                //actualizar_contexto_por_pid(pid, campos, sock, 3); //index_contexto=3 porque el contexto empieza en el índice 3 del paquete
 
                 if(tamanio > tamanio_memoria) { //el tamaño del segmento no puede ser mayor que el total
                     loggear_warning(logger, &mutex_logger, "PID: %d - No hay suficiente memoria para asignar segmento %d de tamaño %d bytes", pid, id_segmento, tamanio);
-                    int op_notificar = OP_MEM_ALLOC_FAIL;
-                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                    t_paquete* resp = crear_paquete();
+                    resp->codigo_operacion = OP_MEM_ALLOC_FAIL;
+                    agregar_a_paquete(resp, &pid, sizeof(uint32_t));
+                    enviar_paquete(resp, socket_scheduler_avisos);
+                    eliminar_paquete(resp);
 
                     list_destroy_and_destroy_elements(campos, free);
                     break;
@@ -344,45 +373,40 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 t_contexto_ejecucion *unContexto = buscar_contexto_por_pid(pid);
                 if(buscar_segmento_por_id(unContexto->tabla_segmentos, id_segmento)) { //no se pueden crear dos segmentos con el mismo id para un mismo proceso
                     loggear_warning(logger, &mutex_logger, "PID: %d - Ya existe segmento con ID %d", pid, id_segmento);
-                    int op_notificar = OP_MEM_ALLOC_FAIL;
-                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                    t_paquete* resp = crear_paquete();
+                    resp->codigo_operacion = OP_MEM_ALLOC_FAIL;
+                    agregar_a_paquete(resp, &pid, sizeof(uint32_t));
+                    enviar_paquete(resp, socket_scheduler_avisos);
+                    eliminar_paquete(resp);
 
                     list_destroy_and_destroy_elements(campos, free); //no lo agrego en mem_alloc por esto, para no pasar campos
                     break;
                 }
                 
-                mem_alloc(unContexto, id_segmento, tamanio, cfg);
+                bool asignado = mem_alloc(unContexto, id_segmento, tamanio);
 
-                loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
-                int op_notificar = OP_MEM_ALLOC_OK;
-                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
+                t_paquete* resp = crear_paquete();
+                resp->codigo_operacion = asignado ? OP_MEM_ALLOC_OK : OP_MEM_ALLOC_FAIL;
+                agregar_a_paquete(resp, &pid, sizeof(uint32_t));
+                enviar_paquete(resp, socket_scheduler_avisos);
+                eliminar_paquete(resp);
+
+                if (asignado)
+                    loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_MEM_FREE: {
                 t_list* campos = recibir_paquete(sock);
-                uint32_t pid = (uint32_t) atoi((char*) list_get(campos, 0));
-                uint32_t id_segmento = (uint32_t) atoi((char*) list_get(campos, 1));
+                uint32_t pid = *(uint32_t*) list_get(campos, 0);
+                uint32_t id_segmento = *(uint32_t*) list_get(campos, 1);
 
-                actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
+                //actualizar_contexto_por_pid(pid, campos, sock, 2); //index_contexto=2 porque el contexto empieza en el índice 2 del paquete
 
                 t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
-                t_segmento* segmento = buscar_segmento_por_id(contexto->tabla_segmentos, id_segmento);
-                if (!segmento) {
-                    loggear_warning(logger, &mutex_logger, "PID: %d - No se encontró segmento %d para liberar", pid, id_segmento);
-                    int op_notificar = OP_MEM_FREE_FAIL;
-                    send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-
-                    list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
                 
                 mem_free(contexto, id_segmento); //buscar_contexto_por_pid ya toma su propio mutex internamente
-
-                int op_notificar = OP_MEM_FREE_OK;
-                send(socket_scheduler_avisos, &op_notificar, sizeof(op_notificar), 0);
-                loggear_info(logger, &mutex_logger, "PID: %d - Segmento Liberado %d", pid, id_segmento);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -520,6 +544,19 @@ void* atender_cliente_stick(void* arg) {
         int op = recibir_operacion(sock);
         if (op <= 0) {
             loggear_info(logger, &mutex_logger, "Memory Stick desconectado (sock=%d)", sock);
+
+            // Si había algún hilo esperando la respuesta a un pedido de
+            // lectura/escritura sobre este stick, hay que despertarlo para
+            // que no quede bloqueado para siempre (y con mutexListaSticks
+            // tomado, lo que trabaría a TODOS los sticks).
+            t_stick* stick = buscar_stick_por_socket(sock);
+            if (stick) {
+                pthread_mutex_lock(&stick->mutex_respuesta);
+                stick->desconectado = true;
+                pthread_mutex_unlock(&stick->mutex_respuesta);
+                sem_post(&stick->sem_respuesta);
+            }
+
             manejar_desconexion_stick(sock);
 
             notificar_corrupcion(); //send help
@@ -529,8 +566,33 @@ void* atender_cliente_stick(void* arg) {
             break;
         }
 
-        // Agregar cases según protocolo con Stick
-        loggear_warning(logger, &mutex_logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
+        switch (op) {
+            case OP_LEIDO:
+            case OP_ESCRITO: {
+                // Estas son siempre respuestas a un OP_LEER_STICK/OP_ESCRIBIR_STICK
+                // que disparó leer_memoria()/escribir_memoria(). Como este es el
+                // único hilo que lee de 'sock', el paquete se guarda y se le avisa
+                // por semáforo al hilo que quedó esperando, en vez de que ese hilo
+                // intente hacer recv() por su cuenta (lo que causaba la carrera).
+                t_list* paquete = recibir_paquete(sock);
+                t_stick* stick = buscar_stick_por_socket(sock);
+                if (!stick) {
+                    loggear_warning(logger, &mutex_logger, "Respuesta de stick sin dueño (sock=%d)", sock);
+                    if (paquete) list_destroy_and_destroy_elements(paquete, free);
+                    break;
+                }
+                pthread_mutex_lock(&stick->mutex_respuesta);
+                stick->op_respuesta = op;
+                stick->datos_respuesta = paquete;
+                pthread_mutex_unlock(&stick->mutex_respuesta);
+                sem_post(&stick->sem_respuesta);
+                break;
+            }
+
+            default:
+                loggear_warning(logger, &mutex_logger, "Operación Stick desconocida (%d) en sock=%d", op, sock);
+                break;
+        }
     }
 
     return NULL;
@@ -652,6 +714,15 @@ void *atender_cliente(void *arg)
             stick->puerto = strdup(puerto_stick);
             stick->size   = size_stick;
 
+            // Sincronización pedido/respuesta: atender_cliente_stick es el
+            // único que va a leer de este socket; quien pida leer/escribir
+            // memoria espera acá en vez de competir por el recv().
+            sem_init(&stick->sem_respuesta, 0, 0);
+            pthread_mutex_init(&stick->mutex_respuesta, NULL);
+            stick->op_respuesta = 0;
+            stick->datos_respuesta = NULL;
+            stick->desconectado = false;
+
             pthread_mutex_lock(&mutexListaSticks);
             list_add(listaSticks, stick);
             pthread_mutex_unlock(&mutexListaSticks);
@@ -661,7 +732,7 @@ void *atender_cliente(void *arg)
             loggear_info(logger, &mutex_logger,"## Memory Stick de %d bytes Conectada", size_stick);
             loggear_info(logger, &mutex_logger, "Puerto del Memory Stick: %s", stick->puerto);
             
-            t_hueco* ultimoHueco;
+            t_hueco* ultimoHueco=NULL;
             pthread_mutex_lock(&mutexTablaHuecosLibres);
             if(!list_is_empty(tablaHuecosLibres)){
                 ultimoHueco = list_get(tablaHuecosLibres, list_size(tablaHuecosLibres) - 1);
@@ -716,6 +787,13 @@ void *atender_cliente(void *arg)
             t_list* valores  = recibir_paquete(sock);
             size_block_swap  = *(uint32_t*) list_get(valores, 0);
             size_swap        = *(uint32_t*) list_get(valores, 1);
+
+            tablaProcesosSwap = list_create();
+            binarioSwap = list_create();
+            pthread_mutex_lock(&mutexBinarioSwap);
+            for (int i = 0; i < size_swap/size_block_swap; i++) list_add(binarioSwap, false);
+            pthread_mutex_unlock(&mutexBinarioSwap);
+
             list_destroy_and_destroy_elements(valores, free);
 
             socket_swap = sock;
