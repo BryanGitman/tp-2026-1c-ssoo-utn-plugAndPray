@@ -55,6 +55,7 @@ typedef enum {
 } tipo_algoritmo;
 
 extern sem_t sePuedeCompactar;
+extern sem_t swapListo;
 extern uint32_t tamanio_total_libre;
 extern pthread_mutex_t mutexTamanioTotalLibre;
 

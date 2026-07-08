@@ -6,6 +6,7 @@ t_list *tablaHuecosLibres;
 pthread_mutex_t mutexTablaHuecosLibres;
 
 sem_t sePuedeCompactar;
+sem_t swapListo;
 uint32_t tamanio_total_libre=0;
 pthread_mutex_t mutexTamanioTotalLibre;
 
@@ -456,6 +457,7 @@ void mem_free(t_contexto_ejecucion* contexto, uint32_t id_segmento) {
 }
 
 void suspender_proceso(uint32_t pid, int socket_swap){
+    sem_init(&swapListo, 0, 0);
     t_contexto_ejecucion* contexto = buscar_contexto_por_pid(pid);
     t_procesoSwap* procesoSwap = malloc(sizeof(t_procesoSwap));
     procesoSwap->pid = pid;
@@ -513,17 +515,8 @@ loggear_info(logger, &mutex_logger,"despues de enviar");
             eliminar_paquete(paquete);
             
 loggear_info(logger, &mutex_logger,"esperar");
-            int op = recibir_operacion(socket_swap);
-            if (op != OP_ESCRITO_SWAP) {
-                pthread_mutex_unlock(&mutexBinarioSwap);
-                loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir en el bloque %d el segmento %d del proceso %d", j, segmento->id, pid);
-                free(contenidoBloque);
-                free(pseudoSegmento);
-                destruir_segmentoSwap(segmentoSwap);
-                list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
-                free(procesoSwap);
-                return;
-            }
+            sem_wait(&swapListo);
+        
 loggear_info(logger, &mutex_logger,"recibido");
             //agrego a la lista de bloques de swap del segmento
             list_add(segmentoSwap->bloques, j);
@@ -563,6 +556,7 @@ loggear_info(logger, &mutex_logger,"12");
     list_add(tablaProcesosSwap, procesoSwap);
     pthread_mutex_unlock(&mutexTablaProcesosSwap);
 loggear_info(logger, &mutex_logger,"13");
+    sem_destroy(&swapListo);
 }
 
 void desuspender_proceso(uint32_t pid, int socket_swap){
@@ -612,6 +606,7 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
 
     for (int i = 0; i < list_size(procesoSwap->segmentos); i++)
     {
+        sem_init(&swapListo, 0, 0);
         t_segmentoSwap* segmentoSwapOriginal = list_get(procesoSwap->segmentos, i);
         t_segmento *segmentoActualizado = buscar_segmento_por_id(tablaSegmentosContextoCopia, segmentoSwapOriginal->id);
 
@@ -634,11 +629,7 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
 
             int op = recibir_operacion(socket_swap);
             t_list* resp = recibir_paquete(socket_swap);
-            if (op != OP_LEIDO_SWAP || !resp || list_size(resp) < 1) {
-                loggear_error(logger, &mutex_logger, "desuspender_proceso: respuesta invalida de swap al leer en el bloque %d el segmento %d del proceso %d", bloque_swap, segmentoAEscribir->id, pid);
-                if (resp) list_destroy_and_destroy_elements(resp, free);
-                return;
-            }
+            sem_wait(&swapListo);
 
             void* datos = list_get(resp, 0);
 
@@ -687,6 +678,8 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
     agregar_a_paquete(paquete_notificar, &hay_espacio, sizeof(int));
     enviar_paquete(paquete_notificar, socket_scheduler_avisos);
     eliminar_paquete(paquete_notificar);
+
+    sem_destroy(&swapListo);
 
     //si no tira compactación:
     //- pedir de a uno los bloques(leer) hasta tener todo un segmento y escribirlo en stick (escribir)

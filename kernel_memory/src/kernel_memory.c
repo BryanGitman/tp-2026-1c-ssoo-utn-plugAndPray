@@ -610,7 +610,10 @@ void* atender_cliente_swap(void* arg) {
             close(sock);
             break;
         }
-
+        if(op == OP_LEIDO_SWAP || op == OP_ESCRITO_SWAP) {
+            loggear_info(logger, &mutex_logger, "Swap resolvió la suspensión o desuspensión en sock=%d", sock);
+            sem_post(&swapListo);
+        }
         // Agregar cases según protocolo con Swap
         loggear_warning(logger, &mutex_logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
     }
