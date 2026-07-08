@@ -158,4 +158,5 @@ void* hilo_timer_suspension(void* arg);
 bool intentar_desuspender_proceso(uint32_t pid);
 void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio); // llamado desde kernel_scheduler.c al recibir OP_RESPUESTA_ESPACIO_SUSPENDIDO
 
+void reposicionar_ready_cmn(t_pcb* pcb); 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
