@@ -25,17 +25,17 @@ uint32_t mmu_traducir_dl_df(uint32_t dir_logica, uint32_t tamanio, t_contexto_ej
     // buscar el numero de segmento en la tabla ------------------------------------
     t_segmento* seg = NULL; // inicializo puntero, si encuentro el segmento: seg apuntara a el
 
-    // buscar el segmento por posicion en la tabla de segmentos enviado en el contexto
-    // verifica que num_seg no salga de la tabla, que si exista en la tabla
-    if (num_segmento >= (uint32_t)list_size(contexto->tabla_segmentos)) { 
-        loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe en la tabla", contexto->pid, num_segmento);
-        return UINT32_MAX; // error SEG_FAULT
-    }
-    // si encontro el segmento, lo guarda en seg
-    seg = list_get(contexto->tabla_segmentos, num_segmento); // obtengo el segmento en posicion num_seg
+    //-----
+    for (int i = 0; i < list_size(contexto->tabla_segmentos); i++) {
+        t_segmento* candidato = list_get(contexto->tabla_segmentos, i);
+        if (candidato->id == num_segmento) {
+            seg = candidato;
+            break;
+        }
+    }//-----
 
     if (seg == NULL) {
-        loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe", contexto->pid, num_segmento);
+        loggear_error(logger, &mutex_logger, "MMU - PID:%u - SEG_FAULT: segmento %u no existe en la tabla", contexto->pid, num_segmento);
         return UINT32_MAX; // error SEG_FAULT
     }
 //En caso de que el desplazamiento dentro del segmento sumado al tamaño a leer/escribir sea mayor al tamaño del segmento, debera devolverse SEG_FAULT
