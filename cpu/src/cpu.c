@@ -115,6 +115,13 @@ t_contexto_ejecucion* pedir_contexto(int socket_memory, uint32_t pid) {
 
 static void liberar_stick(void* ptr) {
     t_stick* s = (t_stick*) ptr;
+    // Al devolver el contexto -> la CPU se desconecta del Memory Stick
+    // en la proxima vez que reciba un contexto, se reconectara a los sticks de la lista que le llegue
+    if (s->socket > 0) {
+        shutdown(s->socket, SHUT_RDWR);
+        close(s->socket);
+        loggear_info(logger, &mutex_logger, "## Desconectado Memory Stick: (ip:%s, puerto:%s)(sock=%d)", s->ip, s->puerto, s->socket);
+    }
     free(s->ip);
     free(s->puerto);
     free(s);
@@ -367,7 +374,21 @@ void *atender_memory(void *arg)
                     stick->size   = *(uint32_t*) list_get(campos, base);
                     stick->ip     = strdup((char*) list_get(campos, base + 1));
                     stick->puerto = strdup((char*) list_get(campos, base + 2));
-                    stick->socket = -1; 
+
+                    // Conexion con Memory Stick indicado en el contexto
+                    stick->socket = crear_conexion(stick->ip, stick->puerto);
+
+                    if (stick->socket < 0) {
+                        loggear_error(logger, &mutex_logger, "No pude conectar a Memory Stick (ip:%s,puerto:%s)", stick->ip, stick->puerto);
+                    
+                    } else {
+                        loggear_info(logger, &mutex_logger, "Conectado a Memory Stick %s:%s", stick->ip, stick->puerto);
+
+                        // Handshake Memory Stick
+                        enviar_handshake_id_cpu(stick->socket, id_cpu, OP_HELLO_CPU);
+                        loggear_info(logger, &mutex_logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", stick->puerto, id_cpu);
+                    }
+
                     list_add(contexto->tabla_sticks, stick);
                 }
 

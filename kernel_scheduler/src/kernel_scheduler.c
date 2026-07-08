@@ -535,6 +535,9 @@ void* atender_cliente_cpu_peticiones(void* arg) {
  
                     if (motivo == OP_INT_BSOD) {
                         sem_post(&sem_cpus_terminadas);
+                    } else if (motivo == MOTIVO_SEG_FAULT) {
+                        loggear_error(logger, &mutex_logger, "## (%u) - Finaliza por Segmentation Fault", pid);
+                        finalizar_proceso_syscall(pid, socket_memory_peticiones);
                     } else if (motivo == OP_INT_COMPACTACION) {
                         mover_a_ready_frente(pcb_actual);
                         sem_post(&sem_cpus_desalojadas_compactacion);

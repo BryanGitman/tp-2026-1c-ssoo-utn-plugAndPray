@@ -63,7 +63,7 @@ struct cpu_scheduler {
 typedef struct cpu_scheduler t_cpu_scheduler;
 
 struct stick {
-    int socket;//es solo el de km-ms, cpu no lo debería usar
+    int socket;//es solo el de km-ms, cpu lo usa al recibir el contexto y lo cierra al devolverlo
     char* ip;
     char* puerto;
     uint32_t size;
