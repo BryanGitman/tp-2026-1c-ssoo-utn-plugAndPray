@@ -76,13 +76,13 @@ void inicializar_planificacion(const char* path_proceso0, int socket_memory) {
     pcb0->estadoActual = ESTADO_NEW;
     sem_init(&pcb0->sem_cancelado, 0, 0);
 
-    pthread_mutex_lock(&mutex_socket_memory);
-    enviar_path_proceso_a_memoria(path_proceso0, pcb0->id, socket_memory);
-    pthread_mutex_unlock(&mutex_socket_memory);
-
     pthread_mutex_lock(&mutex_pendientes_memory);
     list_add(procesos_pendientes_memory, pcb0);
     pthread_mutex_unlock(&mutex_pendientes_memory);
+
+    pthread_mutex_lock(&mutex_socket_memory);
+    enviar_path_proceso_a_memoria(path_proceso0, pcb0->id, socket_memory);
+    pthread_mutex_unlock(&mutex_socket_memory);
 }
 
 void *planificador_largo_plazo(void* arg) {
