@@ -42,6 +42,7 @@ static int seguir_corriendo() {
 
 void cerrar_servidor()
 {
+    loggear_info(logger, &mutex_logger, "Cerrando servidor..");
     pthread_mutex_lock(&mutex_cerrar);
     if (ya_cerrado) {
         pthread_mutex_unlock(&mutex_cerrar);
@@ -241,6 +242,11 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 proceso->path_instrucciones = path_completo;
                 
                 proceso->instrucciones = cargar_instrucciones(path_completo);
+
+                if(list_is_empty(proceso->instrucciones)){
+                    cerrar_servidor();
+                    
+                }
 
                 pthread_mutex_lock(&mutexListaPathsXPID);
                 list_add(listaPathsXPID, proceso);
