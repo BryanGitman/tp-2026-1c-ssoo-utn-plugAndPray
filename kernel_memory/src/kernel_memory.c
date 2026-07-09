@@ -161,6 +161,37 @@ void notificar_corrupcion(/*uint32_t pid*/) {
 }
 
 // -----------------------------------------------------------------------
+// Worker para OP_MEM_ALLOC: corre en un hilo aparte porque mem_alloc() puede
+// disparar compactar_memoria(), que bloquea esperando OP_CPU_DESALOJADAS del
+// Scheduler por el socket de peticiones. Ver comentario en el case OP_MEM_ALLOC.
+// -----------------------------------------------------------------------
+typedef struct {
+    t_contexto_ejecucion* contexto;
+    uint32_t id_segmento;
+    uint32_t tamanio;
+    uint32_t pid;
+} t_mem_alloc_pendiente_args;
+
+void* hilo_mem_alloc_con_compactacion(void* arg) {
+    t_mem_alloc_pendiente_args* args = (t_mem_alloc_pendiente_args*) arg;
+
+    bool asignado = mem_alloc(args->contexto, args->id_segmento, args->tamanio);
+
+    t_paquete* resp = crear_paquete();
+    resp->codigo_operacion = asignado ? OP_MEM_ALLOC_OK : OP_MEM_ALLOC_FAIL;
+    agregar_a_paquete(resp, &args->pid, sizeof(uint32_t));
+    enviar_paquete(resp, socket_scheduler_avisos);
+    eliminar_paquete(resp);
+
+    if (asignado)
+        loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d",
+                     args->pid, args->id_segmento, args->tamanio);
+
+    free(args);
+    return NULL;
+}
+
+// -----------------------------------------------------------------------
 // Canal de PETICIONES del Scheduler:
 // Atiende todo lo que el Scheduler le pide a Memory
 // (crear proceso, stdout, stdin, recibir contexto actualizado, finalizar, ..)
@@ -383,16 +414,24 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                     break;
                 }
                 
-                bool asignado = mem_alloc(unContexto, id_segmento, tamanio);
+                // IMPORTANTE: mem_alloc() puede necesitar compactar (compactar_memoria()),
+                // lo que manda OP_HAY_COMPACTACION al Scheduler y hace sem_wait esperando
+                // su confirmación (OP_CPU_DESALOJADAS). Esa confirmación llega por ESTE MISMO
+                // socket de peticiones, que lee este mismo hilo en su while(1) principal.
+                // Si llamáramos a mem_alloc() acá directamente, este hilo quedaría trabado
+                // en el sem_wait sin poder volver a leer el socket, y jamás recibiría el
+                // OP_CPU_DESALOJADAS que lo tiene que desbloquear: auto-deadlock. Por eso
+                // se delega a un hilo aparte, dejando este hilo libre para seguir atendiendo
+                // el socket de peticiones mientras dura la compactación.
+                t_mem_alloc_pendiente_args* args_alloc = malloc(sizeof(t_mem_alloc_pendiente_args));
+                args_alloc->contexto     = unContexto;
+                args_alloc->id_segmento  = id_segmento;
+                args_alloc->tamanio      = tamanio;
+                args_alloc->pid          = pid;
 
-                t_paquete* resp = crear_paquete();
-                resp->codigo_operacion = asignado ? OP_MEM_ALLOC_OK : OP_MEM_ALLOC_FAIL;
-                agregar_a_paquete(resp, &pid, sizeof(uint32_t));
-                enviar_paquete(resp, socket_scheduler_avisos);
-                eliminar_paquete(resp);
-
-                if (asignado)
-                    loggear_info(logger, &mutex_logger, "## PID: %d - Segmento Creado %d - Tamaño: %d", pid, id_segmento, tamanio);
+                pthread_t hilo_mem_alloc;
+                pthread_create(&hilo_mem_alloc, NULL, hilo_mem_alloc_con_compactacion, args_alloc);
+                pthread_detach(hilo_mem_alloc);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -610,10 +649,7 @@ void* atender_cliente_swap(void* arg) {
             close(sock);
             break;
         }
-        if(op == OP_LEIDO_SWAP || op == OP_ESCRITO_SWAP) {
-            loggear_info(logger, &mutex_logger, "Swap resolvió la suspensión o desuspensión en sock=%d", sock);
-            sem_post(&swapListo);
-        }
+
         // Agregar cases según protocolo con Swap
         loggear_warning(logger, &mutex_logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
     }
