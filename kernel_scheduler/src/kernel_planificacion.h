@@ -87,6 +87,7 @@ extern t_cola_mutex* cola_susp_ready;
 
 extern sem_t sem_hayNew;
 extern sem_t sem_hayReady;
+extern sem_t sem_contexto_actualizado;
 
 extern t_list* colaMutex;
 extern t_list* io_stdin;

@@ -140,6 +140,7 @@ void *atender_servidor_peticiones(void *arg) {
 
         switch (op) {
             case OP_CONTEXTO_ACTUALIZADO: {
+                sem_post(&sem_contexto_actualizado);
                 break;
             }
             case OP_CONTEXTO_CREADO: {
@@ -397,6 +398,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
 
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
+                sem_wait(&sem_contexto_actualizado);
 
                 switch (tipo_syscall) {
                     case INSTR_STDIN:
@@ -527,6 +529,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
  
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
+                sem_wait(&sem_contexto_actualizado);
  
                 t_pcb* pcb_actual = buscar_pcb_por_pid(pid);
                 if (pcb_actual && pcb_actual->estadoActual == ESTADO_EXEC) {

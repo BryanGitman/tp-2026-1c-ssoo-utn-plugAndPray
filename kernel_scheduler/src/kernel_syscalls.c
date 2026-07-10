@@ -135,7 +135,7 @@ t_pcb* buscar_pcb_por_pid(uint32_t pid) {
         pthread_mutex_unlock(&cola->mutex);
     }
 
-    loggear_error(logger, &mutex_logger, "No se encontró PCB con PID %d", pid);
+    //loggear_error(logger, &mutex_logger, "No se encontró PCB con PID %d", pid);
     return NULL;
 }
 
