@@ -12,6 +12,7 @@ sem_t sem_hayReady;
 sem_t sem_cpusDisponibles;
 sem_t sem_hayNew;
 sem_t sem_hayExit;
+sem_t sem_contexto_actualizado;
 sem_t sem_timer;
 t_cola_mutex* cola_cpus_libres;
 t_list* colaMutex;
@@ -426,6 +427,7 @@ void iniciarSemaforos() {
     sem_init(&sem_cpusDisponibles,   0, 0);
     sem_init(&sem_hayNew,            0, 0);
     sem_init(&sem_hayExit,           0, 0);
+    sem_init(&sem_contexto_actualizado, 0, 0);
     sem_init(&sem_timer,             0, 0);
     sem_init(&sem_cpus_terminadas,   0, 0);
     sem_init(&sem_hayReady_cmn,      0, 0);
