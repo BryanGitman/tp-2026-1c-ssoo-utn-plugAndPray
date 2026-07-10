@@ -276,7 +276,8 @@ int main(int argc, char** argv){
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
-    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory");
+    //loggear_info(logger, &mutex_logger, "IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     // guardar socket global para poder notificar eventos a Memory desde atender_cliente
     socket_memory_global = socket_memory;

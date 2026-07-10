@@ -60,7 +60,7 @@ void manejar_desconexion_cpu(int socket) {
     } else {*/
     if (logger)
         loggear_info(logger, &mutex_logger, 
-                 "## Se desconecta el CPU %d",
+                 "Se desconecta el CPU %d",
                  cpu->id);  
     //}
     
