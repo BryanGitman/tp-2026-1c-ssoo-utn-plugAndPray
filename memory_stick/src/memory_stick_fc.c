@@ -119,6 +119,7 @@ void leer_memoria(int sock)
     memcpy(datos, (uint8_t*)memoria + dir_local, tamanio);
     pthread_mutex_unlock(&mutex_memoria);
     
+    usleep(peticiones_delay);
     t_paquete* resp = crear_paquete();
     resp->codigo_operacion = OP_LEIDO;
     agregar_a_paquete(resp, &tamanio, sizeof(tamanio));
@@ -158,6 +159,7 @@ void escribir_memoria(int sock)
 
     list_destroy_and_destroy_elements(campos, free);
 
+    usleep(peticiones_delay);
     t_paquete* resp = crear_paquete();
     resp->codigo_operacion = OP_ESCRITO;
     agregar_a_paquete(resp, &ok, sizeof(ok));
