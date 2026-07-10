@@ -1,23 +1,23 @@
 #include <manejo_memoria.h>
 
 t_list *tablaGeneralSegmentos; // t_segmento + pid
-pthread_mutex_t mutexTablaGeneralSegmentos;
+pthread_mutex_t mutexTablaGeneralSegmentos= PTHREAD_MUTEX_INITIALIZER;
 t_list *tablaHuecosLibres;
-pthread_mutex_t mutexTablaHuecosLibres;
+pthread_mutex_t mutexTablaHuecosLibres= PTHREAD_MUTEX_INITIALIZER;
 
 sem_t sePuedeCompactar;
 sem_t swapListo;
 uint32_t tamanio_total_libre=0;
-pthread_mutex_t mutexTamanioTotalLibre;
+pthread_mutex_t mutexTamanioTotalLibre= PTHREAD_MUTEX_INITIALIZER;
 
 t_list *tablaProcesosSwap; // t_procesoSwap
-pthread_mutex_t mutexTablaProcesosSwap;
+pthread_mutex_t mutexTablaProcesosSwap= PTHREAD_MUTEX_INITIALIZER;
 
 t_list *binarioSwap; //bool
-pthread_mutex_t mutexBinarioSwap;
+pthread_mutex_t mutexBinarioSwap= PTHREAD_MUTEX_INITIALIZER;
 
 void* respuesta_swap = NULL;
-pthread_mutex_t mutexRespuestaSwap;
+pthread_mutex_t mutexRespuestaSwap= PTHREAD_MUTEX_INITIALIZER;
 
 uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
