@@ -9,16 +9,16 @@
 #include <commons/string.h>
 //no tan basics
 t_list *listaCPUsConectados;
-pthread_mutex_t mutexCPUsConectados;
+pthread_mutex_t mutexCPUsConectados= PTHREAD_MUTEX_INITIALIZER;
 
 t_list *listaSticks;
-pthread_mutex_t mutexListaSticks;
+pthread_mutex_t mutexListaSticks= PTHREAD_MUTEX_INITIALIZER;
 
 t_list *listaContextos;
-pthread_mutex_t mutexListaContextos;
+pthread_mutex_t mutexListaContextos= PTHREAD_MUTEX_INITIALIZER;
 
 t_list *listaPathsXPID;
-pthread_mutex_t mutexListaPathsXPID;
+pthread_mutex_t mutexListaPathsXPID= PTHREAD_MUTEX_INITIALIZER;
 
 t_cpu* buscar_cpu_por_socket(int socket) {
     t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
