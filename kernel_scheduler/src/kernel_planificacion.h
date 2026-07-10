@@ -99,6 +99,7 @@ extern pthread_mutex_t  mutex_pendientes_memory;
 extern bool algoritmo_es_cmn;
 extern bool preemption_habilitado;
 
+extern pthread_mutex_t mutex_transicion_bloqueo;
 // --- Sincronización para la consulta de espacio en des-suspensión (mediano plazo) ---
 // Como socket_memory_peticiones es asincrónico (la respuesta la procesa el hilo
 // atender_servidor_peticiones y no quien hizo el pedido), usamos un semáforo +
