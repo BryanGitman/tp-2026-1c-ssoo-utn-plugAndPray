@@ -24,7 +24,7 @@ char* fetch(int socket_memory, uint32_t pid, uint32_t pc) {
     pthread_mutex_unlock(&mutex_instruccion);
 
     loggear_info(logger, &mutex_logger, "## PID: %u - FETCH - Program Counter: %u", pid, pc); // LOG OBLIGATORIO
-    loggear_info(logger, &mutex_logger, "## PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
+    loggear_info(logger, &mutex_logger, "PID: %u - FETCH - Program Counter: %u - Instruccion: %s", pid, pc, instruccion);
     return instruccion; // instruccion formato string para DECODE
 // se debe liberar free(instruccion); luego de usarla
 }
@@ -332,6 +332,7 @@ bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     escribir_registro(operando1, valor, contexto->registros);
 
     uint32_t valor_leido = leer_registro(operando1, contexto->registros);
+    loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido);
     loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido); // LOG OBLIGATORIO
     return false;
 }
@@ -360,6 +361,7 @@ bool ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socke
     escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmento);
 
+    loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor); // LOG OBLIGATORIO
     loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor); // LOG OBLIGATORIO
     return false;
 }
@@ -421,6 +423,7 @@ bool ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     free(pseudoSegmentoOrigen);
 
     for (uint32_t i = 0; i < tamanio; i++) {
+        loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido);
         loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, df_origen + i, buffer[i]); // LOG OBLIGATORIO
     }
 
@@ -432,6 +435,7 @@ bool ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     free(pseudoSegmentoDestino);
 
     for (uint32_t i = 0; i < tamanio; i++) {
+        loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor); // LOG OBLIGATORIO
         loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, df_destino + i, buffer[i]); // LOG OBLIGATORIO
     }
 
@@ -540,7 +544,7 @@ void ciclo_instruccion(uint32_t pid, t_contexto_ejecucion* contexto, int socket_
         motivo_interrupcion = 0;
         pthread_mutex_unlock(&mutex_interrupcion);
         if(motivo != 0) {
-            loggear_info(logger, &mutex_logger, "## CPU - Interrupción DETECTADA en ciclo - Motivo: %u - PID: %u - PC: %u", motivo, pid, contexto->registros->PC);
+            loggear_info(logger, &mutex_logger, "CPU - Interrupción DETECTADA en ciclo - Motivo: %u - PID: %u - PC: %u", motivo, pid, contexto->registros->PC);
             interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, motivo);
             break; // corta el ciclo, espera nuevo PID
         }

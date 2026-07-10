@@ -41,28 +41,11 @@ void manejar_desconexion_cpu(int socket) {
 
     pthread_mutex_lock(&mutexCPUsConectados);
     
-    /* Si estaba ejecutando una query PENSAR PARA PROCESOS
-    if (worker->ejecutando != NULL) {
-        t_query* q = worker->ejecutando;
-        
-        loggear_info(logger, &mutex_logger, 
-                 "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
-                 worker->id, q->qid, list_size(listaCPUsConectados) - 1);
-        
-        // Mover query a EXIT
-        q->estadoActual = EXIT;
-        q->workerAsignado = NULL;
-        
-        // Notificar al Query Control (opcional)
-        // send(q->socket, &error_msg, ...);
-        enviar_fin_query(q, "Cancelada por desconexion del Worker");
-        
-    } else {*/
     if (logger)
         loggear_info(logger, &mutex_logger, 
                  "Se desconecta el CPU %d",
                  cpu->id);  
-    //}
+    
     
     // Remover de la lista
     list_remove_element(listaCPUsConectados, cpu);

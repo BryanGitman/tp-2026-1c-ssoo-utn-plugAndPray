@@ -188,7 +188,7 @@ void *atender_servidor_peticiones(void *arg) {
                 t_io* io = buscar_io_por_tipo(OP_TIPO_STDIN);
                 uint32_t pid = io ? io->pid_en_curso : 0;
 
-                loggear_info(logger, &mutex_logger, "## (%u) STDIN escrito en Memory - pasa a READY", pid);
+                loggear_info(logger, &mutex_logger, "(%u) STDIN escrito en Memory - pasa a READY", pid);
                 replanificar(pid);
 
                 // Recién acá termina de punta a punta el pedido de STDIN:
@@ -262,7 +262,7 @@ void *atender_servidor_avisos(void *arg) {
                 int      hay_espacio  = *(int*)      list_get(campos, 1);
 
                 loggear_info(logger, &mutex_logger,
-                    "## (%u) Kernel Memory respondió consulta de espacio: %s",
+                    "(%u) Kernel Memory respondió consulta de espacio: %s",
                     pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
 
                 recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
@@ -539,7 +539,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     if (motivo == OP_INT_BSOD) {
                         sem_post(&sem_cpus_terminadas);
                     } else if (motivo == MOTIVO_SEG_FAULT) {
-                        loggear_error(logger, &mutex_logger, "## (%u) - Finaliza por Segmentation Fault", pid);
+                        loggear_error(logger, &mutex_logger, "## (%u) - finalizo su ejecucion con motivo de segmentation fault", pid);
                         finalizar_proceso_syscall(pid, socket_memory_peticiones);
                     } else if (motivo == OP_INT_COMPACTACION) {
                         mover_a_ready_frente(pcb_actual);
@@ -562,7 +562,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                         sem_post(&sem_cpusDisponibles);
                     }
                 }
-                loggear_info(logger, &mutex_logger, "## (%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
+                loggear_info(logger, &mutex_logger, "(%u) - Desalojado por interrupcion (motivo=%u)", pid, motivo);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
@@ -598,7 +598,7 @@ void* atender_cliente_cpu_interrupciones(void* arg) {
                 list_destroy_and_destroy_elements(campos, free);
 
                 if (motivo == OP_INT_QUANTUM) {
-                    loggear_info(logger, &mutex_logger, "## (%u) - Quantum expirado, esperando contexto de vuelta", pid);
+                    loggear_info(logger, &mutex_logger, "(%u) - Quantum expirado, esperando contexto de vuelta", pid);
                 } else if (motivo == OP_INT_BSOD) {
                     sem_post(&sem_cpus_terminadas);
                 } else {
@@ -741,7 +741,7 @@ void *atender_cliente(void *arg)
 
             push_cola_mutex(cola_cpus_libres, cpu);
             sem_post(&sem_cpusDisponibles);
-            loggear_info(logger, &mutex_logger, "## CPU %d lista (ambos sockets)", id_cpu);
+            loggear_info(logger, &mutex_logger, "CPU %d lista (ambos sockets)", id_cpu);
 
             atender_cliente_cpu_interrupciones((void*)(intptr_t) sock);
             break;
@@ -799,7 +799,7 @@ int main(int argc, char** argv){
         return EXIT_FAILURE;
     }
 
-    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory.");
 
     int op_avisos = OP_HELLO_SCHEDULER_AVISOS;
     send(socket_memory_avisos, &op_avisos, sizeof(op_avisos), 0);
