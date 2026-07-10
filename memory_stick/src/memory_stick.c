@@ -40,6 +40,7 @@ static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
 
 
 static int ya_cerrado = 0;
+int peticiones_delay=0;
 
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
@@ -285,6 +286,7 @@ int main(int argc, char** argv){
     // Handshake
     char* ip = config_get_string_value(cfg, "IP_STICK");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
+    peticiones_delay = config_get_int_value(cfg,"MEMORY_DELAY")*1000;
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_HELLO_STICK;
