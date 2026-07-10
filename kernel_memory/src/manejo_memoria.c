@@ -24,6 +24,7 @@ uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
 t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_segmento, uint32_t pid){
     t_segmentoMem* resultado = NULL;
+    pthread_mutex_lock(&mutexTablaGeneralSegmentos);
     for (int i = 0; i < list_size(tabla_segmentos); ++i) {
         t_segmentoMem* seg = list_get(tabla_segmentos, i);
         if (seg->id == id_segmento && seg->pid == pid) {
@@ -31,6 +32,7 @@ t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_se
             break;
         }
     }
+    pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
     return resultado;
 }
 
