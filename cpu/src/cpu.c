@@ -199,7 +199,8 @@ void *atender_scheduler_interrupciones(void *arg) {
                 uint32_t motivo = *(uint32_t*) list_get(valores, 0);
                 uint32_t pid = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);
-                
+
+                loggear_info(logger, &mutex_logger, "## Interrupcion recibida");
                 loggear_info(logger, &mutex_logger, "[CPU-INTERRUPCIONES] Motivo recibido: %s (PID objetivo: %u)", nombre_motivo_interrupcion(motivo), pid);
 
                 pthread_mutex_lock(&mutex_interrupcion);
@@ -221,7 +222,7 @@ void *atender_scheduler_interrupciones(void *arg) {
                 } else if (pid == pid_actual) {
                     motivo_interrupcion = motivo;
                     pthread_mutex_unlock(&mutex_interrupcion);
-                    loggear_info(logger, &mutex_logger, "## Interrupción recibida - Motivo: %u - PID: %u", motivo, pid);
+                    loggear_info(logger, &mutex_logger, "Interrupcion aceptada coincide PID con proceso actual - Motivo: %u - PID: %u", motivo, pid);
                 } else {
                     pthread_mutex_unlock(&mutex_interrupcion);
                     loggear_warning(logger, &mutex_logger, "Interrupción ignorada: PID %u no coincide con el proceso actual %u", pid, pid_actual);
@@ -236,31 +237,6 @@ void *atender_scheduler_interrupciones(void *arg) {
     return NULL;
 }
 
-void *atender_memorystick(void *arg)
-{
-    int socket_memorystick = (intptr_t) arg;
- 
-    // atender mensajes del Memory Stick
-    while(1){
-        int cod_op=recibir_operacion(socket_memorystick); 
-        if (cod_op <= 0) {
-            loggear_error(logger, &mutex_logger, "Conexión cerrada por Memory Stick");
-            liberar_conexion(socket_memorystick);
-            break;
-        }
-
-        switch (cod_op) {
-            //cases para operaciones 
-            
-            default:
-                loggear_warning(logger, &mutex_logger, "Operación desconocida: %d, en atender Memory Stick", cod_op);
-                break;
-        }
-    }
- 
-    liberar_conexion(socket_memorystick);
-    return EXIT_SUCCESS;
-}
 
 void *atender_memory(void *arg)
 {
@@ -283,43 +259,7 @@ void *atender_memory(void *arg)
 
         switch (cod_op) {
             //cases para operaciones 
-            /*case OP_CONECTATE_A_STICK: { // Kernel Memory le manda a cpu la ip y puerto del memory stick al que debe conectarse
-                // cada CPU puede conectarse al memory stick que Kernel Memory le indique
-                t_list* campos = recibir_paquete(socket_memory);
-                if (!campos || list_size(campos) < 2) {
-                    loggear_error(logger, &mutex_logger, "OP_CONECTATE_A_STICK: no se recibió ip/puerto del stick");
-                    if (campos) list_destroy_and_destroy_elements(campos, free);
-                    break;
-                }
-                char* ip_stick = strdup((char*) list_get(campos, 0));
-                char* puerto_stick = strdup((char*) list_get(campos, 1));
-                list_destroy_and_destroy_elements(campos, free);
-
-                // Conexion con Memory Stick
-                int socket_memorystick = crear_conexion(ip_stick, puerto_stick);
-
-                if(socket_memorystick < 0){
-                    loggear_error(logger, &mutex_logger, "No pude conectar a Memory Stick %s:%s", ip_stick, puerto_stick);
-                    free(ip_stick);
-                    free(puerto_stick);
-                    break;
-                }
-                loggear_info(logger, &mutex_logger, "Conectado a Memory Stick %s:%s", ip_stick, puerto_stick);
-
-                // Handshake Memory Stick
-                enviar_handshake_id_cpu(socket_memorystick, id_cpu, OP_HELLO_CPU);
-                loggear_info(logger, &mutex_logger, "Handshake con Memory Stick en %s enviado (CPU_ID= %u)", puerto_stick, id_cpu);
-
-                free(ip_stick);
-                free(puerto_stick);
-
-                pthread_t hilo_memorystick;
-                pthread_create(&hilo_memorystick, NULL, atender_memorystick, (void*)(intptr_t)socket_memorystick); // esto deberia pasar segun los sticks que entran y salen
-                //por ahora, solo intenta conectarse a un stick cada vez que memory le dice que se conecte
-                pthread_detach(hilo_memorystick);
-                
-                break;
-            }*/
+            
             case OP_ENVIAR_CONTEXTO: { // recibir respuesta del Kernel Memory luego de pedir_contexto
                 loggear_info(logger, &mutex_logger, "[CPU-MEMORY] Codigo de operacion recibido: OP_ENVIAR_CONTEXTO");
 
