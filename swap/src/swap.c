@@ -155,11 +155,11 @@ int main(int argc, char* argv[]) {
 
                 if (num_bloque<0){
                     loggear_info(logger,&mutex_logger, "No sé a dónde tendría que leer un número de bloque negativo..");
-                    int op_leido= OP_LEIDO_SWAP;
+                    int op_leido= OP_LEIDO_SWAP_SIN_SEGMENTOS;
                     send(socket_memory, &op_leido,sizeof(op_leido),0);
                 }
                 else{
-                    if ((uint32_t)num_bloque >= cantidad_total_bloques) {
+                    if ((uint32_t)num_bloque >= cantidad_total_bloques) { //(?) se verifica en memoria para que no pase?
                         loggear_error(logger, &mutex_logger, "Número de bloque inválido: %d", num_bloque);
                         list_destroy_and_destroy_elements(campos, free);
                         continue;
