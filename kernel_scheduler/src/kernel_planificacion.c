@@ -31,7 +31,7 @@ static pthread_t hilo_pcp;
 sem_t sem_hayReady_cmn;
 t_cola_cmn** colas_cmn = NULL;
 int cantidad_colas_cmn = 0;
-static sem_t sem_colas_cmn_listas; // ← nuevo: sincroniza PLP con PCP
+static sem_t sem_colas_cmn_listas; 
 
 bool algoritmo_es_cmn = false;
 bool preemption_habilitado = false;
@@ -244,7 +244,6 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
  sem_post(&pcb->sem_cancelado);
-    // ← ya no va cpu->estaOcupada = true acá
     t_paquete* p = crear_paquete();
 
     p->codigo_operacion = OP_ENVIAR_PID;
@@ -432,7 +431,7 @@ void iniciarSemaforos() {
     sem_init(&sem_timer,             0, 0);
     sem_init(&sem_cpus_terminadas,   0, 0);
     sem_init(&sem_hayReady_cmn,      0, 0);
-    sem_init(&sem_colas_cmn_listas,  0, 0); // ← nuevo
+    sem_init(&sem_colas_cmn_listas,  0, 0); 
     sem_init(&sem_cpus_desalojadas_compactacion, 0, 0);
     sem_init(&sem_respuesta_espacio, 0, 0);
 }
@@ -475,7 +474,7 @@ void liberar_colas() {
     sem_destroy(&sem_hayExit);
     sem_destroy(&sem_timer);
     sem_destroy(&sem_cpus_terminadas);
-    sem_destroy(&sem_colas_cmn_listas); // ← nuevo
+    sem_destroy(&sem_colas_cmn_listas); 
     sem_destroy(&sem_cpus_desalojadas_compactacion);
 
     cola_new = cola_ready = cola_execute = cola_cpus_libres = cola_exit = cola_block = NULL;
@@ -693,7 +692,7 @@ void inicializar_colas_cmn(t_config* config) {
     for (int i = 0; i < cantidad_colas_cmn; i++) free(algoritmos[i]);
     free(algoritmos);
 
-    sem_post(&sem_colas_cmn_listas); // ← nuevo: avisar al PLP que puede arrancar
+    sem_post(&sem_colas_cmn_listas); 
 }
 
 void push_ready_cmn(t_pcb* pcb) {
