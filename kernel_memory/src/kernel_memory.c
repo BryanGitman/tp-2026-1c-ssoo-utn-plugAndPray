@@ -76,8 +76,8 @@ void cerrar_servidor()
     pthread_mutex_unlock(&mutexRespuestaSwap);
     
     //destruir semáforos
-    if(swapListo) sem_destroy(&swapListo);
-    if(sePuedeCompactar) sem_destroy(&sePuedeCompactar);
+    if(&swapListo) sem_destroy(&swapListo);
+    if(&sePuedeCompactar) sem_destroy(&sePuedeCompactar);
 
     //destruir listas
     if (listaCPUsConectados) {
@@ -380,7 +380,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 loggear_info(logger, &mutex_logger, "PID: %d - Suspender Proceso", pid);
 
                 suspender_proceso(pid, socket_swap);
-
+                loggear_info(logger, &mutex_logger, "14");
+                
                 list_destroy_and_destroy_elements(campos, free);
 
                 int op_notificar = OP_PROCESO_LIBERADO;
