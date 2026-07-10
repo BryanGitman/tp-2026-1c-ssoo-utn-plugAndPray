@@ -16,6 +16,9 @@ pthread_mutex_t mutexTablaProcesosSwap;
 t_list *binarioSwap; //bool
 pthread_mutex_t mutexBinarioSwap;
 
+void* respuesta_swap = NULL;
+pthread_mutex_t mutexRespuestaSwap;
+
 uint32_t max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 uint32_t min(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
@@ -496,14 +499,8 @@ loggear_info(logger, &mutex_logger,"despues de enviar");
         eliminar_paquete(paquete);
             
 loggear_info(logger, &mutex_logger,"esperar");
-        int op = recibir_operacion(socket_swap);
-        if (op != OP_ESCRITO_SWAP) {
-            pthread_mutex_unlock(&mutexBinarioSwap);
-            loggear_error(logger, &mutex_logger, "suspender_proceso: respuesta invalida de swap al escribir el proceso %d", pid);
-            destruir_segmentoSwap(unSegmento);
-            free(procesoSwap);
-            return;
-            }
+        sem_wait(&swapListo);
+loggear_info(logger, &mutex_logger,"recibido");
         list_add(procesoSwap->segmentos, unSegmento);
     }
 
@@ -603,6 +600,7 @@ loggear_info(logger, &mutex_logger,"13");
 }
 
 void desuspender_proceso(uint32_t pid, int socket_swap){
+    sem_init(&swapListo, 0, 0);
     t_procesoSwap* procesoSwap = buscar_procesoSwap_por_pid(pid);
 
     if (procesoSwap == NULL) {
@@ -622,20 +620,16 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
             agregar_a_paquete(p, &marcador, sizeof(marcador));
             enviar_paquete(p, socket_swap);
             eliminar_paquete(p);
-
-           int op = recibir_operacion(socket_swap);
-
-            if (op != OP_LEIDO_SWAP) {
-                loggear_error(logger, &mutex_logger,"desuspender_proceso: respuesta inválida de swap (PID %d sin segmentos)", pid);
-                return;
-            }
-        } 
+loggear_info(logger, &mutex_logger, "funca 1");
+           sem_wait(&swapListo);
+        }
+loggear_info(logger, &mutex_logger, "funca 2");
         pthread_mutex_lock(&mutexTablaProcesosSwap);
         list_destroy_and_destroy_elements(procesoSwap->segmentos, destruir_segmentoSwap);
         list_remove_element(tablaProcesosSwap, procesoSwap);
         free(procesoSwap);
         pthread_mutex_unlock(&mutexTablaProcesosSwap);
-
+        
         int hay_espacio=1;
         t_paquete* paquete_notificar = crear_paquete();
         paquete_notificar->codigo_operacion = OP_RESPUESTA_ESPACIO_SUSPENDIDO;
@@ -689,7 +683,6 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
 
     for (int i = 0; i < list_size(procesoSwap->segmentos); i++)
     {
-        sem_init(&swapListo, 0, 0);
         t_segmentoSwap* segmentoSwapOriginal = list_get(procesoSwap->segmentos, i);
         t_segmento *segmentoActualizado = buscar_segmento_por_id(tablaSegmentosContextoCopia, segmentoSwapOriginal->id);
 
@@ -710,19 +703,16 @@ void desuspender_proceso(uint32_t pid, int socket_swap){
             enviar_paquete(paquete_leer_swap, socket_swap);
             eliminar_paquete(paquete_leer_swap);
 
-            int op = recibir_operacion(socket_swap);
-            t_list* resp = recibir_paquete(socket_swap);
             sem_wait(&swapListo);
-
-            void* datos = list_get(resp, 0);
-
             //marcar como libre el bloque
             pthread_mutex_lock(&mutexBinarioSwap);
             list_replace(binarioSwap, bloque_swap, false);
             pthread_mutex_unlock(&mutexBinarioSwap);
 
             //escribir en memoria el bloque (o la parte con contenido) leído
-            escribir_memoria(segmentoAEscribir, datos);
+            pthread_mutex_lock(&mutexRespuestaSwap);
+            escribir_memoria(segmentoAEscribir, respuesta_swap);
+            pthread_mutex_unlock(&mutexRespuestaSwap);
         }
         free(segmentoAEscribir);
     }

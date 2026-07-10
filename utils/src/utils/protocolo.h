@@ -48,6 +48,7 @@ enum op_code {
     //OP_SWAP_SIZES = 4001, //Swap -> Memory: envía su tamaño y el del bloque. OjO,idem stick
     OP_ESCRITO_SWAP = 4001, //Swap -> Memory: confima que la escritura fue exitosa
     OP_LEIDO_SWAP = 4002, //Swap -> Memory: devuelve el contenido leído
+    OP_LEIDO_SWAP_SIN_SEGMENTOS = 4003, //Swap -> Memory: devuelve que se leyó, pero ese pid no tenía segs
 
     // Scheduler
     OP_ENVIAR_PID = 5001, // Scheduler -> CPU: envia el pid a cpu para que ejecute el proceso

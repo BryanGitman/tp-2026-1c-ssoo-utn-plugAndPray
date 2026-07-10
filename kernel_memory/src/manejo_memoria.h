@@ -55,9 +55,12 @@ typedef enum {
 } tipo_algoritmo;
 
 extern sem_t sePuedeCompactar;
-extern sem_t swapListo;
 extern uint32_t tamanio_total_libre;
 extern pthread_mutex_t mutexTamanioTotalLibre;
+
+extern sem_t swapListo;
+extern void* respuesta_swap;
+extern pthread_mutex_t mutexRespuestaSwap;
 
 t_segmentoMem* buscar_segmentoMem_por_id(t_list* tabla_segmentos, uint32_t id_segmento, uint32_t pid);
 t_hueco* buscar_hueco(t_list* tabla_huecos, uint32_t tamanio, uint32_t (*cond)(uint32_t, uint32_t));

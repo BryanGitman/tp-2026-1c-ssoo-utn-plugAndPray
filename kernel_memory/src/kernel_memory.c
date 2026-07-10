@@ -69,6 +69,10 @@ void cerrar_servidor()
         shutdown(socket_swap, SHUT_RDWR);
         close(socket_swap);
         socket_swap = -1;
+        pthread_mutex_lock(&mutexRespuestaSwap);
+        free(respuesta_swap);
+        respuesta_swap = NULL;
+        pthread_mutex_unlock(&mutexRespuestaSwap);
     }
 
     if (listaCPUsConectados) {
@@ -657,7 +661,38 @@ void* atender_cliente_swap(void* arg) {
         }
 
         // Agregar cases según protocolo con Swap
-        loggear_warning(logger, &mutex_logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
+        switch (op){
+            case OP_ESCRITO_SWAP:{
+                loggear_info(logger,&mutex_logger,"Swap escribió en el bloque solicitado!");
+                sem_post(&swapListo);
+                break;
+            }
+            case OP_LEIDO_SWAP: {
+                t_list* valores = recibir_paquete(sock);
+                if(!valores || list_size(valores) < 1) {
+                    loggear_error(logger, &mutex_logger, "Paquete OP_LEIDO_SWAP inválido");
+                    if (valores) list_destroy_and_destroy_elements(valores, free);
+                    break;
+                }
+                loggear_info(logger,&mutex_logger,"Swap leyó el bloque solicitado!");
+
+                pthread_mutex_lock(&mutexRespuestaSwap);
+                memcpy(respuesta_swap, list_get(valores, 0), size_block_swap);
+                pthread_mutex_unlock(&mutexRespuestaSwap);
+
+                list_destroy_and_destroy_elements(valores, free);
+                sem_post(&swapListo);
+                break;
+            }
+            case OP_LEIDO_SWAP_SIN_SEGMENTOS: {
+                loggear_info(logger,&mutex_logger,"Swap leyó... pero bueno ese proceso no tenía segmentos");
+                sem_post(&swapListo);
+                break;
+            }
+            default:
+                loggear_warning(logger, &mutex_logger, "Operación Swap desconocida (%d) en sock=%d", op, sock);
+                break;
+        }
     }
 
     return NULL;
@@ -843,7 +878,8 @@ void *atender_cliente(void *arg)
 
             socket_swap = sock;
             loggear_info(logger, &mutex_logger,"Swap Conectada - Tamaño total: %d, Tamaño de bloque: %d", size_swap, size_block_swap);
-
+            //if(respuesta_swap) free(respuesta_swap);
+            respuesta_swap = malloc(size_block_swap);
             // El hilo se queda atendiendo Swap
             atender_cliente_swap((void*)(intptr_t) sock);
             break;
