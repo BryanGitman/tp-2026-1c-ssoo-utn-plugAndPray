@@ -182,20 +182,6 @@ void *atender_servidor_peticiones(void *arg) {
                 list_destroy_and_destroy_elements(campos_respuesta, free);
                 break;
             }
-            case OP_RESPUESTA_ESPACIO_SUSPENDIDO: {
-                t_list* campos = recibir_paquete(sock);
-                uint32_t pid_resp     = *(uint32_t*) list_get(campos, 0);
-                int      hay_espacio  = *(int*)      list_get(campos, 1);
-
-                loggear_info(logger, &mutex_logger,
-                    "## (%u) Kernel Memory respondió consulta de espacio: %s",
-                    pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
-
-                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
-
-                list_destroy_and_destroy_elements(campos, free);
-                break;
-            }
             case OP_ESCRITURA_STDIN: {
                 t_list* campos = recibir_paquete(sock);
 
@@ -268,6 +254,20 @@ void *atender_servidor_avisos(void *arg) {
                 loggear_info(logger, &mutex_logger, "Kernel Memory informa que un proceso liberó sus segmentos");
                 // Espacio liberado por un EXIT, evaluamos mediano plazo
                 revisar_y_des_suspender();
+                break;
+            }
+            case OP_RESPUESTA_ESPACIO_SUSPENDIDO: {
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid_resp     = *(uint32_t*) list_get(campos, 0);
+                int      hay_espacio  = *(int*)      list_get(campos, 1);
+
+                loggear_info(logger, &mutex_logger,
+                    "## (%u) Kernel Memory respondió consulta de espacio: %s",
+                    pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
+
+                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
+
+                list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_MEM_ALLOC_OK: {

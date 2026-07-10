@@ -653,9 +653,9 @@ void replanificar(int pid) {
         // La IO terminó pero sus segmentos siguen en SWAP: no puede ir a READY
         // directo (no tiene memoria asignada). Pasa a SUSP_READY y queda a la
         // espera de que revisar_y_des_suspender() le consiga lugar en memoria.
+
         cambiar_estado(pcb, cola_susp_ready);
         revisar_y_des_suspender();  
-        //pthread_mutex_unlock(&mutex_transicion_bloqueo);
         return;
     }
 
