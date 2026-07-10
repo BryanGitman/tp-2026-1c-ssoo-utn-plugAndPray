@@ -265,7 +265,7 @@ int main(int argc, char** argv){
     char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
 
 
-    logger = log_create("memory_stick.log", "MEMORY_STICK", true, LOG_LEVEL_DEBUG);
+    logger = log_create("memory_stick.log", "MEMORY_STICK", true, LOG_LEVEL_INFO);
 
     //conexion con Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);

@@ -785,7 +785,7 @@ int main(int argc, char** argv){
     char* ip_memory     = config_get_string_value(cfg, "IP_MEMORY");
     char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
 
-    logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_DEBUG);
+    logger = log_create("kernel_scheduler.log", "SCHEDULER", true, LOG_LEVEL_INFO);
 
     socket_memory_peticiones = crear_conexion(ip_memory, puerto_memory);
     socket_memory_avisos     = crear_conexion(ip_memory, puerto_memory);

@@ -914,7 +914,7 @@ int main(int argc, char* argv[]) {
     cfg = config_create((char*)ruta_cfg);
     if(!cfg){ fprintf(stderr, "No pude abrir %s\n", ruta_cfg); return EXIT_FAILURE; }
 
-    logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_DEBUG);
+    logger = log_create("kernel_memory.log", "MEMORY", true, LOG_LEVEL_INFO);
 
     listaCPUsConectados = list_create();
     listaSticks         = list_create();

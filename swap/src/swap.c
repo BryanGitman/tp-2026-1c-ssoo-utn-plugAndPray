@@ -33,7 +33,7 @@ int main(int argc, char* argv[]) {
     char* path_swap = config_get_string_value(cfg, "SWAP_FILE_PATH");
     //t_log_level log_level = log_level_from_string(config_get_string_value(cfg, "LOG_LEVEL"));
 
-    logger = log_create("swap.log", "SWAP", true, LOG_LEVEL_DEBUG);
+    logger = log_create("swap.log", "SWAP", true, LOG_LEVEL_INFO);
     //logger = log_create("swap.log", "SWAP", true, log_level);
 
     FILE *archivo= fopen(path_swap, "w+b"); //abre o crea el archivo para lectura o escritura, borra el contenido anterior si hay..

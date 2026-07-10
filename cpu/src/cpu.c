@@ -385,7 +385,7 @@ int main(int argc, char** argv) {
     char nombre_logger[50];
     sprintf(nombre_logger, "CPU_%s", identificador); // ej etiqueta: [CPU_33]
 
-    logger = log_create(nombre_log, nombre_logger, true, LOG_LEVEL_DEBUG);
+    logger = log_create(nombre_log, nombre_logger, true, LOG_LEVEL_INFO);
 
     id_cpu = (uint32_t) atoi(identificador);
 
