@@ -120,7 +120,7 @@ static void liberar_stick(void* ptr) {
     if (s->socket > 0) {
         shutdown(s->socket, SHUT_RDWR);
         close(s->socket);
-        loggear_info(logger, &mutex_logger, "## Desconectado Memory Stick: (ip:%s, puerto:%s)(sock=%d)", s->ip, s->puerto, s->socket);
+        loggear_info(logger, &mutex_logger, "Desconectado Memory Stick: (ip:%s, puerto:%s)(sock=%d)", s->ip, s->puerto, s->socket);
     }
     free(s->ip);
     free(s->puerto);
@@ -209,7 +209,7 @@ void *atender_scheduler_interrupciones(void *arg) {
                     // BSOD interrumpe sin importar qué PID está corriendo
                     motivo_interrupcion = motivo;
                     pthread_mutex_unlock(&mutex_interrupcion);
-                    loggear_info(logger, &mutex_logger, "## BSOD recibido - interrumpiendo CPU");
+                    loggear_info(logger, &mutex_logger, "BSOD recibido - interrumpiendo CPU");
  
                     t_paquete* p = crear_paquete();
                     p->codigo_operacion = OP_INTERRUPTION;
