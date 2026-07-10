@@ -69,12 +69,17 @@ void cerrar_servidor()
         shutdown(socket_swap, SHUT_RDWR);
         close(socket_swap);
         socket_swap = -1;
-        pthread_mutex_lock(&mutexRespuestaSwap);
-        free(respuesta_swap);
-        respuesta_swap = NULL;
-        pthread_mutex_unlock(&mutexRespuestaSwap);
     }
+    pthread_mutex_lock(&mutexRespuestaSwap);
+    free(respuesta_swap);
+    respuesta_swap = NULL;
+    pthread_mutex_unlock(&mutexRespuestaSwap);
+    
+    //destruir semáforos
+    if(swapListo) sem_destroy(&swapListo);
+    if(sePuedeCompactar) sem_destroy(&sePuedeCompactar);
 
+    //destruir listas
     if (listaCPUsConectados) {
         pthread_mutex_lock(&mutexCPUsConectados);
         list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
