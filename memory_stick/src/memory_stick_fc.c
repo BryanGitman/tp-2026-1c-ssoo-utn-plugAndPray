@@ -11,7 +11,7 @@
 t_list* listaCPUsConectados = NULL;  // Lista de cpus conectados
 
 //pthread_mutex_t mutexWorkersLibres;
-pthread_mutex_t mutexCPUsConectados;
+pthread_mutex_t mutexCPUsConectados= PTHREAD_MUTEX_INITIALIZER;
 
 t_cpu* buscar_cpu_por_socket(int socket) {
     t_cpu* resultadoC = NULL; //almacena el resultado de la busqueda
