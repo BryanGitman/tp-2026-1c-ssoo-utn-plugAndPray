@@ -38,7 +38,6 @@ t_cpu* buscar_cpu_por_socket(int socket);
 void manejar_desconexion_stick(int socket);
 void manejar_desconexion_cpu(int socket);
 
-void destruir_cpu(void *elem);
 void destruir_stick(void *elem);
 
 t_contexto_ejecucion* buscar_contexto_por_pid(uint32_t pid);

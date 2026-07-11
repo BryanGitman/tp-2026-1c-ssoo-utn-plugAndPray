@@ -97,33 +97,10 @@ void manejar_desconexion_stick(int socket) {
     free(stick);         
 }
 
-void destruir_cpu(void *elem) {
-    if (!elem) return;
-
-    t_cpu *c = (t_cpu *)elem;
-
-    // Cerrar socket si está abierto
-    if (c->socket > 0) {
-        shutdown(c->socket, SHUT_RDWR);
-        close(c->socket);
-        c->socket = -1;
-    }
-
-
-    free(c);
-}
-
 void destruir_stick(void *elem) {
     if (!elem) return;
 
     t_stick *s = (t_stick *)elem;
-
-    // Cerrar socket si está abierto
-    if (s->socket > 0) {
-        shutdown(s->socket, SHUT_RDWR);
-        close(s->socket);
-        s->socket = -1;
-    }
 
     if (s->datos_respuesta) list_destroy_and_destroy_elements(s->datos_respuesta, free);
     sem_destroy(&s->sem_respuesta);
