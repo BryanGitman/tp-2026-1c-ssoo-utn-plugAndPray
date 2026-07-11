@@ -327,6 +327,15 @@ bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     void* datos_leidos = leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
     free(pseudoSegmento);
 
+    if (datos_leidos == NULL) {
+        loggear_error(logger, &mutex_logger, "PID: %u - Error de lectura de memoria en MOV_IN", contexto->pid);
+        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
+        return true;
+    }
+
+    uint32_t valor = *(uint32_t*)datos_leidos;
+    free(datos_leidos); // ojo: leer_memoria hace malloc(segmento->limite), te lo estás dejando sin liberar en el flujo actual
+
     // paso 4: guardar el valor leido en el Registro Datos
     // escribir_registro hace el cast correcto: trunca a uint8_t si es AX/BX/CX/DX
     escribir_registro(operando1, valor, contexto->registros);
