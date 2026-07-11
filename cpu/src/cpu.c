@@ -156,7 +156,8 @@ void *atender_scheduler_peticiones(void *arg) {
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
             pthread_mutex_unlock(&mutex_correr);
-            exit(EXIT_FAILURE);
+            sem_post(&sem_fin);
+            return NULL;
         }
         switch (cod_op) {
             case OP_ENVIAR_PID: {
@@ -191,7 +192,8 @@ void *atender_scheduler_interrupciones(void *arg) {
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
             pthread_mutex_unlock(&mutex_correr);
-            exit(EXIT_FAILURE);
+            sem_post(&sem_fin);
+            return NULL;
         }
         switch (cod_op) {
             case OP_INTERRUPTION: {
@@ -256,6 +258,7 @@ void *atender_memory(void *arg)
             pthread_mutex_lock(&mutex_correr);
             correr = 0;
             pthread_mutex_unlock(&mutex_correr);
+            sem_post(&sem_fin);
             break;
         }
 
