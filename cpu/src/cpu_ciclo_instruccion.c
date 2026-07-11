@@ -324,7 +324,7 @@ bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
     pseudoSegmento->base = dir_fisica;
     pseudoSegmento->limite = tamanio;
-    uint32_t datos_leidos = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
+    void* datos_leidos = leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
     free(pseudoSegmento);
 
     if (datos_leidos == NULL) {
