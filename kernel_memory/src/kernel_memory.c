@@ -33,6 +33,10 @@ pthread_mutex_t mutex_correr = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_sockets_scheduler = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
 
+int hilos_activos = 0;
+pthread_mutex_t mutex_hilos_activos = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t cond_hilos_activos = PTHREAD_COND_INITIALIZER;
+
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
     int val = correr;
@@ -79,56 +83,95 @@ void cerrar_servidor()
     if(&swapListo) sem_destroy(&swapListo);
     if(&sePuedeCompactar) sem_destroy(&sePuedeCompactar);
 
-    //destruir listas
-    if (listaCPUsConectados) {
-        pthread_mutex_lock(&mutexCPUsConectados);
-        list_destroy_and_destroy_elements(listaCPUsConectados, destruir_cpu);
-        listaCPUsConectados = NULL;
-        pthread_mutex_unlock(&mutexCPUsConectados);
-    }
-
+    pthread_mutex_lock(&mutexListaSticks);
     if (listaSticks) {
-        pthread_mutex_lock(&mutexListaSticks);
+        for (int i = 0; i < list_size(listaSticks); i++) {
+            t_stick* s = list_get(listaSticks, i);
+            if (s->socket > 0) {
+                shutdown(s->socket, SHUT_RDWR);
+                close(s->socket);
+                s->socket = -1;
+            }
+        }
+    }
+    pthread_mutex_unlock(&mutexListaSticks);
+
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (listaCPUsConectados) {
+        for (int i = 0; i < list_size(listaCPUsConectados); i++) {
+            t_cpu* c = list_get(listaCPUsConectados, i);
+            if (c->socket > 0) {
+                shutdown(c->socket, SHUT_RDWR);
+                close(c->socket);
+                c->socket = -1;
+            }
+        }
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+
+    //destruir hilos
+    pthread_mutex_lock(&mutex_hilos_activos);
+    while (hilos_activos > 0) {
+        pthread_cond_wait(&cond_hilos_activos, &mutex_hilos_activos);
+    }
+    pthread_mutex_unlock(&mutex_hilos_activos);
+
+    //destruir listas
+    pthread_mutex_lock(&mutexCPUsConectados);
+    if (listaCPUsConectados) {
+        list_destroy_and_destroy_elements(listaCPUsConectados, free);
+        listaCPUsConectados = NULL;
+    }
+    pthread_mutex_unlock(&mutexCPUsConectados);
+
+    pthread_mutex_lock(&mutexListaSticks);
+    if (listaSticks) {
         list_destroy_and_destroy_elements(listaSticks, destruir_stick);
         listaSticks = NULL;
-        pthread_mutex_unlock(&mutexListaSticks);
     }
+    pthread_mutex_unlock(&mutexListaSticks);
+
+    pthread_mutex_lock(&mutexListaContextos);
     if (listaContextos){
-        pthread_mutex_lock(&mutexListaContextos);
         list_destroy_and_destroy_elements(listaContextos, eliminar_contexto);
         listaContextos = NULL;
-        pthread_mutex_unlock(&mutexListaContextos);
     }
+    pthread_mutex_unlock(&mutexListaContextos);
+
+    pthread_mutex_lock(&mutexListaPathsXPID);
     if (listaPathsXPID){
-        pthread_mutex_lock(&mutexListaPathsXPID);
         list_destroy_and_destroy_elements(listaPathsXPID, destruir_proceso);
         listaPathsXPID = NULL;
-        pthread_mutex_unlock(&mutexListaPathsXPID);
     }
+    pthread_mutex_unlock(&mutexListaPathsXPID);
+
+    pthread_mutex_lock(&mutexTablaGeneralSegmentos);
     if(tablaGeneralSegmentos){
-        pthread_mutex_lock(&mutexTablaGeneralSegmentos);
         list_destroy_and_destroy_elements(tablaGeneralSegmentos, free);
         tablaGeneralSegmentos = NULL;
-        pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
     }
+    pthread_mutex_unlock(&mutexTablaGeneralSegmentos);
+
+    pthread_mutex_lock(&mutexTablaHuecosLibres);
     if(tablaHuecosLibres){
-        pthread_mutex_lock(&mutexTablaHuecosLibres);
         list_destroy_and_destroy_elements(tablaHuecosLibres, free);
         tablaHuecosLibres = NULL;
-        pthread_mutex_unlock(&mutexTablaHuecosLibres);
     }
+    pthread_mutex_unlock(&mutexTablaHuecosLibres);
+
+    pthread_mutex_lock(&mutexBinarioSwap);
     if(binarioSwap){
-        pthread_mutex_lock(&mutexBinarioSwap);
         list_destroy_and_destroy_elements(binarioSwap, free);
         binarioSwap = NULL;
-        pthread_mutex_unlock(&mutexBinarioSwap);
     }
+    pthread_mutex_unlock(&mutexBinarioSwap);
+
+    pthread_mutex_lock(&mutexTablaProcesosSwap);
     if(tablaProcesosSwap){
-        pthread_mutex_lock(&mutexTablaProcesosSwap);
         list_destroy_and_destroy_elements(tablaProcesosSwap, destruir_procesoSwap);
         tablaProcesosSwap = NULL;
-        pthread_mutex_unlock(&mutexTablaProcesosSwap);
     }
+    pthread_mutex_unlock(&mutexTablaProcesosSwap);
 
     loggear_info(logger, &mutex_logger, "KERNEL MEMORY cerrado correctamente.");
 
@@ -296,6 +339,7 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
 
                 loggear_info(logger, &mutex_logger, "## PID: %d - Lectura - Dir. Física: %d - Tamaño: %d", pid, dir_fisica, tamanio);
                 free(pseudoSegmento);
+                free(contenido);
                 list_destroy_and_destroy_elements(campos, free);
                 break;
             }
@@ -321,7 +365,8 @@ void* atender_cliente_scheduler_peticiones(void* arg) {
                 //con el primero, si alguna otra parte del codigo toca el socket_scheduler ya que este es global, 
                 //esto generara que se envie mal la info
                 free(pseudoSegmento);
-                
+                free(contenido);
+                free(contenido_respuesta);
                 loggear_info(logger, &mutex_logger, "## PID: %d - Escritura - Dir. Física: %d - Tamaño: %ld", pid, dir_fisica, strlen(contenido));
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -713,6 +758,12 @@ void *atender_cliente(void *arg)
         loggear_info(logger, &mutex_logger, "Cliente se desconecta antes (sock=%d)", sock);
         shutdown(sock, SHUT_RDWR);
         close(sock);
+        pthread_mutex_lock(&mutex_hilos_activos);
+        hilos_activos--;
+        if (hilos_activos == 0) {
+            pthread_cond_signal(&cond_hilos_activos);
+        }
+        pthread_mutex_unlock(&mutex_hilos_activos);
         return NULL;
     }
 
@@ -725,6 +776,12 @@ void *atender_cliente(void *arg)
                 loggear_error(logger, &mutex_logger, "ERR0R: Ya existe un socket de peticiones activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_peticiones);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
+                pthread_mutex_lock(&mutex_hilos_activos);
+                hilos_activos--;
+                if (hilos_activos == 0) {
+                    pthread_cond_signal(&cond_hilos_activos);
+                }
+                pthread_mutex_unlock(&mutex_hilos_activos);
                 return NULL;
             }
 
@@ -744,6 +801,12 @@ void *atender_cliente(void *arg)
                 loggear_error(logger, &mutex_logger, "ERR0R: Ya existe un socket de avisos activo del KERNEL SCHEDULER (sock=%d, sock original=%d)", sock, socket_scheduler_avisos);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
+                pthread_mutex_lock(&mutex_hilos_activos);
+                hilos_activos--;
+                if (hilos_activos == 0) {
+                    pthread_cond_signal(&cond_hilos_activos);
+                }
+                pthread_mutex_unlock(&mutex_hilos_activos);
                 return NULL;
             }
 
@@ -867,6 +930,12 @@ void *atender_cliente(void *arg)
                 loggear_error(logger, &mutex_logger, "ERR0R: Ya existe una instancia activa de SWAP (sock=%d, sock original=%d)", sock, socket_swap);
                 shutdown(sock, SHUT_RDWR);
                 close(sock);
+                pthread_mutex_lock(&mutex_hilos_activos);
+                hilos_activos--;
+                if (hilos_activos == 0) {
+                    pthread_cond_signal(&cond_hilos_activos);
+                }
+                pthread_mutex_unlock(&mutex_hilos_activos);
                 return NULL;
             }
 
@@ -896,9 +965,22 @@ void *atender_cliente(void *arg)
             loggear_warning(logger, &mutex_logger, "Operación HELLO desconocida (%d) en sock=%d", op, sock);
             shutdown(sock, SHUT_RDWR);
             close(sock);
+            pthread_mutex_lock(&mutex_hilos_activos);
+            hilos_activos--;
+            if (hilos_activos == 0) {
+                pthread_cond_signal(&cond_hilos_activos);
+            }
+            pthread_mutex_unlock(&mutex_hilos_activos);
             return NULL;
         }
     }
+
+    pthread_mutex_lock(&mutex_hilos_activos);
+    hilos_activos--;
+    if (hilos_activos == 0) {
+        pthread_cond_signal(&cond_hilos_activos);
+    }
+    pthread_mutex_unlock(&mutex_hilos_activos);
 
     // El socket se cierra dentro de cada función de atención al desconectarse
     return NULL;
@@ -949,6 +1031,10 @@ int main(int argc, char* argv[]) {
             }
             continue;
         }
+
+        pthread_mutex_lock(&mutex_hilos_activos);
+        hilos_activos++;
+        pthread_mutex_unlock(&mutex_hilos_activos);
 
         pthread_t hilo;
         pthread_create(&hilo, NULL, atender_cliente, (void*)(intptr_t)socket_cliente);
