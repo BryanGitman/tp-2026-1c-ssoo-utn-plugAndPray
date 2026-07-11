@@ -190,7 +190,7 @@ void *atender_servidor_peticiones(void *arg) {
                     "## (%u) Kernel Memory respondió consulta de espacio: %s",
                     pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
 
-                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
+                procesar_respuesta_desuspension(pid_resp, hay_espacio);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;
@@ -278,7 +278,7 @@ void *atender_servidor_avisos(void *arg) {
                     "(%u) Kernel Memory respondió consulta de espacio: %s",
                     pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
 
-                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
+                procesar_respuesta_desuspension(pid_resp, hay_espacio);
 
                 list_destroy_and_destroy_elements(campos, free);
                 break;

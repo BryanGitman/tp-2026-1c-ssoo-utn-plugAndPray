@@ -40,9 +40,22 @@ t_cola_mutex* cola_susp_block;
 t_cola_mutex* cola_susp_ready;
 
 // --- Sincronización para la consulta de espacio en des-suspensión ---
+// NOTA (fix deadlock): antes esto usaba un semáforo + sem_wait() bloqueante
+// (intentar_desuspender_proceso). El problema: la respuesta a ese pedido
+// (OP_RESPUESTA_ESPACIO_SUSPENDIDO) se procesa en el mismo hilo/socket que
+// también dispara nuevos intentos de des-suspensión (atender_servidor_avisos /
+// atender_servidor_peticiones, ver kernel_scheduler.c). Si mientras había un
+// pedido en vuelo llegaba OTRA notificación (OP_PROCESO_LIBERADO,
+// OP_COMPACTACION_FINALIZADA, etc.) en ese mismo hilo, éste intentaba tomar el
+// mismo mutex_consulta_espacio y se bloqueaba ahí mismo, sin poder volver a
+// leer el socket - por lo tanto nunca llegaba a recibir la respuesta que
+// desbloquearía al primer pedido. Deadlock.
+//
+// Ahora el pedido es NO bloqueante: solicitar_desuspension_async() manda el
+// paquete y vuelve enseguida. consulta_en_curso indica si hay un pedido
+// pendiente de respuesta (sólo puede haber uno a la vez, igual que antes).
 pthread_mutex_t mutex_consulta_espacio = PTHREAD_MUTEX_INITIALIZER;
-sem_t    sem_respuesta_espacio;
-bool     respuesta_hay_espacio = false;
+bool     consulta_en_curso = false;
 uint32_t pid_consulta_espacio_actual = 0;
 
 pthread_mutex_t mutex_transicion_bloqueo = PTHREAD_MUTEX_INITIALIZER;
@@ -303,34 +316,26 @@ void notificar_bloqueo_a_memory(uint32_t pid) {
     eliminar_paquete(p);
 }
 
-// Le solicita a Kernel Memory que desuspenda al proceso <pid>. Es una llamada
-// BLOQUEANTE y de UN SOLO PASO: se manda el pedido (OP_SOLICITAR_DESUSPENSION) por
-// socket_memory_peticiones y se espera la respuesta (OP_RESPUESTA_ESPACIO_SUSPENDIDO),
-// que llega de forma asincrónica al hilo atender_servidor_peticiones y se entrega acá
-// mediante un semáforo + una "casilla" compartida (mismo patrón que pid_stdout_pendiente).
+// Le solicita a Kernel Memory que desuspenda al proceso <pid>. A DIFERENCIA de la
+// versión anterior, esto YA NO ES BLOQUEANTE: manda el pedido
+// (OP_SOLICITAR_DESUSPENSION) y vuelve enseguida. La respuesta
+// (OP_RESPUESTA_ESPACIO_SUSPENDIDO) llega de forma asincrónica y la procesa
+// procesar_respuesta_desuspension() (ver más abajo), que es quien decide si el
+// pcb pasa a READY o queda en cola_susp_ready.
 //
-// A diferencia de una simple consulta, Kernel Memory no solo INFORMA si hay lugar:
-// si el proceso entra sin compactar, Kernel Memory ya lo desuspende (reconstruye la
-// tabla de segmentos desde SWAP) ANTES de contestar, y devuelve hay_espacio=1. Si
-// hace falta compactar, Kernel Memory NO lo desuspende, dispara la compactación por
-// su cuenta y devuelve hay_espacio=0.
-//
-// Según el resultado, quien llama a esta función es responsable de:
-//   - hay_espacio=1 (true):  sacar al pcb de cola_susp_ready y pasarlo a READY.
-//   - hay_espacio=0 (false): no hacer nada, el pcb queda en cola_susp_ready (se
-//     reintentará más adelante, por ejemplo cuando termine la compactación).
-//
-// mutex_consulta_espacio serializa los pedidos: sólo puede haber UNO pendiente de
-// respuesta a la vez (revisar_y_des_suspender los hace secuencialmente, una por
-// proceso, así que no hay concurrencia real, pero el mutex lo deja explícito y a
-// prueba de futuros cambios).
-bool intentar_desuspender_proceso(uint32_t pid) {
+// Devuelve false sin mandar nada si ya había un pedido en vuelo (sólo puede
+// haber UNO pendiente de respuesta a la vez). En ese caso no hace falta hacer
+// nada más: cuando ese pedido termine, procesar_respuesta_desuspension() vuelve
+// a llamar a revisar_y_des_suspender() y se reintenta con el siguiente candidato.
+bool solicitar_desuspension_async(uint32_t pid) {
     pthread_mutex_lock(&mutex_consulta_espacio);
-
+    if (consulta_en_curso) {
+        pthread_mutex_unlock(&mutex_consulta_espacio);
+        return false;
+    }
+    consulta_en_curso = true;
     pid_consulta_espacio_actual = pid;
-
-    // Vaciamos el semáforo por si quedó algún post "viejo" pendiente (defensivo)
-    while (sem_trywait(&sem_respuesta_espacio) == 0);
+    pthread_mutex_unlock(&mutex_consulta_espacio);
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_SOLICITAR_DESUSPENSION;
@@ -344,28 +349,43 @@ bool intentar_desuspender_proceso(uint32_t pid) {
     loggear_info(logger, &mutex_logger,
         "(%u) Solicitando des-suspensión a Kernel Memory", pid);
 
-    // Bloquea hasta que atender_servidor_peticiones reciba OP_RESPUESTA_ESPACIO_SUSPENDIDO
-    // y llame a recibir_respuesta_espacio_suspendido()
-    sem_wait(&sem_respuesta_espacio);
-
-    bool resultado = respuesta_hay_espacio;
-
-    pthread_mutex_unlock(&mutex_consulta_espacio);
-    return resultado;
+    return true;
 }
 
 // Llamada desde kernel_scheduler.c (case OP_RESPUESTA_ESPACIO_SUSPENDIDO) cuando
 // llega la respuesta de Kernel Memory a un pedido hecho por
-// intentar_desuspender_proceso().
-void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio) {
+// solicitar_desuspension_async(). Reemplaza a la vieja
+// recibir_respuesta_espacio_suspendido(): ya no postea ningún semáforo, hace acá
+// mismo lo que antes hacía revisar_y_des_suspender() con el resultado
+// (mover a READY o dejarlo en cola_susp_ready) y encadena el siguiente intento.
+void procesar_respuesta_desuspension(uint32_t pid, int hay_espacio) {
     if (pid != pid_consulta_espacio_actual) {
         loggear_warning(logger, &mutex_logger,
             "Respuesta de espacio para PID %u no coincide con la consulta pendiente (PID %u), se ignora",
             pid, pid_consulta_espacio_actual);
         return;
     }
-    respuesta_hay_espacio = (hay_espacio != 0);
-    sem_post(&sem_respuesta_espacio);
+
+    pthread_mutex_lock(&mutex_consulta_espacio);
+    consulta_en_curso = false; // libero el turno para el próximo pedido
+    pthread_mutex_unlock(&mutex_consulta_espacio);
+
+    if (hay_espacio) {
+        t_pcb* pcb = buscar_pcb_por_pid(pid);
+        if (pcb) {
+            sacar_pcb_de_cola(cola_susp_ready, pcb);
+            mover_a_ready(pcb);
+
+            loggear_info(logger, &mutex_logger,
+                "(%u) Des-suspendido por Kernel Memory, pasa de SUSP_READY a READY", pid);
+        }
+    } else {
+        loggear_info(logger, &mutex_logger,
+            "(%u) Kernel Memory no pudo desuspenderlo sin compactar, permanece en SUSP_READY", pid);
+    }
+
+    // Turno libre: probamos con el próximo candidato de la cola, si hay.
+    revisar_y_des_suspender();
 }
 
 t_cola_mutex* inicializar_cola_mutex() {
@@ -433,7 +453,6 @@ void iniciarSemaforos() {
     sem_init(&sem_hayReady_cmn,      0, 0);
     sem_init(&sem_colas_cmn_listas,  0, 0); 
     sem_init(&sem_cpus_desalojadas_compactacion, 0, 0);
-    sem_init(&sem_respuesta_espacio, 0, 0);
 }
 
 void destruir_cola_mutex(t_cola_mutex* cola) {
@@ -960,7 +979,6 @@ bool criterio_des_suspension(void* a, void* b) {
 }
 
 void revisar_y_des_suspender() {
-    // 1. Consolidar todos los suspendidos en una lista temporal para evaluarlos ordenadamente
     t_list* suspendidos_evaluar = list_create();
     
     pthread_mutex_lock(&cola_susp_block->mutex);
@@ -974,32 +992,11 @@ void revisar_y_des_suspender() {
     list_sort(suspendidos_evaluar, criterio_des_suspension);
     
     for (int i = 0; i < list_size(suspendidos_evaluar); i++) {
-            t_pcb* pcb = list_get(suspendidos_evaluar, i);
+        t_pcb* pcb = list_get(suspendidos_evaluar, i);
 
-            // Mientras siga en SUSP_BLOCK la IO no terminó: no tiene sentido pedirle
-            // memoria a Kernel Memory todavía (eso pasa recién en SUSP_READY, ver
-            // replanificar() para la transición SUSP_BLOCK -> SUSP_READY).
-            if (pcb->estadoActual != ESTADO_SUSP_READY) continue;
-
-            // 2. Pedirle a Kernel Memory que lo desuspenda. Kernel Memory decide:
-            //    - Si entra sin compactar: lo desuspende de una y responde que sí
-            //      (hay_espacio=1) -> acá lo pasamos de SUSP_READY a READY.
-            //    - Si hace falta compactar: no lo desuspende, dispara la
-            //      compactación y responde que no (hay_espacio=0) -> el proceso
-            //      queda tal cual en cola_susp_ready, se reintentará más adelante
-            //      (por ejemplo, al recibir OP_COMPACTACION_FINALIZADA).
-            if (intentar_desuspender_proceso(pcb->id)) {
-                sacar_pcb_de_cola(cola_susp_ready, pcb);
-                mover_a_ready(pcb);
-
-                loggear_info(logger, &mutex_logger,
-                    "(%u) Des-suspendido por Kernel Memory, pasa de SUSP_READY a READY", pcb->id);
-            } else {
-                loggear_info(logger, &mutex_logger,
-                    "(%u) Kernel Memory no pudo desuspenderlo sin compactar, permanece en SUSP_READY",
-                    pcb->id);
-            }
-
+        if (pcb->estadoActual != ESTADO_SUSP_READY) continue;
+        solicitar_desuspension_async(pcb->id);
+        break;
     }
     
     list_destroy(suspendidos_evaluar);
