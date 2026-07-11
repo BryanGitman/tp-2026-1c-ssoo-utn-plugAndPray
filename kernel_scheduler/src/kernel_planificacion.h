@@ -105,8 +105,7 @@ extern pthread_mutex_t mutex_transicion_bloqueo;
 // atender_servidor_peticiones y no quien hizo el pedido), usamos un semáforo +
 // una "casilla" compartida para bloquear a quien pregunta hasta tener la respuesta.
 extern pthread_mutex_t mutex_consulta_espacio;
-extern sem_t sem_respuesta_espacio;
-extern bool  respuesta_hay_espacio;
+extern bool     consulta_en_curso;          // hay un pedido de des-suspensión en vuelo
 extern uint32_t pid_consulta_espacio_actual;
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);
@@ -151,14 +150,8 @@ void revisar_y_des_suspender();
 bool criterio_des_suspension(void* a, void* b);
 void* hilo_timer_suspension(void* arg);
 
-// Mediano plazo: pedido de des-suspensión a Kernel Memory
-// Es un único pedido bloqueante (OP_SOLICITAR_DESUSPENSION): Kernel Memory decide
-// si el proceso entra sin compactar y, en ese caso, YA lo deja desuspendido antes
-// de contestar. Si hace falta compactar, no lo desuspende y avisa con hay_espacio=0
-// (dispara la compactación en paralelo y el Scheduler reintentará más tarde, al
-// recibir OP_COMPACTACION_FINALIZADA).
-bool intentar_desuspender_proceso(uint32_t pid);
-void recibir_respuesta_espacio_suspendido(uint32_t pid, int hay_espacio); // llamado desde kernel_scheduler.c al recibir OP_RESPUESTA_ESPACIO_SUSPENDIDO
+bool solicitar_desuspension_async(uint32_t pid);
+void procesar_respuesta_desuspension(uint32_t pid, int hay_espacio); // llamado desde kernel_scheduler.c al recibir OP_RESPUESTA_ESPACIO_SUSPENDIDO
 
 void reposicionar_ready_cmn(t_pcb* pcb); 
 #endif //KERNEL_SCHEDULER_PLANIFICACION_H_
