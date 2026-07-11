@@ -32,11 +32,17 @@ t_cpu* buscar_cpu_por_socket(int socket) {
 }
 
 t_stick* buscar_stick_por_socket(int socket) {
-    t_stick* resultadoS = NULL; //almacena el resultado de la busqueda
-    for (int i = 0; i < list_size(listaSticks); ++i) { //recorro todos los sticks conectados
-        t_stick* s = list_get(listaSticks, i); 
-        if (s->socket == socket) { resultadoS = s; break; } //si el stick tiene el socket que busco sigo
+    t_stick* resultadoS = NULL;
+    //pthread_mutex_lock(&mutexListaSticks);
+    if (!listaSticks) {
+        //pthread_mutex_unlock(&mutexListaSticks);
+        return NULL;
     }
+    for (int i = 0; i < list_size(listaSticks); ++i) {
+        t_stick* s = list_get(listaSticks, i);
+        if (s->socket == socket) { resultadoS = s; break; }
+    }
+    //pthread_mutex_unlock(&mutexListaSticks);
     return resultadoS;
 }
 

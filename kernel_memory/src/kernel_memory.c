@@ -37,6 +37,8 @@ int hilos_activos = 0;
 pthread_mutex_t mutex_hilos_activos = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t cond_hilos_activos = PTHREAD_COND_INITIALIZER;
 
+static int cerrando_por_bsod = 0; 
+
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
     int val = correr;
@@ -200,7 +202,7 @@ void sigint(int signum) {
 }
 
 void notificar_corrupcion(/*uint32_t pid*/) {
-        pthread_mutex_lock(&mutex_sockets_scheduler);
+    pthread_mutex_lock(&mutex_sockets_scheduler);
     int sock_avisos = socket_scheduler_avisos;
     pthread_mutex_unlock(&mutex_sockets_scheduler);
 
@@ -209,6 +211,7 @@ void notificar_corrupcion(/*uint32_t pid*/) {
         return;
     }
     int op = OP_ATENDER_CORRUPCION;
+    cerrando_por_bsod = 1;
     send(socket_scheduler_avisos, &op, sizeof(op), 0);
     // Agregar paquete con PID si es necesario
 }
@@ -658,8 +661,9 @@ void* atender_cliente_stick(void* arg) {
             }
 
             manejar_desconexion_stick(sock);
-
-            notificar_corrupcion(); //send help
+            if (!cerrando_por_bsod) {
+                notificar_corrupcion();
+            }
 
             shutdown(sock, SHUT_RDWR);
             close(sock);
