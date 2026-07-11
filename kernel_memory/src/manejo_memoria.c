@@ -321,6 +321,13 @@ void* leer_memoria(t_segmentoMem* segmento) {
         if(offset_stick >= seg_fin) break; //si ya se leyo todo el segmento, hay que salir del bucle
     }
     pthread_mutex_unlock(&mutexListaSticks);
+    if (bytes_leidos != segmento->limite) {
+        loggear_error(logger, &mutex_logger,
+            "leer_memoria: solo se leyeron %u de %u bytes solicitados (posible falta de cobertura de sticks)",
+            bytes_leidos, segmento->limite);
+        free(buffer);
+        return NULL;
+    }
     return buffer;
 }
 
