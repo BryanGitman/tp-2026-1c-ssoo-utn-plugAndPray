@@ -140,7 +140,6 @@ void *atender_servidor_peticiones(void *arg) {
 
         switch (op) {
             case OP_CONTEXTO_ACTUALIZADO: {
-                sem_post(&sem_contexto_actualizado);
                 break;
             }
             case OP_CONTEXTO_CREADO: {
@@ -180,6 +179,20 @@ void *atender_servidor_peticiones(void *arg) {
                 }
 
                 list_destroy_and_destroy_elements(campos_respuesta, free);
+                break;
+            }
+            case OP_RESPUESTA_ESPACIO_SUSPENDIDO: {
+                t_list* campos = recibir_paquete(sock);
+                uint32_t pid_resp     = *(uint32_t*) list_get(campos, 0);
+                int      hay_espacio  = *(int*)      list_get(campos, 1);
+
+                loggear_info(logger, &mutex_logger,
+                    "## (%u) Kernel Memory respondió consulta de espacio: %s",
+                    pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
+
+                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
+
+                list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_ESCRITURA_STDIN: {
@@ -254,20 +267,6 @@ void *atender_servidor_avisos(void *arg) {
                 loggear_info(logger, &mutex_logger, "Kernel Memory informa que un proceso liberó sus segmentos");
                 // Espacio liberado por un EXIT, evaluamos mediano plazo
                 revisar_y_des_suspender();
-                break;
-            }
-            case OP_RESPUESTA_ESPACIO_SUSPENDIDO: {
-                t_list* campos = recibir_paquete(sock);
-                uint32_t pid_resp     = *(uint32_t*) list_get(campos, 0);
-                int      hay_espacio  = *(int*)      list_get(campos, 1);
-
-                loggear_info(logger, &mutex_logger,
-                    "## (%u) Kernel Memory respondió consulta de espacio: %s",
-                    pid_resp, hay_espacio ? "HAY LUGAR" : "NO HAY LUGAR");
-
-                recibir_respuesta_espacio_suspendido(pid_resp, hay_espacio);
-
-                list_destroy_and_destroy_elements(campos, free);
                 break;
             }
             case OP_MEM_ALLOC_OK: {
@@ -398,7 +397,6 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
 
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
-                sem_wait(&sem_contexto_actualizado);
 
                 switch (tipo_syscall) {
                     case INSTR_STDIN:
@@ -464,7 +462,7 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                     }
                     case INSTR_MUTEX_UNLOCK: {
                         char* nombre_mutex = (char*) list_get(campos, 2);
-                    desbloquear_mutex(nombre_mutex);
+                        desbloquear_mutex(nombre_mutex);
                         replanificar(pid);
                         break;
                     }
@@ -478,9 +476,9 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                         break;
                     }
                     case INSTR_MEM_FREE: {
-                        const char* str_dir_logica = (char*) list_get(campos, 2);
-                        uint32_t dir_logica = (uint32_t) atoi(str_dir_logica);
-                        manejar_mem_free(pid, dir_logica, socket_memory_peticiones);
+                        const char* str_id_segmento = (char*) list_get(campos, 2);
+                        uint32_t id_segmento = (uint32_t) atoi(str_id_segmento);
+                        manejar_mem_free(pid, id_segmento, socket_memory_peticiones);
                         break;
                     }
                     default:
@@ -529,7 +527,6 @@ void* atender_cliente_cpu_peticiones(void* arg) {
                 }
  
                 enviar_contexto_a_memory(campos_contexto, socket_memory_peticiones);
-                sem_wait(&sem_contexto_actualizado);
  
                 t_pcb* pcb_actual = buscar_pcb_por_pid(pid);
                 if (pcb_actual && pcb_actual->estadoActual == ESTADO_EXEC) {

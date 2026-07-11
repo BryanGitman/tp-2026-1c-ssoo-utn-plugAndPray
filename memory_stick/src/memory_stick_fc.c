@@ -107,8 +107,10 @@ void leer_memoria(int sock)
             dir_local, tamanio, tamanio_memoria);
         t_paquete* resp = crear_paquete();
         resp->codigo_operacion = OP_LEIDO;
-        agregar_a_paquete(resp, 0, sizeof(uint32_t)); // tamaño 0 para indicar error
-        agregar_a_paquete(resp, NULL, sizeof(NULL)); // sin datos
+        uint32_t cero = 0;
+        uint8_t sin_datos = 0;
+        agregar_a_paquete(resp, &cero, sizeof(cero));      // tamaño leido = 0
+        agregar_a_paquete(resp, &sin_datos, 0);            // campo vacio, tamanio 0
         enviar_paquete(resp, sock);
         eliminar_paquete(resp);
         return;
