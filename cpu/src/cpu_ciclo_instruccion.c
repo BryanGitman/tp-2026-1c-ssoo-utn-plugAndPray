@@ -431,6 +431,12 @@ bool ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     uint8_t* buffer = (uint8_t*)leer_memoria(pseudoSegmentoOrigen, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmentoOrigen);
 
+    if (buffer == NULL) {
+        loggear_error(logger, &mutex_logger, "PID: %u - Error de lectura de memoria en COPY_MEM", contexto->pid);
+        interrupcion_avisar_scheduler_y_devolver_contexto(socket_scheduler_peticiones, contexto, MOTIVO_SEG_FAULT);
+        return true;
+    }
+    
     for (uint32_t i = 0; i < tamanio; i++) {
         loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido);
         loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, df_origen + i, buffer[i]); // LOG OBLIGATORIO
