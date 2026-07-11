@@ -16,6 +16,8 @@
 t_log* logger = NULL; 
 pthread_mutex_t mutex_logger = PTHREAD_MUTEX_INITIALIZER;
 
+sem_t sem_fin; // se "postea" cuando el programa debe terminar
+
 // Devuelve en string el motivo de interrupcion recibido
 static const char* nombre_motivo_interrupcion(uint32_t motivo) {
     switch (motivo) {
@@ -392,6 +394,7 @@ int main(int argc, char** argv) {
     // inicializar semaforos antes de lanzar los hilos
     sem_init(&sem_contexto_listo, 0, 0);
     sem_init(&sem_instruccion_lista, 0, 0);
+    sem_init(&sem_fin, 0, 0); // arranca en 0: bloquea a quien haga sem_wait
 
     pthread_t hilo_memory;
 
@@ -433,14 +436,12 @@ int main(int argc, char** argv) {
     pthread_detach(hilo_scheduler_interrupciones);
     pthread_detach(hilo_scheduler_peticiones);
 
-    while(seguir_corriendo())
-    {
+    sem_wait(&sem_fin); // el hilo principal duerme acá, sin consumir CPU, hasta que alguien avise
 
-    }
-
-    // destruir semaforos al cerrar
+    // a partir de acá, limpieza normal:
     sem_destroy(&sem_contexto_listo);
     sem_destroy(&sem_instruccion_lista);
+    sem_destroy(&sem_fin);
 
     config_destroy(cfg);
     pthread_mutex_lock(&mutex_logger);
