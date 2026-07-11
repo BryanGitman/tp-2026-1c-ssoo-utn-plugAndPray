@@ -646,15 +646,19 @@ void replanificar(int pid) {
     t_pcb* pcb = buscar_pcb_por_pid(pid);
     if (pcb == NULL) return;
 
+    //pthread_mutex_lock(&mutex_transicion_bloqueo);
     if (pcb->estadoActual == ESTADO_SUSP_BLOCK) {
         // La IO terminó pero sus segmentos siguen en SWAP: no puede ir a READY
         // directo (no tiene memoria asignada). Pasa a SUSP_READY y queda a la
         // espera de que revisar_y_des_suspender() le consiga lugar en memoria.
         cambiar_estado(pcb, cola_susp_ready);
+        revisar_y_des_suspender();  
+        //pthread_mutex_unlock(&mutex_transicion_bloqueo);
         return;
     }
 
     mover_a_ready(pcb);  // mover_a_ready ya maneja CMN internamente
+    //pthread_mutex_unlock(&mutex_transicion_bloqueo);
 }
 
 
@@ -922,7 +926,7 @@ void* hilo_timer_suspension(void* arg) {
     usleep(args->timeout_ms * 1000);
     
     t_pcb* pcb = buscar_pcb_por_pid(args->pid);
-    
+    //pthread_mutex_lock(&mutex_transicion_bloqueo);
     // CRITICAL: Validar que el proceso siga vivo y continúe bloqueado en la cola normal
     if (pcb != NULL
         && pcb->estadoActual == ESTADO_BLOCK
@@ -936,7 +940,7 @@ void* hilo_timer_suspension(void* arg) {
         // Modificar tu función existente o asegurar que mande OP_SUSPENDER_PROCESO
         notificar_bloqueo_a_memory(pcb->id); 
     }
-    
+    //pthread_mutex_unlock(&mutex_transicion_bloqueo);
     free(args);
     return NULL;
 }
