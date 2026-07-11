@@ -324,7 +324,7 @@ bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
     t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
     pseudoSegmento->base = dir_fisica;
     pseudoSegmento->limite = tamanio;
-    uint32_t valor = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
+    uint32_t datos_leidos = (*(uint32_t*)leer_memoria(pseudoSegmento, contexto->tabla_sticks, &mutex_contexto)); // leer_memoria devuelve un puntero a void, se castea a uint32_t* y se desreferencia para obtener el valor
     free(pseudoSegmento);
 
     if (datos_leidos == NULL) {
@@ -333,7 +333,7 @@ bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
         return true;
     }
 
-    uint32_t valor = *(uint32_t*)datos_leidos;
+    uint32_t valor = *(uint32_t*) datos_leidos;
     free(datos_leidos); // ojo: leer_memoria hace malloc(segmento->limite), te lo estás dejando sin liberar en el flujo actual
 
     // paso 4: guardar el valor leido en el Registro Datos
@@ -438,7 +438,7 @@ bool ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     }
     
     for (uint32_t i = 0; i < tamanio; i++) {
-        loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor_leido);
+        loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, df_origen + i, buffer[i]);
         loggear_info(logger, &mutex_logger, "PID: %u - Accion: Leer - Direccion fisica: %u - Valor: %u", contexto->pid, df_origen + i, buffer[i]); // LOG OBLIGATORIO
     }
 
@@ -450,7 +450,7 @@ bool ejecutar_copy_mem(char* operando1, t_contexto_ejecucion* contexto, int sock
     free(pseudoSegmentoDestino);
 
     for (uint32_t i = 0; i < tamanio; i++) {
-        loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, dir_fisica, valor); // LOG OBLIGATORIO
+        loggear_info(logger, &mutex_logger, "## PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, df_destino + i, buffer[i]); // LOG OBLIGATORIO
         loggear_info(logger, &mutex_logger, "PID: %u - Accion: Escribir - Direccion fisica: %u - Valor: %u", contexto->pid, df_destino + i, buffer[i]); // LOG OBLIGATORIO
     }
 
