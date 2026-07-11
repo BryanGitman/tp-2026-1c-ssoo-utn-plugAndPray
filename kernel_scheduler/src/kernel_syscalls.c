@@ -104,8 +104,8 @@ void enviar_contexto_a_memory(t_list* campos_contexto, int socket_memory) {
         agregar_a_paquete(paquete_contexto, list_get(campos_contexto, 3 + i), sizeof(t_segmento));
     }
 
-    pthread_mutex_lock(&mutex_socket_memory);
     enviar_paquete(paquete_contexto, socket_memory);
+    sem_wait(&sem_contexto_actualizado); // espera OP_CONTEXTO_ACTUALIZADO (ver kernel_scheduler.c)
     pthread_mutex_unlock(&mutex_socket_memory);
 
     eliminar_paquete(paquete_contexto);

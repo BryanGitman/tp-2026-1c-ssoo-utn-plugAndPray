@@ -100,12 +100,9 @@ extern bool algoritmo_es_cmn;
 extern bool preemption_habilitado;
 
 extern pthread_mutex_t mutex_transicion_bloqueo;
-// --- Sincronización para la consulta de espacio en des-suspensión (mediano plazo) ---
-// Como socket_memory_peticiones es asincrónico (la respuesta la procesa el hilo
-// atender_servidor_peticiones y no quien hizo el pedido), usamos un semáforo +
-// una "casilla" compartida para bloquear a quien pregunta hasta tener la respuesta.
+
 extern pthread_mutex_t mutex_consulta_espacio;
-extern bool     consulta_en_curso;          // hay un pedido de des-suspensión en vuelo
+extern bool     consulta_en_curso;          
 extern uint32_t pid_consulta_espacio_actual;
 
 void inicializar_planificacion(const char* path_proceso0, int socket_memory);

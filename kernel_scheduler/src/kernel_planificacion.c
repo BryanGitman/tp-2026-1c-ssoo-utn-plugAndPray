@@ -39,21 +39,6 @@ bool preemption_habilitado = false;
 t_cola_mutex* cola_susp_block;
 t_cola_mutex* cola_susp_ready;
 
-// --- Sincronización para la consulta de espacio en des-suspensión ---
-// NOTA (fix deadlock): antes esto usaba un semáforo + sem_wait() bloqueante
-// (intentar_desuspender_proceso). El problema: la respuesta a ese pedido
-// (OP_RESPUESTA_ESPACIO_SUSPENDIDO) se procesa en el mismo hilo/socket que
-// también dispara nuevos intentos de des-suspensión (atender_servidor_avisos /
-// atender_servidor_peticiones, ver kernel_scheduler.c). Si mientras había un
-// pedido en vuelo llegaba OTRA notificación (OP_PROCESO_LIBERADO,
-// OP_COMPACTACION_FINALIZADA, etc.) en ese mismo hilo, éste intentaba tomar el
-// mismo mutex_consulta_espacio y se bloqueaba ahí mismo, sin poder volver a
-// leer el socket - por lo tanto nunca llegaba a recibir la respuesta que
-// desbloquearía al primer pedido. Deadlock.
-//
-// Ahora el pedido es NO bloqueante: solicitar_desuspension_async() manda el
-// paquete y vuelve enseguida. consulta_en_curso indica si hay un pedido
-// pendiente de respuesta (sólo puede haber uno a la vez, igual que antes).
 pthread_mutex_t mutex_consulta_espacio = PTHREAD_MUTEX_INITIALIZER;
 bool     consulta_en_curso = false;
 uint32_t pid_consulta_espacio_actual = 0;
@@ -316,17 +301,6 @@ void notificar_bloqueo_a_memory(uint32_t pid) {
     eliminar_paquete(p);
 }
 
-// Le solicita a Kernel Memory que desuspenda al proceso <pid>. A DIFERENCIA de la
-// versión anterior, esto YA NO ES BLOQUEANTE: manda el pedido
-// (OP_SOLICITAR_DESUSPENSION) y vuelve enseguida. La respuesta
-// (OP_RESPUESTA_ESPACIO_SUSPENDIDO) llega de forma asincrónica y la procesa
-// procesar_respuesta_desuspension() (ver más abajo), que es quien decide si el
-// pcb pasa a READY o queda en cola_susp_ready.
-//
-// Devuelve false sin mandar nada si ya había un pedido en vuelo (sólo puede
-// haber UNO pendiente de respuesta a la vez). En ese caso no hace falta hacer
-// nada más: cuando ese pedido termine, procesar_respuesta_desuspension() vuelve
-// a llamar a revisar_y_des_suspender() y se reintenta con el siguiente candidato.
 bool solicitar_desuspension_async(uint32_t pid) {
     pthread_mutex_lock(&mutex_consulta_espacio);
     if (consulta_en_curso) {
@@ -352,12 +326,6 @@ bool solicitar_desuspension_async(uint32_t pid) {
     return true;
 }
 
-// Llamada desde kernel_scheduler.c (case OP_RESPUESTA_ESPACIO_SUSPENDIDO) cuando
-// llega la respuesta de Kernel Memory a un pedido hecho por
-// solicitar_desuspension_async(). Reemplaza a la vieja
-// recibir_respuesta_espacio_suspendido(): ya no postea ningún semáforo, hace acá
-// mismo lo que antes hacía revisar_y_des_suspender() con el resultado
-// (mover a READY o dejarlo en cola_susp_ready) y encadena el siguiente intento.
 void procesar_respuesta_desuspension(uint32_t pid, int hay_espacio) {
     if (pid != pid_consulta_espacio_actual) {
         loggear_warning(logger, &mutex_logger,
@@ -669,10 +637,6 @@ void replanificar(int pid) {
 
     //pthread_mutex_lock(&mutex_transicion_bloqueo);
     if (pcb->estadoActual == ESTADO_SUSP_BLOCK) {
-        // La IO terminó pero sus segmentos siguen en SWAP: no puede ir a READY
-        // directo (no tiene memoria asignada). Pasa a SUSP_READY y queda a la
-        // espera de que revisar_y_des_suspender() le consiga lugar en memoria.
-
         cambiar_estado(pcb, cola_susp_ready);
         revisar_y_des_suspender();  
         //pthread_mutex_unlock(&mutex_transicion_bloqueo);
@@ -865,9 +829,6 @@ void mover_a_ready_frente_cmn(t_pcb* pcb) {
     sem_post(&sem_hayReady_cmn);
 }
 
-// Mueve un proceso al FRENTE de la cola de READY que corresponda, sin importar
-// el algoritmo de planificación configurado (FIFO, RR o CMN). Se usa para el
-// caso "excepcional" de desalojo por compactación.
 void mover_a_ready_frente(t_pcb* pcb) {
     if (algoritmo_es_cmn) {
         mover_a_ready_frente_cmn(pcb);

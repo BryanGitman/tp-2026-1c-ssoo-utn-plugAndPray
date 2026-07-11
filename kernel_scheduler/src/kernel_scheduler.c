@@ -140,6 +140,7 @@ void *atender_servidor_peticiones(void *arg) {
 
         switch (op) {
             case OP_CONTEXTO_ACTUALIZADO: {
+                sem_post(&sem_contexto_actualizado);
                 break;
             }
             case OP_CONTEXTO_CREADO: {
