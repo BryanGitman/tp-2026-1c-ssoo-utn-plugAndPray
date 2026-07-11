@@ -333,7 +333,8 @@ bool ejecutar_mov_in(char* operando1, t_contexto_ejecucion* contexto, int socket
         return true;
     }
 
-    uint32_t valor = *(uint32_t*) datos_leidos;
+    uint32_t valor = 0;
+    memcpy(&valor, datos_leidos, tamanio); // copia solo los bytes reales del registro (1 o 4)
     free(datos_leidos); // ojo: leer_memoria hace malloc(segmento->limite), te lo estás dejando sin liberar en el flujo actual
 
     // paso 4: guardar el valor leido en el Registro Datos
@@ -366,7 +367,7 @@ bool ejecutar_mov_out(char* operando1, t_contexto_ejecucion* contexto, int socke
     // paso 2: obtener lista de accesos por stick
     t_segmento* pseudoSegmento = malloc(sizeof(t_segmento));
     pseudoSegmento->base = dir_fisica;
-    pseudoSegmento->limite = sizeof(valor);
+    pseudoSegmento->limite = tamanio;
     escribir_memoria(pseudoSegmento, &valor, contexto->tabla_sticks, &mutex_contexto);
     free(pseudoSegmento);
 
