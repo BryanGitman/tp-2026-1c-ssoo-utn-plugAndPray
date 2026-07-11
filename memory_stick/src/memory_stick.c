@@ -40,6 +40,7 @@ static pthread_mutex_t mutex_fd_servidor = PTHREAD_MUTEX_INITIALIZER;
 
 
 static int ya_cerrado = 0;
+int peticiones_delay=0;
 
 static int seguir_corriendo() {
     pthread_mutex_lock(&mutex_correr);
@@ -264,7 +265,7 @@ int main(int argc, char** argv){
     char* puerto_memory = config_get_string_value(cfg, "PUERTO_MEMORY");
 
 
-    logger = log_create("memory_stick.log", "MEMORY_STICK", true, LOG_LEVEL_DEBUG);
+    logger = log_create("memory_stick.log", "MEMORY_STICK", true, LOG_LEVEL_INFO);
 
     //conexion con Memory
     int socket_memory = crear_conexion(ip_memory, puerto_memory);
@@ -276,7 +277,8 @@ int main(int argc, char** argv){
         pthread_mutex_unlock(&mutex_logger);
         return EXIT_FAILURE;
     }
-    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory. IP: %s, Puerto: %s", ip_memory, puerto_memory);
+    loggear_info(logger, &mutex_logger, "## Conectado a Kernel Memory");
+    //loggear_info(logger, &mutex_logger, "IP: %s, Puerto: %s", ip_memory, puerto_memory);
 
     // guardar socket global para poder notificar eventos a Memory desde atender_cliente
     socket_memory_global = socket_memory;
@@ -284,6 +286,7 @@ int main(int argc, char** argv){
     // Handshake
     char* ip = config_get_string_value(cfg, "IP_STICK");
     char* puerto = config_get_string_value(cfg, "PUERTO_ESCUCHA");
+    peticiones_delay = config_get_int_value(cfg,"MEMORY_DELAY")*1000;
 
     t_paquete* p = crear_paquete();
     p->codigo_operacion = OP_HELLO_STICK;

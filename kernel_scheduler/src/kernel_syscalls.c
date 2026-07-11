@@ -72,7 +72,7 @@ void confirmar_proceso_creado(uint32_t pid) {
     if (pcb) {
         push_cola_mutex(cola_new, pcb);
         sem_post(&sem_hayNew);
-        loggear_info(logger, &mutex_logger, "%d confirmado por Memory", pcb->id);
+        loggear_info(logger, &mutex_logger, "el contexto de PID=%d confirmado por Memory", pcb->id);
     } else {
         loggear_error(logger, &mutex_logger, "confirmar_proceso_creado: no se encontró PID %u en pendientes", pid);
     }
@@ -180,7 +180,7 @@ bool bloquear_mutex(char* nombre_mutex, uint32_t pid) {
         return false; // NO fue bloqueado
     } else {
         // mutex tomado: el proceso queda bloqueado
-        loggear_info(logger, &mutex_logger, "## (%d) Bloqueado esperando Mutex '%s'", pid, nombre_mutex);
+        loggear_info(logger, &mutex_logger, "(%d) Bloqueado esperando Mutex '%s'", pid, nombre_mutex);
         list_add(mutex->procesosBloqueados, (void*)(uintptr_t)pid);
 
         // Herencia de prioridades: el dueño hereda la prioridad más alta
@@ -354,7 +354,7 @@ void liberar_io_y_despachar_siguiente(t_io* io, int socket_memory) {
     io->pid_en_curso = siguiente->pid;
     pthread_mutex_unlock(&io->mutex_estado);
 
-    loggear_info(logger, &mutex_logger, "## (%u) Toma dispositivo de IO liberado", siguiente->pid);
+    loggear_info(logger, &mutex_logger, "(%u) Toma dispositivo de IO liberado", siguiente->pid);
 
     switch (io->tipo) {
         case OP_TIPO_STDOUT:
@@ -392,7 +392,7 @@ void manejar_IO_STDOUT(t_list* campos, uint32_t pid, int socket_memory) {
         pedido->tamanio = tamanio;
         queue_push(io->cola_pendientes, pedido);
         pthread_mutex_unlock(&io->mutex_estado);
-        loggear_info(logger, &mutex_logger, "## (%u) STDOUT en espera - dispositivo ocupado", pid);
+        loggear_info(logger, &mutex_logger, "(%u) STDOUT en espera - dispositivo ocupado", pid);
         return; // el proceso ya está en BLOCK; se despacha cuando el dispositivo se libere
     }
     io->ocupado      = true;
@@ -435,7 +435,7 @@ void manejar_IO_SLEEP(t_list* campos, uint32_t pid) {
         pedido->tamanio = tiempo_ms;
         queue_push(io->cola_pendientes, pedido);
         pthread_mutex_unlock(&io->mutex_estado);
-        loggear_info(logger, &mutex_logger, "## (%u) SLEEP en espera - dispositivo ocupado", pid);
+        loggear_info(logger, &mutex_logger, "(%u) SLEEP en espera - dispositivo ocupado", pid);
         return;
     }
     io->ocupado      = true;
@@ -464,7 +464,7 @@ void manejar_IO_STDIN(t_list* campos, uint32_t pid, int socket_memory) {
         pedido->tamanio = tamanio;
         queue_push(io->cola_pendientes, pedido);
         pthread_mutex_unlock(&io->mutex_estado);
-        loggear_info(logger, &mutex_logger, "## (%u) STDIN en espera - dispositivo ocupado", pid);
+        loggear_info(logger, &mutex_logger, "(%u) STDIN en espera - dispositivo ocupado", pid);
         return;
     }
     io->ocupado      = true;

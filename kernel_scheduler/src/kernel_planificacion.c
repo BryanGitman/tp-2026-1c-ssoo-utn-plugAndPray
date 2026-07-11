@@ -31,7 +31,7 @@ static pthread_t hilo_pcp;
 sem_t sem_hayReady_cmn;
 t_cola_cmn** colas_cmn = NULL;
 int cantidad_colas_cmn = 0;
-static sem_t sem_colas_cmn_listas; // ← nuevo: sincroniza PLP con PCP
+static sem_t sem_colas_cmn_listas; 
 
 bool algoritmo_es_cmn = false;
 bool preemption_habilitado = false;
@@ -211,7 +211,7 @@ void* hilo_timer(void* arg) {
     uint32_t motivo = OP_INT_QUANTUM;
     agregar_a_paquete(p, &motivo, sizeof(uint32_t));
     agregar_a_paquete(p, &pid, sizeof(uint32_t));
-    loggear_info(logger, &mutex_logger, "## (%u) - Debe ser desalojado por fin de quantum", pid);
+    loggear_info(logger, &mutex_logger, "## (%u) - Desalojado por fin de quantum", pid);
     enviar_paquete(p, args->socket_interrupciones);
     eliminar_paquete(p);
     free(args);
@@ -244,7 +244,6 @@ void enviar_a_cpu_rr(t_pcb* pcb, t_cpu_scheduler* cpu, int quantum_ms) {
 
 void enviar_a_cpu(t_pcb* pcb, t_cpu_scheduler* cpu) {
  sem_post(&pcb->sem_cancelado);
-    // ← ya no va cpu->estaOcupada = true acá
     t_paquete* p = crear_paquete();
 
     p->codigo_operacion = OP_ENVIAR_PID;
@@ -343,7 +342,7 @@ bool intentar_desuspender_proceso(uint32_t pid) {
     eliminar_paquete(p);
 
     loggear_info(logger, &mutex_logger,
-        "## (%u) Solicitando des-suspensión a Kernel Memory", pid);
+        "(%u) Solicitando des-suspensión a Kernel Memory", pid);
 
     // Bloquea hasta que atender_servidor_peticiones reciba OP_RESPUESTA_ESPACIO_SUSPENDIDO
     // y llame a recibir_respuesta_espacio_suspendido()
@@ -432,7 +431,7 @@ void iniciarSemaforos() {
     sem_init(&sem_timer,             0, 0);
     sem_init(&sem_cpus_terminadas,   0, 0);
     sem_init(&sem_hayReady_cmn,      0, 0);
-    sem_init(&sem_colas_cmn_listas,  0, 0); // ← nuevo
+    sem_init(&sem_colas_cmn_listas,  0, 0); 
     sem_init(&sem_cpus_desalojadas_compactacion, 0, 0);
     sem_init(&sem_respuesta_espacio, 0, 0);
 }
@@ -475,7 +474,7 @@ void liberar_colas() {
     sem_destroy(&sem_hayExit);
     sem_destroy(&sem_timer);
     sem_destroy(&sem_cpus_terminadas);
-    sem_destroy(&sem_colas_cmn_listas); // ← nuevo
+    sem_destroy(&sem_colas_cmn_listas); 
     sem_destroy(&sem_cpus_desalojadas_compactacion);
 
     cola_new = cola_ready = cola_execute = cola_cpus_libres = cola_exit = cola_block = NULL;
@@ -693,7 +692,7 @@ void inicializar_colas_cmn(t_config* config) {
     for (int i = 0; i < cantidad_colas_cmn; i++) free(algoritmos[i]);
     free(algoritmos);
 
-    sem_post(&sem_colas_cmn_listas); // ← nuevo: avisar al PLP que puede arrancar
+    sem_post(&sem_colas_cmn_listas); 
 }
 
 void push_ready_cmn(t_pcb* pcb) {
@@ -839,7 +838,7 @@ void mover_a_ready_frente_cmn(t_pcb* pcb) {
     pcb->estadoActual = ESTADO_READY;
 
     loggear_info(logger, &mutex_logger,
-        "## (%d) Pasa del estado %s al estado READY (cola %d) [frente]",
+        "(%d) Pasa del estado %s al estado READY (cola %d) [frente]",
         pcb->id, estado_a_string(estado_anterior), pcb->prioridadActual);
 
     int prio = pcb->prioridadActual;
@@ -863,7 +862,7 @@ void mover_a_ready_frente(t_pcb* pcb) {
     pcb->estadoActual = ESTADO_READY;
 
     loggear_info(logger, &mutex_logger,
-        "## (%d) Pasa del estado %s al estado READY [frente, por compactación]",
+        "(%d) Pasa del estado %s al estado READY [frente, por compactación]",
         pcb->id, estado_a_string(estado_anterior));
 
     push_front_cola_mutex(cola_ready, pcb);
@@ -935,7 +934,7 @@ void* hilo_timer_suspension(void* arg) {
     if (pcb != NULL
         && pcb->estadoActual == ESTADO_BLOCK
         && pcb->generacion_bloqueo == args->generacion_esperada) {
-        loggear_info(logger, &mutex_logger, "## (%u) [%d ms] de bloqueo alcanzado. Pasando a SUSP_BLOCK", pcb->id, args->timeout_ms);
+        loggear_info(logger, &mutex_logger, "(%u) [%d ms] de bloqueo alcanzado. Pasando a SUSP_BLOCK", pcb->id, args->timeout_ms);
         
         // Lo movemos de la cola BLOCK a SUSP_BLOCK
         cambiar_estado(pcb, cola_susp_block);
@@ -994,10 +993,10 @@ void revisar_y_des_suspender() {
                 mover_a_ready(pcb);
 
                 loggear_info(logger, &mutex_logger,
-                    "## (%u) Des-suspendido por Kernel Memory, pasa de SUSP_READY a READY", pcb->id);
+                    "(%u) Des-suspendido por Kernel Memory, pasa de SUSP_READY a READY", pcb->id);
             } else {
                 loggear_info(logger, &mutex_logger,
-                    "## (%u) Kernel Memory no pudo desuspenderlo sin compactar, permanece en SUSP_READY",
+                    "(%u) Kernel Memory no pudo desuspenderlo sin compactar, permanece en SUSP_READY",
                     pcb->id);
             }
 

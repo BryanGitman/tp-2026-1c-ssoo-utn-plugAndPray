@@ -30,7 +30,7 @@ int main(int argc, char** argv){
     char* ip_kernel_scheduler = config_get_string_value(cfg, "IP_SCHEDULE");
     char* puerto_kernel_scheduler = config_get_string_value(cfg, "PUERTO_SCHEDULE");
 
-    logger = log_create("io.log", "IO", true, LOG_LEVEL_DEBUG);
+    logger = log_create("io.log", "IO", true, LOG_LEVEL_INFO);
 
     //conexion con Kernel Schedule
     int socket_kernel_scheduler = crear_conexion(ip_kernel_scheduler, puerto_kernel_scheduler);

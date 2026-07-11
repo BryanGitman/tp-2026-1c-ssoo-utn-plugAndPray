@@ -41,28 +41,11 @@ void manejar_desconexion_cpu(int socket) {
 
     pthread_mutex_lock(&mutexCPUsConectados);
     
-    /* Si estaba ejecutando una query PENSAR PARA PROCESOS
-    if (worker->ejecutando != NULL) {
-        t_query* q = worker->ejecutando;
-        
-        loggear_info(logger, &mutex_logger, 
-                 "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
-                 worker->id, q->qid, list_size(listaCPUsConectados) - 1);
-        
-        // Mover query a EXIT
-        q->estadoActual = EXIT;
-        q->workerAsignado = NULL;
-        
-        // Notificar al Query Control (opcional)
-        // send(q->socket, &error_msg, ...);
-        enviar_fin_query(q, "Cancelada por desconexion del Worker");
-        
-    } else {*/
     if (logger)
         loggear_info(logger, &mutex_logger, 
-                 "## Se desconecta el CPU %d",
+                 "Se desconecta el CPU %d",
                  cpu->id);  
-    //}
+    
     
     // Remover de la lista
     list_remove_element(listaCPUsConectados, cpu);
@@ -121,6 +104,7 @@ void leer_memoria(int sock)
     memcpy(datos, (uint8_t*)memoria + dir_local, tamanio);
     pthread_mutex_unlock(&mutex_memoria);
     
+    usleep(peticiones_delay);
     t_paquete* resp = crear_paquete();
     resp->codigo_operacion = OP_LEIDO;
     agregar_a_paquete(resp, &tamanio, sizeof(tamanio));
@@ -160,6 +144,7 @@ void escribir_memoria(int sock)
 
     list_destroy_and_destroy_elements(campos, free);
 
+    usleep(peticiones_delay);
     t_paquete* resp = crear_paquete();
     resp->codigo_operacion = OP_ESCRITO;
     agregar_a_paquete(resp, &ok, sizeof(ok));

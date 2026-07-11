@@ -49,7 +49,7 @@ t_cpu_scheduler* buscar_cpu_por_socket_peticiones(int socket) {
 t_cpu_scheduler* buscar_cpu_por_socket_interrupciones(int socket) {
     t_cpu_scheduler* resultadoC = NULL;
     pthread_mutex_lock(&mutexCPUsConectados);
-    if (!listaCPUsConectados) {   // ← agregar este chequeo
+    if (!listaCPUsConectados) {   
         pthread_mutex_unlock(&mutexCPUsConectados);
         return NULL;
     }

@@ -12,6 +12,7 @@ extern pthread_mutex_t mutex_logger;
 
 extern t_list *listaCPUsConectados;
 extern pthread_mutex_t mutexCPUsConectados;
+extern int peticiones_delay;
 
 t_cpu* buscar_cpu_por_socket(int socket);
 
